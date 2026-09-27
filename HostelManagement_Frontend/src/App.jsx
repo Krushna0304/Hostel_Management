@@ -9,6 +9,17 @@ import './styles/cross-browser-compatibility.css'
 
 const Login = lazy(() => import('./pages/Auth/Login'))
 const Register = lazy(() => import('./pages/Auth/Register'))
+
+// Admin imports
+const AdminLayout = lazy(() => import('./layouts/AdminLayout'))
+const AdminDashboard = lazy(() => import('./pages/Admin/Dashboard'))
+const AdminProfile = lazy(() => import('./pages/Admin/Profile'))
+const AdminOwners = lazy(() => import('./pages/Admin/Owners'))
+const AdminHostels = lazy(() => import('./pages/Admin/Hostels'))
+const AdminTenants = lazy(() => import('./pages/Admin/Tenants'))
+const AdminPayments = lazy(() => import('./pages/Admin/Payments'))
+
+// Owner imports
 const OwnerDashboard = lazy(() => import('./pages/Owner/Dashboard'))
 const CreateHostel = lazy(() => import('./pages/Owner/CreateHostel'))
 const Hostels = lazy(() => import('./pages/Owner/Hostels'))
@@ -50,6 +61,31 @@ function App() {
             <Route path="/login" element={<Login onAuthenticated={authenticate} />} />
             <Route path="/register" element={<Register />} />
             <Route path="/tenant/activate" element={<TenantActivatePage />} />
+
+            {/* Admin Routes */}
+            <Route
+              path="/admin"
+              element={
+                <ProtectedRoute isAuthenticated={isAuthenticated} userRole={userRole} requiredRole="ADMIN">
+                  <AdminLayout />
+                </ProtectedRoute>
+              }
+            >
+              <Route path="dashboard" element={<AdminDashboard />} />
+              <Route path="profile" element={<AdminProfile />} />
+              <Route path="owners" element={<AdminOwners />} />
+              <Route path="hostels" element={<AdminHostels />} />
+              <Route path="tenants" element={<AdminTenants />} />
+              <Route path="payments" element={<AdminPayments />} />
+              <Route path="subscriptions" element={<AdminOwners />} />
+              <Route path="agreements" element={<AdminOwners />} />
+              <Route path="support" element={<AdminOwners />} />
+              <Route path="notifications" element={<AdminOwners />} />
+              <Route path="reports" element={<AdminOwners />} />
+              <Route path="audit" element={<AdminOwners />} />
+              <Route path="system" element={<AdminOwners />} />
+              <Route path="settings" element={<AdminOwners />} />
+            </Route>
 
             <Route
               path="/owner"
@@ -116,7 +152,10 @@ function App() {
               path="/"
               element={
                 isAuthenticated
-                  ? <Navigate to={userRole === 'TENANT' ? '/tenant-portal/dashboard' : '/owner/dashboard'} replace />
+                  ? <Navigate 
+                      to={userRole === 'ADMIN' ? '/admin/dashboard' : userRole === 'TENANT' ? '/tenant-portal/dashboard' : '/owner/dashboard'} 
+                      replace 
+                    />
                   : <Navigate to="/login" replace />
               }
             />

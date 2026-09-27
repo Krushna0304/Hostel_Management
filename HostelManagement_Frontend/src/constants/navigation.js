@@ -141,3 +141,91 @@ export const tenantNavigation = [
     description: 'Account details & password',
   },
 ]
+
+
+export const adminNavigation = [
+  {
+    label: 'Dashboard',
+    to: '/admin/dashboard',
+    icon: 'home',
+    description: 'System overview & KPIs',
+  },
+  {
+    label: 'Owners',
+    to: '/admin/owners',
+    icon: 'users',
+    description: 'Manage owner accounts & subscriptions',
+  },
+  {
+    label: 'Hostels',
+    to: '/admin/hostels',
+    icon: 'building',
+    description: 'Monitor all hostels',
+  },
+  {
+    label: 'Tenants',
+    to: '/admin/tenants',
+    icon: 'users',
+    description: 'Manage tenant accounts',
+  },
+  {
+    label: 'Subscriptions',
+    to: '/admin/subscriptions',
+    icon: 'credit-card',
+    description: 'Subscription tier management',
+  },
+  {
+    label: 'Payments',
+    to: '/admin/payments',
+    icon: 'credit-card',
+    description: 'Payment monitoring & reconciliation',
+  },
+  {
+    label: 'Agreements',
+    to: '/admin/agreements',
+    icon: 'document',
+    description: 'Agreement workflow monitoring',
+  },
+  {
+    label: 'Support',
+    to: '/admin/support',
+    icon: 'users',
+    description: 'Support ticket management',
+  },
+  {
+    label: 'Notifications',
+    to: '/admin/notifications',
+    icon: 'bell',
+    description: 'System notifications & alerts',
+  },
+  {
+    label: 'Reports',
+    to: '/admin/reports',
+    icon: 'document',
+    description: 'Analytics & reports',
+  },
+  {
+    label: 'Audit & Security',
+    to: '/admin/audit',
+    icon: 'lock',
+    description: 'Activity logs & security',
+  },
+  {
+    label: 'System Management',
+    to: '/admin/system',
+    icon: 'settings',
+    description: 'System configuration & settings',
+  },
+  {
+    label: 'Settings',
+    to: '/admin/settings',
+    icon: 'settings',
+    description: 'Admin preferences',
+  },
+  {
+    label: 'My Profile',
+    to: '/admin/profile',
+    icon: 'profile',
+    description: 'Account details & password',
+  },
+]

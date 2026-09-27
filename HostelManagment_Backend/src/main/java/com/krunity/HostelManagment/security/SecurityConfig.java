@@ -59,6 +59,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/payments/verify-payment").permitAll()
                         .requestMatchers("/api/agreements/*/accept").permitAll()
                         .requestMatchers("/api/agreements/*/reject").permitAll()
+                        .requestMatchers("/admin/**").authenticated()
                         .requestMatchers("/tenant/**").authenticated()
                         .requestMatchers("/owner/reports/**").authenticated()
                         .anyRequest().authenticated()

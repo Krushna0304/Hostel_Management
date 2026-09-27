@@ -20,6 +20,9 @@ import java.util.UUID;
 @Repository
 public interface RoomAllotmentRepository extends JpaRepository<RoomAllotment, UUID> {
 
+
+List<RoomAllotment>findByRoom_Hostel_Owner_UserId(UUID ownerId);
+
     boolean existsByTenant_UserId(UUID userId);
 
     @Modifying
@@ -89,9 +92,6 @@ public interface RoomAllotmentRepository extends JpaRepository<RoomAllotment, UU
 
     List<RoomAllotment> findByRoom_Hostel_Owner_UserIdAndRoomAllotmentStatusIn(UUID ownerId, Collection<RoomAllotmentStatus> statuses);
 
-    // Collections must retain completed and future agreements as well as live ones.
-    List<RoomAllotment> findByRoom_Hostel_Owner_UserId(UUID ownerId);
-
     // Fixed: Use roomAllotmentStatus instead of active
     List<RoomAllotment> findByRoomAndRoomAllotmentStatus(Room room, RoomAllotmentStatus status);
 
@@ -142,6 +142,12 @@ public interface RoomAllotmentRepository extends JpaRepository<RoomAllotment, UU
           AND (a.endDate IS NULL OR a.endDate >= CURRENT_DATE)
         """)
     Long countActiveAllotmentsByRoomId(@Param("roomId") UUID roomId);
+
+    @Query("""
+        SELECT a FROM RoomAllotment a
+        WHERE a.roomAllotmentStatus = :status
+        """)
+    List<RoomAllotment> findByRoomAllotmentStatus(@Param("status") RoomAllotmentStatus status);
 
     // Plan Expiry Notification Methods
     @Query("""

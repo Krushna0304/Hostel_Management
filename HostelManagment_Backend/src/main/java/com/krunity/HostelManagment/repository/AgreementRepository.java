@@ -19,8 +19,14 @@ public interface AgreementRepository extends MongoRepository<Agreement, String> 
     Optional<Agreement> findByRoomIdAndStatus(UUID roomId, AgreementStatus status);
     long countByRoomIdAndStatus(UUID roomId, AgreementStatus status);
     
+    // Helper method to count agreements by owner
+    default long countByOwnerId(UUID ownerId) {
+        return findByOwnerId(ownerId).size();
+    }
+    
     // Helper method to find active agreement for a room
     default Optional<Agreement> findActiveAgreementByRoomId(UUID roomId) {
         return findByRoomIdAndStatus(roomId, AgreementStatus.ACTIVE);
     }
 }
+

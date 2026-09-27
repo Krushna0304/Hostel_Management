@@ -40,6 +40,9 @@ public class User {
     @Column(name = "is_active",columnDefinition = "BOOLEAN DEFAULT TRUE")
     private boolean isActive;
 
+    @Column(name = "is_admin", columnDefinition = "BOOLEAN DEFAULT FALSE")
+    private boolean isAdmin;
+
     @Column(name = "created_at", nullable = false)
     @CreationTimestamp
     private LocalDateTime createdAt;

@@ -64,7 +64,7 @@ const Login = ({ onAuthenticated }) => {
       localStorage.setItem('userRole', resolvedRole)
       onAuthenticated?.(resolvedRole)
 
-      navigate(resolvedRole === 'OWNER' ? '/owner/dashboard' : resolvedRole === 'TENANT' ? '/tenant-portal/dashboard' : '/dashboard')
+      navigate(resolvedRole === 'OWNER' ? '/owner/dashboard' : resolvedRole === 'TENANT' ? '/tenant-portal/dashboard' : resolvedRole === 'ADMIN' ? '/admin/dashboard' : '/dashboard')
     } catch (error) {
       const errorData = error.response?.data
 
@@ -132,6 +132,7 @@ const Login = ({ onAuthenticated }) => {
             { value: 'OWNER', label: 'Hostel owner' },
             { value: 'TENANT', label: 'Tenant' },
             { value: 'CLEANER', label: 'Cleaner' },
+            { value: 'ADMIN', label: 'Admin' },
           ]}
           required
           error={errors.role}
