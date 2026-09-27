@@ -1,0 +1,217 @@
+/* Admin Hostels Page Styles */
+
+.hostels-container {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+.hostels-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.hostels-filters {
+  background: white;
+  border-radius: 0.5rem;
+  border: 1px solid #e2e8f0;
+  padding: 1.5rem;
+  display: grid;
+  gap: 1rem;
+}
+
+.hostels-filters-row {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+}
+
+.hostels-table-wrapper {
+  background: white;
+  border-radius: 0.5rem;
+  border: 1px solid #e2e8f0;
+  overflow-x: auto;
+}
+
+.hostels-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.hostels-table thead {
+  background: #f8fafc;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.hostels-table th {
+  padding: 1rem 1.5rem;
+  text-align: left;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: #1e293b;
+}
+
+.hostels-table tbody tr {
+  border-bottom: 1px solid #e2e8f0;
+  transition: background-color 0.2s;
+}
+
+.hostels-table tbody tr:hover {
+  background-color: #f8fafc;
+}
+
+.hostels-table td {
+  padding: 1rem 1.5rem;
+  font-size: 0.875rem;
+  color: #475569;
+}
+
+.hostels-card {
+  background: white;
+  border-radius: 0.5rem;
+  border: 1px solid #e2e8f0;
+  padding: 1rem;
+  display: grid;
+  gap: 0.75rem;
+}
+
+.hostels-card-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.hostels-card-title {
+  font-weight: 600;
+  color: #1e293b;
+}
+
+.hostels-card-subtitle {
+  font-size: 0.875rem;
+  color: #64748b;
+}
+
+.hostels-card-stats {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 0.5rem;
+}
+
+.hostels-modal {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.5);
+  z-index: 50;
+}
+
+.hostels-modal-content {
+  background: white;
+  border-radius: 0.5rem;
+  padding: 1.5rem;
+  max-width: 50rem;
+  width: calc(100% - 2rem);
+  max-height: 90vh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+.hostels-modal-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.hostels-modal-close {
+  background: none;
+  border: none;
+  font-size: 1.5rem;
+  color: #cbd5e1;
+  cursor: pointer;
+  padding: 0;
+}
+
+.hostels-modal-close:hover {
+  color: #94a3b8;
+}
+
+.hostels-stat-card {
+  border-radius: 0.5rem;
+  padding: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.hostels-stat-card.blue {
+  background: #eff6ff;
+}
+
+.hostels-stat-card.green {
+  background: #f0fdf4;
+}
+
+.hostels-stat-card.purple {
+  background: #faf5ff;
+}
+
+.hostels-stat-card.orange {
+  background: #fff7ed;
+}
+
+.hostels-stat-value {
+  font-size: 1.5rem;
+  font-weight: bold;
+}
+
+.hostels-stat-card.blue .hostels-stat-value {
+  color: #2563eb;
+}
+
+.hostels-stat-card.green .hostels-stat-value {
+  color: #16a34a;
+}
+
+.hostels-stat-card.purple .hostels-stat-value {
+  color: #a855f7;
+}
+
+.hostels-stat-card.orange .hostels-stat-value {
+  color: #ea580c;
+}
+
+.hostels-stat-label {
+  font-size: 0.875rem;
+  color: #64748b;
+}
+
+.hostels-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+}
+
+.hostels-pagination-info {
+  font-size: 0.875rem;
+  color: #64748b;
+}
+
+@media (max-width: 768px) {
+  .hostels-filters-row {
+    grid-template-columns: 1fr;
+  }
+
+  .hostels-card-stats {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .hostels-modal-content {
+    max-width: calc(100% - 2rem);
+  }
+}

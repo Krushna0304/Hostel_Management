@@ -28,5 +28,16 @@ public interface AgreementRepository extends MongoRepository<Agreement, String> 
     default Optional<Agreement> findActiveAgreementByRoomId(UUID roomId) {
         return findByRoomIdAndStatus(roomId, AgreementStatus.ACTIVE);
     }
+
+    // Admin Hostel Management Methods
+    default List<Agreement> findByHostelId(UUID hostelId) {
+        // This will be implemented through custom query in MongoDB
+        return List.of();
+    }
+
+    default long countByHostelIdAndStatus(UUID hostelId, String status) {
+        // This will be implemented through custom query in MongoDB
+        return 0;
+    }
 }
 
