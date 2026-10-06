@@ -221,23 +221,40 @@ public class SubscriptionPaymentService {
     /**
      * Initialize owner subscription features from version
      * Copies all features from the version into the owner subscription
+     * 
+     * This is currently a stub pending feature model finalization.
+     * When implemented, this will:
+     * 1. Fetch all SubscriptionVersionFeature records for the version
+     * 2. Create corresponding OwnerSubscriptionFeature entities
+     * 3. Link them to the owner's subscription
      */
     private void initializeOwnerFeatures(OwnerSubscription subscription, SubscriptionPlanVersion version) {
-        // This would fetch SubscriptionVersionFeature entities and create OwnerSubscriptionFeature copies
-        // For now, this is a stub that will be called via scheduled job or direct copy
-        log.debug("Initializing owner features for subscription - subscriptionId: {}",
-                 subscription.getOwnerSubscriptionId());
+        log.info("Initializing owner subscription features - subscriptionId: {}, versionId: {}, planName: {}",
+                 subscription.getOwnerSubscriptionId(), version.getVersionId(), version.getPlan().getPlanName());
+        
+        // TODO: Implement feature copying when feature model is finalized
+        // Step 1: List<SubscriptionVersionFeature> versionFeatures = versionFeatureRepository.findByVersion(version);
+        // Step 2: For each feature, create OwnerSubscriptionFeature and persist
+        log.debug("Feature initialization pending - no features copied at this time");
     }
 
     /**
      * Initialize feature usage tracking
      * Creates OwnerFeatureUsage records for tracking consumption
+     * 
+     * This is currently a stub pending feature model finalization.
+     * When implemented, this will:
+     * 1. Fetch all OwnerSubscriptionFeature records for this subscription
+     * 2. Create OwnerFeatureUsage entities with usage=0, limit from feature config
      */
     private void initializeFeatureUsage(OwnerSubscription subscription, SubscriptionPlanVersion version) {
-        // Initialize usage counters for all features in this version
-        // This is called upon subscription activation to reset usage to 0
-        log.debug("Initializing feature usage for subscription - subscriptionId: {}",
-                 subscription.getOwnerSubscriptionId());
+        log.info("Initializing feature usage tracking - subscriptionId: {}, versionId: {}",
+                 subscription.getOwnerSubscriptionId(), version.getVersionId());
+        
+        // TODO: Implement usage initialization when feature model is finalized
+        // Step 1: List<OwnerSubscriptionFeature> features = ownerFeatureRepository.findBySubscription(subscription);
+        // Step 2: For each feature, create OwnerFeatureUsage with currentUsage=0
+        log.debug("Feature usage tracking pending - no usage records created at this time");
     }
 
     /**

@@ -8,6 +8,8 @@ import com.krunity.HostelManagment.dto.CreateOrderResponse;
 import com.krunity.HostelManagment.dto.VerifySubscriptionPaymentRequest;
 import com.krunity.HostelManagment.dto.VerifyPaymentResponse;
 import com.krunity.HostelManagment.util.ApplicationContext;
+import com.krunity.HostelManagment.repository.SubscriptionPlanVersionRepository;
+import com.krunity.HostelManagment.exception.NotFoundException;
 import com.krunity.HostelManagment.service.OwnerSubscriptionService;
 import com.krunity.HostelManagment.service.SubscriptionTransitionService;
 import com.krunity.HostelManagment.service.SubscriptionAuditTrailService;
@@ -28,6 +30,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import java.math.BigDecimal;
 
 /**
  * Owner Subscription Controller
@@ -45,19 +48,22 @@ public class OwnerSubscriptionController {
     private final SubscriptionAuditTrailService auditService;
     private final SubscriptionPaymentService subscriptionPaymentService;
     private final PaymentService paymentService;
+    private final SubscriptionPlanVersionRepository subscriptionPlanVersionRepository;
 
     public OwnerSubscriptionController(
             OwnerSubscriptionService subscriptionService,
             SubscriptionTransitionService transitionService,
             SubscriptionAuditTrailService auditService,
             SubscriptionPaymentService subscriptionPaymentService,
-            PaymentService paymentService
+            PaymentService paymentService,
+            SubscriptionPlanVersionRepository subscriptionPlanVersionRepository
     ) {
         this.subscriptionService = subscriptionService;
         this.transitionService = transitionService;
         this.auditService = auditService;
         this.subscriptionPaymentService = subscriptionPaymentService;
         this.paymentService = paymentService;
+        this.subscriptionPlanVersionRepository = subscriptionPlanVersionRepository;
     }
 
     /**
@@ -371,11 +377,29 @@ public class OwnerSubscriptionController {
         UUID ownerId = ApplicationContext.getUser().getUserId();
 
         try {
-            // Fetch version to get price
-            CreateOrderResponse orderResponse = subscriptionPaymentService.createSubscriptionPaymentOrder(
+            // Fetch version to determine pricing
+            com.krunity.HostelManagment.model.SubscriptionPlanVersion version = 
+                subscriptionPlanVersionRepository.findById(request.getVersionId())
+                    .orElseThrow(() -> new NotFoundException(
+                        "Subscription plan version not found: " + request.getVersionId()));
+
+            // Calculate amount based on billing cycle
+            long amountInRupees;
+            if ("ANNUAL".equalsIgnoreCase(request.getBillingCycle()) && version.getPriceAnnually() != null) {
+                amountInRupees = version.getPriceAnnually().longValue();
+            } else {
+                amountInRupees = version.getPriceMonthly().longValue();
+            }
+
+            log.debug("Calculated subscription payment amount - amountInRupees: {}, billingCycle: {}", 
+                      amountInRupees, request.getBillingCycle());
+
+            // Create order via PaymentService (not SubscriptionPaymentService)
+            CreateOrderResponse orderResponse = paymentService.createSubscriptionPaymentOrder(
+                    amountInRupees,
+                    "INR",
                     ownerId,
-                    request.getVersionId(),
-                    request.getBillingCycle()
+                    request.getVersionId()
             );
 
             Map<String, Object> result = new LinkedHashMap<>();
@@ -406,6 +430,38 @@ public class OwnerSubscriptionController {
 
         try {
             VerifyPaymentResponse verifyResponse = paymentService.verifySubscriptionPayment(request, ownerId);
+
+            // If verification succeeded, activate the subscription
+            if (verifyResponse.isVerified()) {
+                log.info("Payment verified successfully, activating subscription - ownerId: {}, versionId: {}, paymentId: {}", 
+                         ownerId, request.getVersionId(), request.getPaymentId());
+
+                // Fetch version to get pricing for audit trail
+                com.krunity.HostelManagment.model.SubscriptionPlanVersion version = 
+                    subscriptionPlanVersionRepository.findById(request.getVersionId())
+                        .orElseThrow(() -> new NotFoundException(
+                            "Subscription plan version not found: " + request.getVersionId()));
+
+                // Calculate price paid based on billing cycle
+                BigDecimal pricePaid;
+                if ("ANNUAL".equalsIgnoreCase(request.getBillingCycle()) && version.getPriceAnnually() != null) {
+                    pricePaid = version.getPriceAnnually();
+                } else {
+                    pricePaid = version.getPriceMonthly();
+                }
+
+                // Activate the subscription
+                subscriptionPaymentService.handleSubscriptionPaymentSuccess(
+                        ownerId,
+                        request.getVersionId(),
+                        pricePaid,
+                        request.getBillingCycle(),
+                        request.getPaymentId()
+                );
+
+                log.info("Subscription activated after payment verification - ownerId: {}, versionId: {}", 
+                         ownerId, request.getVersionId());
+            }
 
             Map<String, Object> result = new LinkedHashMap<>();
             result.put("success", verifyResponse.isVerified());

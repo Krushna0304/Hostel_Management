@@ -6,7 +6,6 @@ import com.krunity.HostelManagment.service.SubscriptionService;
 import jakarta.validation.Valid;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDateTime;
@@ -34,9 +33,10 @@ public class SubscriptionRegistrationController {
      * Register new owner with subscription
      * POST /api/subscriptions/register
      * Public endpoint - no authentication required
+     * 
+     * Note: @Transactional boundary is in the service layer (SubscriptionService.registerOwnerWithSubscription)
      */
     @PostMapping("/register")
-    @Transactional
     public ResponseEntity<Map<String, Object>> register(
             @Valid @RequestBody OwnerRegistrationRequest request
     ) {
