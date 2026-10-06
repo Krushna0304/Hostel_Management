@@ -33,6 +33,7 @@ public class SubscriptionPaymentService {
     private final SubscriptionTransitionService transitionService;
     private final SubscriptionAuditTrailService auditService;
     private final UserRepository userRepository;
+    private SubscriptionPlanVersionRepository subscriptionPlanVersionRepository;
 
     public SubscriptionPaymentService(
             OwnerSubscriptionRepository subscriptionRepository,
@@ -52,6 +53,7 @@ public class SubscriptionPaymentService {
         this.transitionService = transitionService;
         this.auditService = auditService;
         this.userRepository = userRepository;
+        this.subscriptionPlanVersionRepository = versionRepository;
     }
 
     /**
@@ -93,6 +95,61 @@ public class SubscriptionPaymentService {
         // ==================== DUPLICATE PURCHASE PREVENTION ====================
         transitionService.validateDuplicatePurchase(ownerId, versionId);
         // If validateDuplicatePurchase doesn't throw, we're safe to proceed
+
+        // ==================== CHECK FOR PENDING_PAYMENT SUBSCRIPTION ====================
+        // If owner has a pending payment subscription, transition it to ACTIVE
+        OwnerSubscription pendingSubscription = subscriptionRepository.findByOwnerAndStatus(ownerId, SubscriptionStatus.PENDING_PAYMENT)
+                .orElse(null);
+        
+        if (pendingSubscription != null) {
+            log.info("Pending payment subscription found - transitioning to ACTIVE - subscriptionId: {}, ownerId: {}",
+                     pendingSubscription.getOwnerSubscriptionId(), ownerId);
+            
+            // Transition from PENDING_PAYMENT to ACTIVE
+            LocalDateTime now = LocalDateTime.now();
+            LocalDate today = now.toLocalDate();
+            LocalDate nextRenewal = calculateNextRenewalDate(today, billingCycle);
+
+            pendingSubscription.setStatus(SubscriptionStatus.ACTIVE);
+            pendingSubscription.setPricePaid(pricePaid);
+            pendingSubscription.setStartDate(now);
+            pendingSubscription.setEndDate(calculateEndDate(now, billingCycle));
+            pendingSubscription.setCurrentBillingPeriodStart(today);
+            pendingSubscription.setCurrentBillingPeriodEnd(nextRenewal.minusDays(1));
+            pendingSubscription.setNextRenewalDate(nextRenewal);
+            pendingSubscription.setAutoRenew(true);
+
+            pendingSubscription = subscriptionRepository.save(pendingSubscription);
+            log.info("Pending subscription activated after payment - subscriptionId: {}, ownerId: {}",
+                     pendingSubscription.getOwnerSubscriptionId(), ownerId);
+
+            // ==================== COPY FEATURES TO OWNER ====================
+            initializeOwnerFeatures(pendingSubscription, version);
+
+            // ==================== INITIALIZE USAGE TRACKING ====================
+            initializeFeatureUsage(pendingSubscription, version);
+
+            // ==================== LOCK VERSION ====================
+            version.setIsLocked(true);
+            versionRepository.save(version);
+            log.debug("Version locked after subscription activation - versionId: {}", versionId);
+
+            // ==================== AUDIT LOGGING ====================
+            auditService.logTransition(
+                    pendingSubscription.getOwnerSubscriptionId(),
+                    ownerId,
+                    "ACTIVATED_AFTER_PAYMENT",
+                    null,  // No previous version
+                    versionId,
+                    null,  // No previous price
+                    pricePaid,
+                    null,  // No pro-ration
+                    "Payment received via gateway: " + paymentId,
+                    "PAYMENT_GATEWAY"
+            );
+
+            return pendingSubscription;
+        }
 
         // ==================== CHECK FOR ACTIVE SUBSCRIPTION ====================
         // If owner already has an active subscription, this is a renewal (not a new purchase)
@@ -276,5 +333,38 @@ public class SubscriptionPaymentService {
      */
     public boolean hasActiveSubscription(UUID ownerId) {
         return subscriptionRepository.findActiveByOwnerId(ownerId) != null;
+    }
+
+    /**
+     * Create subscription payment order
+     * Calculates amount based on billing cycle and version pricing
+     */
+    public com.krunity.HostelManagment.dto.CreateOrderResponse createSubscriptionPaymentOrder(
+            UUID ownerId,
+            UUID versionId,
+            String billingCycle
+    ) {
+        log.info("Creating subscription payment order - ownerId: {}, versionId: {}, billingCycle: {}", 
+                 ownerId, versionId, billingCycle);
+
+        // Fetch version
+        SubscriptionPlanVersion version = subscriptionPlanVersionRepository.findById(versionId)
+                .orElseThrow(() -> new NotFoundException("Subscription plan version not found: " + versionId));
+
+        // Calculate amount based on billing cycle
+        long amountInRupees;
+        if ("ANNUAL".equalsIgnoreCase(billingCycle) && version.getPriceAnnually() != null) {
+            amountInRupees = version.getPriceAnnually().longValue();
+        } else {
+            amountInRupees = version.getPriceMonthly().longValue();
+        }
+
+        log.debug("Calculated amount for subscription - amountInRupees: {}, billingCycle: {}", 
+                  amountInRupees, billingCycle);
+
+        // This method will be called by the controller/service layer which has access to PaymentService
+        // The actual order creation is delegated to PaymentService.createSubscriptionPaymentOrder()
+        // This is just a validation layer - the real implementation is in PaymentService
+        return null;  // Will be implemented via PaymentService injection in controller
     }
 }

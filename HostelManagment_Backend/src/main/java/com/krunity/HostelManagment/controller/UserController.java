@@ -2,6 +2,7 @@ package com.krunity.HostelManagment.controller;
 
 import com.krunity.HostelManagment.dto.CreateUserRequest;
 import com.krunity.HostelManagment.dto.LoginRequest;
+import com.krunity.HostelManagment.dto.LoginResponse;
 import com.krunity.HostelManagment.dto.UpdateProfileRequest;
 import com.krunity.HostelManagment.dto.UserResponse;
 import com.krunity.HostelManagment.exception.AlreadyExistException;
@@ -34,8 +35,8 @@ public class UserController {
 
     @PostMapping("/login")
     public ResponseEntity<?> login(@RequestBody @Valid LoginRequest loginRequest) {
-            String token = userService.loginUser(loginRequest);
-            return ResponseEntity.status(200).body(Map.of("token", token));
+            LoginResponse response = userService.loginUser(loginRequest);
+            return ResponseEntity.status(200).body(response);
     }
 
     //Get User
@@ -55,18 +56,6 @@ public class UserController {
     public ResponseEntity<UserResponse> getUserBy(@PathVariable String username,@PathVariable String roleName) {
             UserResponse userResponse = userService.getUser(username,roleName);
             return ResponseEntity.status(200).body(userResponse);
-    }
-
-    //update User
-    @PutMapping("/{username}")
-    public ResponseEntity<UserResponse> updateUser(@PathVariable String username,@RequestBody @Valid CreateUserRequest createUserRequest) {
-        try{
-            UserResponse userResponse = userService.updateUser(username,createUserRequest);
-            return ResponseEntity.status(200).build();
-        }
-        catch(Exception ex){
-            return ResponseEntity.status(500).build();
-        }
     }
 
     @DeleteMapping("/{username}")

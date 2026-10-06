@@ -26,7 +26,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class RoomAvailabilityRepositoryTest {
 
     @Autowired
-    private RoomAvailabilityRepository roomAvailabilityRepository;
+    private RoomRepository roomRepository;
 
     @Autowired
     private RoleRepository roleRepository;
@@ -42,9 +42,6 @@ class RoomAvailabilityRepositoryTest {
 
     @Autowired
     private FloorRepository floorRepository;
-
-    @Autowired
-    private RoomRepository roomRepository;
 
     @Autowired
     private TenantPaymentPlanRepository tenantPaymentPlanRepository;
@@ -151,7 +148,7 @@ class RoomAvailabilityRepositoryTest {
 
     @Test
     void findAvailableRooms_excludesFullyOccupiedRoomBeforeTenantEndDate() {
-        List<RoomAvailabilityResponse> results = roomAvailabilityRepository.findAvailableRoomsByFloor(
+        List<RoomAvailabilityResponse> results = roomRepository.findAvailableRoomsByFloor(
                 floorId,
                 LocalDate.of(2026, 6, 15),
                 LocalDate.of(2026, 6, 15),
@@ -163,7 +160,7 @@ class RoomAvailabilityRepositoryTest {
 
     @Test
     void findAvailableRooms_includesRoomWithOneBedAfterTenantEndDate() {
-        List<RoomAvailabilityResponse> results = roomAvailabilityRepository.findAvailableRoomsByFloor(
+        List<RoomAvailabilityResponse> results = roomRepository.findAvailableRoomsByFloor(
                 floorId,
                 LocalDate.of(2026, 7, 1),
                 LocalDate.of(2026, 7, 1),

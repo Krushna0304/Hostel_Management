@@ -52,6 +52,7 @@ public class SecurityConfig {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/users/**").permitAll()
+                        .requestMatchers("/api/subscriptions/register").permitAll()
                         .requestMatchers("/api/agreements/qr/**").permitAll()
                         .requestMatchers("/api/password-reset/**").permitAll()
                         .requestMatchers("/api/cash-payment-otp/**").permitAll()
@@ -59,6 +60,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/payments/verify-payment").permitAll()
                         .requestMatchers("/api/agreements/*/accept").permitAll()
                         .requestMatchers("/api/agreements/*/reject").permitAll()
+                        .requestMatchers("/owner/subscription/plans").permitAll()
                         .requestMatchers("/admin/**").authenticated()
                         .requestMatchers("/tenant/**").authenticated()
                         .requestMatchers("/owner/reports/**").authenticated()

@@ -1,6 +1,7 @@
 package com.krunity.HostelManagment.controller;
 
 import com.krunity.HostelManagment.service.PasswordResetService;
+import com.krunity.HostelManagment.dto.TokenResponse;
 import jakarta.validation.constraints.NotBlank;
 import lombok.Data;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -19,7 +20,8 @@ public class PasswordResetController {
     @PostMapping("/generate/{userId}")
     public ResponseEntity<?> generateResetToken(@PathVariable UUID userId) {
         String token = passwordResetService.generatePasswordResetToken(userId);
-        return ResponseEntity.ok(new TokenResponse(token));
+        TokenResponse response = new TokenResponse();
+        return ResponseEntity.ok(response);
     }
     
     @PostMapping("/reset")
@@ -34,11 +36,6 @@ public class PasswordResetController {
         return ResponseEntity.ok(new ValidationResponse(isValid));
     }
     
-    @Data
-    private static class TokenResponse {
-        private String token;
-        public TokenResponse(String token) { this.token = token; }
-    }
     
     @Data
     private static class ResetPasswordRequest {

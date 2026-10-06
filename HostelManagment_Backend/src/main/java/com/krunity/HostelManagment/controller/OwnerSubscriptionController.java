@@ -3,11 +3,18 @@ package com.krunity.HostelManagment.controller;
 import com.krunity.HostelManagment.dto.OwnerSubscriptionDto;
 import com.krunity.HostelManagment.dto.SubscriptionTransitionDto;
 import com.krunity.HostelManagment.dto.SubscriptionAuditDto;
-import com.krunity.HostelManagment.Utils.ApplicationContext;
+import com.krunity.HostelManagment.dto.CreateSubscriptionPaymentOrderRequest;
+import com.krunity.HostelManagment.dto.CreateOrderResponse;
+import com.krunity.HostelManagment.dto.VerifySubscriptionPaymentRequest;
+import com.krunity.HostelManagment.dto.VerifyPaymentResponse;
+import com.krunity.HostelManagment.util.ApplicationContext;
 import com.krunity.HostelManagment.service.OwnerSubscriptionService;
 import com.krunity.HostelManagment.service.SubscriptionTransitionService;
 import com.krunity.HostelManagment.service.SubscriptionAuditTrailService;
+import com.krunity.HostelManagment.service.SubscriptionPaymentService;
+import com.krunity.HostelManagment.service.PaymentService;
 import com.krunity.HostelManagment.model.SubscriptionPendingTransition;
+import jakarta.validation.Valid;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -36,15 +43,21 @@ public class OwnerSubscriptionController {
     private final OwnerSubscriptionService subscriptionService;
     private final SubscriptionTransitionService transitionService;
     private final SubscriptionAuditTrailService auditService;
+    private final SubscriptionPaymentService subscriptionPaymentService;
+    private final PaymentService paymentService;
 
     public OwnerSubscriptionController(
             OwnerSubscriptionService subscriptionService,
             SubscriptionTransitionService transitionService,
-            SubscriptionAuditTrailService auditService
+            SubscriptionAuditTrailService auditService,
+            SubscriptionPaymentService subscriptionPaymentService,
+            PaymentService paymentService
     ) {
         this.subscriptionService = subscriptionService;
         this.transitionService = transitionService;
         this.auditService = auditService;
+        this.subscriptionPaymentService = subscriptionPaymentService;
+        this.paymentService = paymentService;
     }
 
     /**
@@ -341,5 +354,68 @@ public class OwnerSubscriptionController {
         result.put("timestamp", LocalDateTime.now());
 
         return ResponseEntity.ok(result);
+    }
+
+    /**
+     * Create payment order for subscription purchase
+     * POST /api/owner/subscription/create-payment-order
+     * Requires: OWNER role
+     */
+    @PostMapping("/create-payment-order")
+    public ResponseEntity<Map<String, Object>> createPaymentOrder(
+            @Valid @RequestBody CreateSubscriptionPaymentOrderRequest request
+    ) {
+        log.info("Create subscription payment order request - versionId: {}, billingCycle: {}", 
+                 request.getVersionId(), request.getBillingCycle());
+
+        UUID ownerId = ApplicationContext.getUser().getUserId();
+
+        try {
+            // Fetch version to get price
+            CreateOrderResponse orderResponse = subscriptionPaymentService.createSubscriptionPaymentOrder(
+                    ownerId,
+                    request.getVersionId(),
+                    request.getBillingCycle()
+            );
+
+            Map<String, Object> result = new LinkedHashMap<>();
+            result.put("success", true);
+            result.put("data", orderResponse);
+            result.put("timestamp", LocalDateTime.now());
+
+            return ResponseEntity.ok(result);
+        } catch (Exception e) {
+            log.error("Failed to create payment order: {}", e.getMessage(), e);
+            throw e;
+        }
+    }
+
+    /**
+     * Verify subscription payment after checkout
+     * POST /api/owner/subscription/verify-payment
+     * Requires: OWNER role
+     */
+    @PostMapping("/verify-payment")
+    public ResponseEntity<Map<String, Object>> verifyPayment(
+            @Valid @RequestBody VerifySubscriptionPaymentRequest request
+    ) {
+        log.info("Verify subscription payment request - orderId: {}, versionId: {}", 
+                 request.getOrderId(), request.getVersionId());
+
+        UUID ownerId = ApplicationContext.getUser().getUserId();
+
+        try {
+            VerifyPaymentResponse verifyResponse = paymentService.verifySubscriptionPayment(request, ownerId);
+
+            Map<String, Object> result = new LinkedHashMap<>();
+            result.put("success", verifyResponse.isVerified());
+            result.put("data", verifyResponse);
+            result.put("timestamp", LocalDateTime.now());
+
+            return ResponseEntity.ok(result);
+        } catch (Exception e) {
+            log.error("Payment verification failed: {}", e.getMessage(), e);
+            throw e;
+        }
     }
 }

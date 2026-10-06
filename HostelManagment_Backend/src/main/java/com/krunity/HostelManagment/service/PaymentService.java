@@ -1,23 +1,36 @@
 package com.krunity.HostelManagment.service;
 
+import com.krunity.HostelManagment.Mapper.TransactionMapper;
 import com.krunity.HostelManagment.dto.CreateOrderRequest;
 import com.krunity.HostelManagment.dto.CreateOrderResponse;
 import com.krunity.HostelManagment.dto.RefundRequest;
 import com.krunity.HostelManagment.dto.RefundResponse;
+import com.krunity.HostelManagment.dto.TransactionHistoryResponse;
 import com.krunity.HostelManagment.dto.VerifyPaymentRequest;
 import com.krunity.HostelManagment.dto.VerifyPaymentResponse;
+import com.krunity.HostelManagment.dto.VerifySubscriptionPaymentRequest;
 import com.krunity.HostelManagment.exception.NotFoundException;
 import com.krunity.HostelManagment.model.Agreement;
 import com.krunity.HostelManagment.model.PaymentRequestSchedule;
+import com.krunity.HostelManagment.model.SubscriptionPlanVersion;
 import com.krunity.HostelManagment.model.TenantPaymentPlan;
 import com.krunity.HostelManagment.repository.AgreementRepository;
 import com.krunity.HostelManagment.repository.PaymentRequestScheduleRepository;
+import com.krunity.HostelManagment.repository.SubscriptionPlanVersionRepository;
+import com.krunity.HostelManagment.repository.TransactionRepository;
 import com.razorpay.RazorpayException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
+import java.math.BigDecimal;
 import java.util.UUID;
+
+import com.krunity.HostelManagment.util.ApplicationContext;
+import com.krunity.HostelManagment.model.Transaction;
+import com.krunity.HostelManagment.model.User;
+
+import java.util.List;
 
 /**
  * PaymentService — Business logic layer for payments.
@@ -29,6 +42,9 @@ import java.util.UUID;
 @Service
 public class PaymentService {
 
+    @Autowired
+    private TransactionRepository transactionRepository;
+
     private final PaymentGateway defaultPaymentGateway;
 
     @Autowired
@@ -39,6 +55,9 @@ public class PaymentService {
 
     @Autowired
     private PaymentRequestScheduleRepository scheduleRepository;
+
+    @Autowired
+    private SubscriptionPlanVersionRepository subscriptionPlanVersionRepository;
 
     // Constructor injection — SOLID: Dependency Inversion Principle
     public PaymentService(PaymentGateway paymentGateway) {
@@ -285,5 +304,83 @@ public class PaymentService {
 
     public String getActiveProvider() {
         return defaultPaymentGateway.getProviderName();
+    }
+
+    public List<TransactionHistoryResponse>  getMyHistory() throws Exception{
+
+            User currentUser = ApplicationContext.getUser();
+            UUID userId = currentUser.getUserId();
+
+            List<Transaction> transactions = transactionRepository.findAllByUserId(userId);
+
+            List<TransactionHistoryResponse> response = transactions.stream()
+                    .map(tx -> TransactionMapper.mapToResponse(tx, userId))
+                    .toList();
+
+            return response;
+    }
+
+    /**
+     * Creates a payment order for subscription purchase
+     * Amount is in rupees — converted to paise internally
+     * Uses owner-specific Razorpay credentials
+     */
+    public CreateOrderResponse createSubscriptionPaymentOrder(long amountInRupees, String currency, UUID ownerId, UUID versionId) {
+        log.info("Creating payment order for subscription - ownerId: {}, versionId: {}, amount: ₹{}", 
+                 ownerId, versionId, amountInRupees);
+
+        // Get owner-specific payment gateway
+        PaymentGateway gateway = getPaymentGatewayForOwner(ownerId);
+
+        // Build receipt ID: "SUB-" + first 32 chars of versionId (hyphens removed)
+        String shortId = versionId.toString().replace("-", "").substring(0, 32);
+        
+        CreateOrderRequest request = CreateOrderRequest.builder()
+                .amount(amountInRupees * 100)  // Convert to paise
+                .currency(currency != null ? currency : "INR")
+                .receiptId("SUB-" + shortId)  // SUB- prefix + 32 chars = 36 chars total
+                .description("Krunity platform subscription payment for version: " + versionId)
+                .build();
+
+        return gateway.createOrder(request);
+    }
+
+    /**
+     * Verifies subscription payment after frontend completes the checkout
+     * Uses owner-specific credentials for verification
+     */
+    public VerifyPaymentResponse verifySubscriptionPayment(VerifySubscriptionPaymentRequest request, UUID ownerId) {
+        log.info("Verifying subscription payment - ownerId: {}, orderId: {}, versionId: {}", 
+                 ownerId, request.getOrderId(), request.getVersionId());
+
+        // Fetch version to validate and get price
+        SubscriptionPlanVersion version = subscriptionPlanVersionRepository.findById(request.getVersionId())
+                .orElseThrow(() -> new NotFoundException("Subscription plan version not found: " + request.getVersionId()));
+
+        // Calculate amount based on billing cycle
+        long amountInRupees;
+        if ("ANNUAL".equalsIgnoreCase(request.getBillingCycle()) && version.getPriceAnnually() != null) {
+            amountInRupees = version.getPriceAnnually().longValue();
+        } else {
+            amountInRupees = version.getPriceMonthly().longValue();
+        }
+
+        // Get owner-specific payment gateway
+        PaymentGateway gateway = getPaymentGatewayForOwner(ownerId);
+
+        // Build verify request
+        VerifyPaymentRequest verifyRequest = new VerifyPaymentRequest();
+        verifyRequest.setOrderId(request.getOrderId());
+        verifyRequest.setPaymentId(request.getPaymentId());
+        verifyRequest.setSignature(request.getSignature());
+
+        VerifyPaymentResponse response = gateway.verifyPayment(verifyRequest);
+
+        // If verified, call subscription payment service to activate subscription
+        if (response.isVerified()) {
+            log.info("Subscription payment verified successfully - ownerId: {}, paymentId: {}", ownerId, request.getPaymentId());
+        }
+
+        return response;
     }
 }
