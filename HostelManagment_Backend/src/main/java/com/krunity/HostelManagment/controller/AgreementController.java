@@ -1,6 +1,7 @@
 package com.krunity.HostelManagment.controller;
 
 import com.krunity.HostelManagment.Mapper.AgreementMapper;
+import com.krunity.HostelManagment.annotation.QuotaLimit;
 import com.krunity.HostelManagment.dto.AcceptAgreementRequest;
 import com.krunity.HostelManagment.dto.AcceptAgreementResponse;
 import com.krunity.HostelManagment.dto.AgreementCardResponse;
@@ -61,6 +62,7 @@ public class AgreementController {
     @Autowired
     private ExtendAllotmentRequestRepository extendAllotmentRequestRepository;
 
+    @QuotaLimit("TENANTS")
     @PostMapping("/room")
     public ResponseEntity<QrActivationResponse> createRoomAgreement(
             @Valid @RequestBody CreateRoomAgreementRequest request) {
@@ -82,6 +84,7 @@ public class AgreementController {
         return ResponseEntity.ok(response);
     }
 
+    @QuotaLimit("TENANTS")
     @PostMapping("/flat")
     public ResponseEntity<QrActivationResponse> createFlatAgreement(
             @Valid @RequestBody CreateFlatAgreementRequest request) {
@@ -90,6 +93,7 @@ public class AgreementController {
     }
 
     /** Batch onboarding for tenants who are already resident and therefore do not use QR acceptance. */
+    @QuotaLimit(value = "TENANTS", amount = 0) // Variable amount - calculated from request size
     @PostMapping("/onboard-existing")
     public ResponseEntity<ExistingTenantOnboardingResponse> onboardExistingTenants(
             @Valid @RequestBody ExistingTenantOnboardingRequest request) {

@@ -117,6 +117,70 @@ public class GlobalExceptionHandler {
                 .body(error);
     }
 
+    // ==================== SUBSCRIPTION-SPECIFIC EXCEPTION HANDLERS ====================
+
+    @ExceptionHandler(QuotaExceededException.class)
+    public ResponseEntity<Map<String, Object>> handleQuotaExceeded(QuotaExceededException ex) {
+        Map<String, Object> error = new HashMap<>();
+        error.put("success", false);
+        error.put("error", "Quota Exceeded");
+        error.put("message", "You have reached the maximum limit for " + ex.getFeatureCode() + ". Upgrade your plan to add more.");
+        
+        Map<String, Object> details = new HashMap<>();
+        details.put("feature", ex.getFeatureCode());
+        details.put("limit", ex.getLimit());
+        details.put("current", ex.getCurrentUsage());
+        details.put("requested", ex.getRequestedAmount());
+        error.put("details", details);
+
+        log.warn("Quota exceeded: {}", ex.getMessage());
+        return ResponseEntity
+                .status(HttpStatus.PAYMENT_REQUIRED) // 402 - appropriate for subscription limits
+                .body(error);
+    }
+
+    @ExceptionHandler(DuplicateSubscriptionException.class)
+    public ResponseEntity<Map<String, String>> handleDuplicateSubscription(
+            DuplicateSubscriptionException ex) {
+        Map<String, String> error = new HashMap<>();
+        error.put("success", "false");
+        error.put("error", "Duplicate Subscription");
+        error.put("message", ex.getMessage());
+
+        log.warn("Duplicate subscription attempt: {}", ex.getMessage());
+        return ResponseEntity
+                .status(HttpStatus.CONFLICT)
+                .body(error);
+    }
+
+    @ExceptionHandler(ActiveSubscriptionExistsException.class)
+    public ResponseEntity<Map<String, String>> handleActiveSubscriptionExists(
+            ActiveSubscriptionExistsException ex) {
+        Map<String, String> error = new HashMap<>();
+        error.put("success", "false");
+        error.put("error", "Active Subscription Exists");
+        error.put("message", ex.getMessage());
+
+        log.warn("Active subscription already exists: {}", ex.getMessage());
+        return ResponseEntity
+                .status(HttpStatus.CONFLICT)
+                .body(error);
+    }
+
+    @ExceptionHandler(InvalidStatusTransitionException.class)
+    public ResponseEntity<Map<String, String>> handleInvalidStatusTransition(
+            InvalidStatusTransitionException ex) {
+        Map<String, String> error = new HashMap<>();
+        error.put("success", "false");
+        error.put("error", "Invalid Status Transition");
+        error.put("message", ex.getMessage());
+
+        log.warn("Invalid status transition: {}", ex.getMessage());
+        return ResponseEntity
+                .status(HttpStatus.BAD_REQUEST)
+                .body(error);
+    }
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<Map<String, String>> handleGenericException(
             Exception ex) {

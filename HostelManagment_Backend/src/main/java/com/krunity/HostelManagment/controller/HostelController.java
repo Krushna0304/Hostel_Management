@@ -5,6 +5,7 @@ import com.krunity.HostelManagment.service.HostelService;
 import com.krunity.HostelManagment.service.RoomService;
 import com.krunity.HostelManagment.service.UserService;
 import com.krunity.HostelManagment.Utils.ApplicationContext;
+import com.krunity.HostelManagment.annotation.QuotaLimit;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -35,6 +36,7 @@ public class HostelController {
     //CURD operations for Hostel,Floors,Rooms Done by only logged-in user
 
     //create Hostel
+    @QuotaLimit("HOSTELS")
     @PostMapping
     public ResponseEntity<?> createHostel(@RequestBody @Valid CreateHostelRequest createHostelRequest) {
         hostelService.createHostel(createHostelRequest);

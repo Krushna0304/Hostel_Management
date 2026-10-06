@@ -149,13 +149,16 @@ public class ReminderService {
         // Check if owner has reminders enabled
         OwnerSubscription subscription = subscriptionService.getActiveSubscription(ownerId);
         
-        boolean smsEnabled = subscription.getSmsRemindersEnabled();
-        boolean emailEnabled = subscription.getEmailRemindersEnabled();
+        // boolean smsEnabled = subscription.getSmsRemindersEnabled();
+        // boolean emailEnabled = subscription.getEmailRemindersEnabled();
+        boolean smsEnabled = false;
+        boolean emailEnabled = false;
         
-        if (!smsEnabled && !emailEnabled) {
-            log.info("Reminders not enabled for owner: {}", ownerId);
-            return;
-        }
+
+        // if (!smsEnabled && !emailEnabled) {
+        //     log.info("Reminders not enabled for owner: {}", ownerId);
+        //     return;
+        // }
 
         // Get template
         String template = templateService.getTemplate(ownerId, reminderType);

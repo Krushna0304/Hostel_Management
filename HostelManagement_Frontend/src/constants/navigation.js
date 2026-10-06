@@ -54,6 +54,12 @@ export const ownerNavigation = [
     description: 'Allotment extension requests from tenants',
   },
   {
+    label: 'Subscription',
+    to: '/owner/subscription',
+    icon: 'credit-card',
+    description: 'Manage your subscription plan',
+  },
+  {
     label: 'Payment Settings',
     to: '/owner/payment-settings',
     icon: 'credit-card',
@@ -170,7 +176,7 @@ export const adminNavigation = [
   },
   {
     label: 'Subscriptions',
-    to: '/admin/subscriptions',
+    to: '/admin/subscription-plans',
     icon: 'credit-card',
     description: 'Subscription tier management',
   },

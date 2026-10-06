@@ -95,6 +95,10 @@ const titleMap = {
     title: 'Payment History',
     description: 'All transactions received and sent across your properties.',
   },
+  '/owner/subscription': {
+    title: 'Subscription Management',
+    description: 'View and manage your subscription plan, usage, and billing.',
+  },
   '/owner/reminder-settings': {
     title: 'Reminder Settings',
     description: 'Control automated SMS reminders sent to tenants for dues and new charges.',

@@ -59,11 +59,11 @@ public class SmsTemplateService {
      */
     public String getTemplate(UUID ownerId, ReminderType reminderType) {
         // Check if owner has custom templates enabled
-        if (subscriptionService.hasFeature(ownerId, "custom_templates")) {
-            return templateRepository.findByOwner_UserIdAndReminderTypeAndIsActiveTrue(ownerId, reminderType)
-                    .map(SmsTemplate::getTemplateContent)
-                    .orElse(DEFAULT_TEMPLATES.get(reminderType));
-        }
+        // if (subscriptionService.hasFeature(ownerId, "custom_templates")) {
+        //     return templateRepository.findByOwner_UserIdAndReminderTypeAndIsActiveTrue(ownerId, reminderType)
+        //             .map(SmsTemplate::getTemplateContent)
+        //             .orElse(DEFAULT_TEMPLATES.get(reminderType));
+        // }
         
         // Return default template
         return DEFAULT_TEMPLATES.get(reminderType);
@@ -75,9 +75,9 @@ public class SmsTemplateService {
     @Transactional
     public SmsTemplateResponse createOrUpdateTemplate(UUID ownerId, SmsTemplateRequest request) {
         // Check if owner has custom templates feature
-        if (!subscriptionService.hasFeature(ownerId, "custom_templates")) {
-            throw new IllegalStateException("Custom templates are not available in your subscription plan. Please upgrade to PRO or ENTERPRISE.");
-        }
+        // if (!subscriptionService.hasFeature(ownerId, "custom_templates")) {
+        //     throw new IllegalStateException("Custom templates are not available in your subscription plan. Please upgrade to PRO or ENTERPRISE.");
+        // }
 
         User owner = userRepository.findById(ownerId)
                 .orElseThrow(() -> new NotFoundException("Owner not found"));
@@ -120,10 +120,10 @@ public class SmsTemplateService {
     public Map<ReminderType, String> getAllTemplatesForOwner(UUID ownerId) {
         Map<ReminderType, String> templates = new HashMap<>(DEFAULT_TEMPLATES);
         
-        if (subscriptionService.hasFeature(ownerId, "custom_templates")) {
-            List<SmsTemplate> customTemplates = templateRepository.findByOwner_UserIdAndIsActiveTrue(ownerId);
-            customTemplates.forEach(t -> templates.put(t.getReminderType(), t.getTemplateContent()));
-        }
+        // if (subscriptionService.hasFeature(ownerId, "custom_templates")) {
+        //     List<SmsTemplate> customTemplates = templateRepository.findByOwner_UserIdAndIsActiveTrue(ownerId);
+        //     customTemplates.forEach(t -> templates.put(t.getReminderType(), t.getTemplateContent()));
+        // }
         
         return templates;
     }

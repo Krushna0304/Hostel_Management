@@ -46,7 +46,6 @@ public class AdminOwnerController {
             OwnerFilter filter = OwnerFilter.builder()
                     .search(search)
                     .status(status)
-                    .tier(tier != null ? com.krunity.HostelManagment.enums.SubscriptionTier.valueOf(tier.toUpperCase()) : null)
                     .pageNumber(page)
                     .pageSize(size)
                     .sortBy(sortBy)

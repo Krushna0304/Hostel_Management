@@ -11,16 +11,28 @@ import com.krunity.HostelManagment.exception.UnauthorizedException;
 import com.krunity.HostelManagment.model.Role;
 import com.krunity.HostelManagment.model.User;
 import com.krunity.HostelManagment.model.RoomAllotment;
+import com.krunity.HostelManagment.model.OwnerSubscription;
+import com.krunity.HostelManagment.model.SubscriptionPlan;
+import com.krunity.HostelManagment.model.SubscriptionPlanVersion;
 import com.krunity.HostelManagment.enums.RoomAllotmentStatus;
+import com.krunity.HostelManagment.enums.SubscriptionStatus;
+import com.krunity.HostelManagment.enums.SubscriptionTier;
 import com.krunity.HostelManagment.repository.RoleRepository;
 import com.krunity.HostelManagment.repository.UserRepository;
 import com.krunity.HostelManagment.repository.RoomAllotmentRepository;
+import com.krunity.HostelManagment.repository.SubscriptionPlanVersionRepository;
+import com.krunity.HostelManagment.repository.AdminSubscriptionPlanRepository;
+import com.krunity.HostelManagment.repository.OwnerSubscriptionRepository;
 import com.krunity.HostelManagment.security.JwtUtils;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -33,19 +45,32 @@ public class UserService {
     private final PasswordEncoder passwordEncoder;
     private final RoomAllotmentRepository roomAllotmentRepository;
     private final CashPaymentOtpService cashPaymentOtpService;
+    private final AdminSubscriptionPlanRepository adminSubscriptionPlanRepository;
+    private final SubscriptionPlanVersionRepository subscriptionPlanVersionRepository;
+    private final OwnerSubscriptionRepository ownerSubscriptionRepository;
+    private final AdminSubscriptionAssignmentService adminSubscriptionAssignmentService;
 
     public UserService(UserRepository userRepository, RoleRepository roleRepository,
                        JwtUtils jwtUtils, PasswordEncoder passwordEncoder,
                        RoomAllotmentRepository roomAllotmentRepository,
-                       CashPaymentOtpService cashPaymentOtpService) {
+                       CashPaymentOtpService cashPaymentOtpService,
+                       AdminSubscriptionPlanRepository adminSubscriptionPlanRepository,
+                       OwnerSubscriptionRepository ownerSubscriptionRepository,
+                    SubscriptionPlanVersionRepository subscriptionPlanVersionRepository,
+                    AdminSubscriptionAssignmentService adminSubscriptionAssignmentService) {
         this.userRepository = userRepository;
         this.roleRepository = roleRepository;
         this.jwtUtils = jwtUtils;
         this.passwordEncoder = passwordEncoder;
         this.roomAllotmentRepository = roomAllotmentRepository;
         this.cashPaymentOtpService = cashPaymentOtpService;
+        this.adminSubscriptionPlanRepository = adminSubscriptionPlanRepository;
+        this.ownerSubscriptionRepository = ownerSubscriptionRepository;
+        this.subscriptionPlanVersionRepository = subscriptionPlanVersionRepository;
+        this.adminSubscriptionAssignmentService = adminSubscriptionAssignmentService;
     }
 
+    @Transactional
     public void createUser(CreateUserRequest createUserRequest) {
 
         if (userRepository.existsByUsername(createUserRequest.getUsername()))
@@ -65,8 +90,59 @@ public class UserService {
         // Seed cash-payment-method toggles for new owners (default disabled).
         if ("OWNER".equalsIgnoreCase(role.getName())) {
             cashPaymentOtpService.seedDefaultsForOwner(user.getUserId());
+            
+            // Assign default subscription plan to new owner
+            assignDefaultSubscriptionPlan(user);
         }
     }
+
+    /**
+     * Assign default subscription plan to a new owner
+     * @param owner The newly created owner user
+    */
+    private void assignDefaultSubscriptionPlan(User owner) {
+            SubscriptionPlan defaultPlan = adminSubscriptionPlanRepository.findByIsDefaultPlanTrue()
+                    .orElseThrow(() -> new NotFoundException("No default subscription plan configured"));
+                    
+            SubscriptionPlanVersion subPlanVersion = subscriptionPlanVersionRepository.findByPlanPlanIdAndIsCurrentTrue(defaultPlan.getPlanId())
+                    .orElseThrow(() -> new NotFoundException("No default subscription plan Version configured"));
+            adminSubscriptionAssignmentService.assignSubscriptionToOwner(owner.getUserId(),subPlanVersion.getVersionId(), null);
+
+    }
+    // private void assignDefaultSubscriptionPlan(User owner) {
+    //     try {
+    //         // Fetch the default subscription plan
+    //         SubscriptionPlan defaultPlan = adminSubscriptionPlanRepository.findByIsDefaultPlanTrue()
+    //                 .orElseThrow(() -> new NotFoundException("No default subscription plan configured"));
+
+    //         Optional<SubscriptionPlanVersion> subPlanVersion = subscriptionPlanVersionRepository.findByPlanPlanIdAndIsCurrentTrue(defaultPlan.getPlanId());
+    //         // Create owner subscription with default plan
+    //         LocalDate today = LocalDate.now();
+    //         LocalDate billingPeriodEnd = today.plusMonths(1);
+
+    //         OwnerSubscription subscription = OwnerSubscription.builder()
+    //                 .owner(owner)
+    //                 .version(subPlanVersion.get())
+    //                 .status(SubscriptionStatus.ACTIVE)
+    //                 .billingCycle("MONTHLY")
+    //                 .currentBillingPeriodStart(today)
+    //                 .currentBillingPeriodEnd(billingPeriodEnd)
+    //                 .nextRenewalDate(billingPeriodEnd)
+    //                 .autoRenew(true)
+    //                 .pricePaid(null)
+    //                 .startDate(LocalDateTime.now())
+    //                 .endDate(
+    //                     LocalDateTime.now().plusDays(Optional.ofNullable(subPlanVersion.get().getTrialDays()).orElse(0)))
+    //                 .isActive(true)
+    //                 .build();
+
+    //         ownerSubscriptionRepository.save(subscription);
+    //     } catch (NotFoundException ex) {
+    //         // Log the error but don't fail the user creation
+    //         // This allows owner creation to succeed even if no default plan is configured
+    //         System.err.println("Warning: Could not assign default subscription plan to owner: " + ex.getMessage());
+    //     }
+    // }
 
     public UserResponse getUser(String username) {
         User user = userRepository.findByUsername(username).orElseThrow(

@@ -9,6 +9,7 @@ import './styles/cross-browser-compatibility.css'
 
 const Login = lazy(() => import('./pages/Auth/Login'))
 const Register = lazy(() => import('./pages/Auth/Register'))
+const Landing = lazy(() => import('./pages/Public/Landing'))
 
 // Admin imports
 const AdminLayout = lazy(() => import('./layouts/AdminLayout'))
@@ -18,6 +19,10 @@ const AdminOwners = lazy(() => import('./pages/Admin/Owners'))
 const AdminHostels = lazy(() => import('./pages/Admin/Hostels'))
 const AdminTenants = lazy(() => import('./pages/Admin/Tenants'))
 const AdminPayments = lazy(() => import('./pages/Admin/Payments'))
+const AdminSubscriptions = lazy(() => import('./pages/Admin/SubscriptionPlans'))
+const AdminSubscriptionVersionCreate = lazy(() => import('./pages/Admin/SubscriptionPlanVersionCreate'))
+const AdminSubscriptionVersionManagement = lazy(() => import('./pages/Admin/SubscriptionPlanVersionManagement'))
+const AdminSubscriptionVersionEdit = lazy(() => import('./pages/Admin/SubscriptionPlanVersionEdit'))
 
 // Owner imports
 const OwnerDashboard = lazy(() => import('./pages/Owner/Dashboard'))
@@ -49,6 +54,7 @@ const PlanExpiryDashboard = lazy(() => import('./pages/Owner/PlanExpiryDashboard
 const NotificationPreferences = lazy(() => import('./pages/Owner/NotificationPreferences'))
 const TenantPlanExpiryNotifications = lazy(() => import('./pages/Tenant/PlanExpiryNotifications'))
 const ExtensionRequestsPage = lazy(() => import('./pages/Owner/ExtensionRequests'))
+const Subscription = lazy(() => import('./pages/Owner/Subscription'))
 
 function App() {
   const { isAuthenticated, userRole, authenticate } = useAuthState()
@@ -60,6 +66,7 @@ function App() {
           <Routes>
             <Route path="/login" element={<Login onAuthenticated={authenticate} />} />
             <Route path="/register" element={<Register />} />
+            <Route path="/landing" element={<Landing />} />
             <Route path="/tenant/activate" element={<TenantActivatePage />} />
 
             {/* Admin Routes */}
@@ -77,7 +84,10 @@ function App() {
               <Route path="hostels" element={<AdminHostels />} />
               <Route path="tenants" element={<AdminTenants />} />
               <Route path="payments" element={<AdminPayments />} />
-              <Route path="subscriptions" element={<AdminOwners />} />
+              <Route path="subscription-plans" element={<AdminSubscriptions />} />
+              <Route path="subscription-plans/:planId/versions" element={<AdminSubscriptionVersionManagement />} />
+              <Route path="subscription-plans/:planId/versions/create" element={<AdminSubscriptionVersionCreate />} />
+              <Route path="subscription-plans/:planId/versions/:versionId/edit" element={<AdminSubscriptionVersionEdit />} />
               <Route path="agreements" element={<AdminOwners />} />
               <Route path="support" element={<AdminOwners />} />
               <Route path="notifications" element={<AdminOwners />} />
@@ -115,6 +125,7 @@ function App() {
               <Route path="plan-expiry-dashboard" element={<PlanExpiryDashboard />} />
               <Route path="notification-preferences" element={<NotificationPreferences />} />
               <Route path="extension-requests" element={<ExtensionRequestsPage />} />
+              <Route path="subscription" element={<Subscription />} />
               <Route path="payment-history" element={<PaymentHistory />} />
               <Route path="profile" element={<Profile />} />
             </Route>

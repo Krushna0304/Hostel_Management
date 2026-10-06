@@ -1,0 +1,228 @@
+.feature-editor {
+  width: 100%;
+}
+
+.features-list {
+  margin-bottom: 2rem;
+  background: #f8f9fa;
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.empty-features {
+  padding: 2rem;
+  text-align: center;
+  color: #7f8c8d;
+}
+
+.features-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.features-table thead {
+  background-color: #e8eef5;
+  border-bottom: 2px solid #ddd;
+}
+
+.features-table th {
+  padding: 0.75rem;
+  text-align: left;
+  font-weight: 600;
+  font-size: 0.85rem;
+  color: #2c3e50;
+  text-transform: uppercase;
+}
+
+.features-table td {
+  padding: 0.75rem;
+  border-bottom: 1px solid #ecf0f1;
+  font-size: 0.9rem;
+}
+
+.features-table tbody tr {
+  background: white;
+  transition: background-color 0.2s ease;
+}
+
+.features-table tbody tr:hover {
+  background-color: #f8f9fa;
+}
+
+.features-table tbody tr.error {
+  background-color: #fee;
+  border-left: 3px solid #e74c3c;
+}
+
+.features-table code {
+  background-color: #ecf0f1;
+  padding: 0.25rem 0.5rem;
+  border-radius: 3px;
+  font-family: monospace;
+  font-size: 0.85rem;
+  color: #2c3e50;
+}
+
+.description-cell {
+  color: #7f8c8d;
+  font-size: 0.85rem;
+}
+
+.features-table select,
+.features-table input {
+  padding: 0.4rem 0.6rem;
+  border: 1px solid #ddd;
+  border-radius: 4px;
+  font-size: 0.9rem;
+  background-color: white;
+}
+
+.features-table select:hover,
+.features-table input:hover {
+  border-color: #3498db;
+}
+
+.checkbox-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  cursor: pointer;
+}
+
+.checkbox-cell input[type="checkbox"] {
+  cursor: pointer;
+}
+
+.btn-remove-feature {
+  padding: 0.4rem 0.8rem;
+  background-color: #e74c3c;
+  color: white;
+  border: none;
+  border-radius: 4px;
+  font-size: 0.85rem;
+  cursor: pointer;
+  transition: background-color 0.2s ease;
+}
+
+.btn-remove-feature:hover:not(:disabled) {
+  background-color: #c0392b;
+}
+
+.btn-remove-feature:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* Add Feature Section */
+.add-feature-section {
+  background: white;
+  border: 1px solid #ecf0f1;
+  border-radius: 8px;
+  padding: 1.5rem;
+}
+
+.add-feature-section h4 {
+  margin: 0 0 1rem 0;
+  color: #2c3e50;
+  font-size: 1.1rem;
+}
+
+.feature-form {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.form-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 1rem;
+}
+
+.feature-form .form-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.feature-form .form-group label {
+  font-weight: 500;
+  font-size: 0.9rem;
+  color: #2c3e50;
+}
+
+.feature-form .form-group input,
+.feature-form .form-group select {
+  padding: 0.6rem;
+  border: 1px solid #ddd;
+  border-radius: 4px;
+  font-size: 0.9rem;
+  font-family: inherit;
+  background-color: white;
+}
+
+.feature-form .form-group input:focus,
+.feature-form .form-group select:focus {
+  outline: none;
+  border-color: #3498db;
+  box-shadow: 0 0 0 2px rgba(52, 152, 219, 0.1);
+}
+
+.feature-form .form-group.checkbox {
+  flex-direction: row;
+  align-items: center;
+  margin-top: 0.5rem;
+}
+
+.feature-form .form-group.checkbox label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+  font-weight: normal;
+  cursor: pointer;
+}
+
+.feature-form .form-group.checkbox input {
+  margin: 0;
+  width: auto;
+  cursor: pointer;
+}
+
+.btn-add-feature {
+  padding: 0.7rem 1.5rem;
+  background-color: #27ae60;
+  color: white;
+  border: none;
+  border-radius: 4px;
+  font-size: 0.95rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.2s ease;
+  align-self: flex-start;
+}
+
+.btn-add-feature:hover:not(:disabled) {
+  background-color: #229954;
+}
+
+.btn-add-feature:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* Responsive */
+@media (max-width: 768px) {
+  .features-table {
+    font-size: 0.85rem;
+  }
+
+  .features-table th,
+  .features-table td {
+    padding: 0.5rem;
+  }
+
+  .form-row {
+    grid-template-columns: 1fr;
+  }
+}

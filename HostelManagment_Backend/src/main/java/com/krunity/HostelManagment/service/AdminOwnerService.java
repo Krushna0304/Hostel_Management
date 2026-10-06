@@ -60,7 +60,6 @@ public class AdminOwnerService {
         List<User> filtered = allOwners.stream()
                 .filter(owner -> applyStatusFilter(owner, filter.getStatus()))
                 .filter(owner -> applySearchFilter(owner, filter.getSearch()))
-                .filter(owner -> applySubscriptionFilter(owner, filter.getTier()))
                 .collect(Collectors.toList());
 
         // Apply sorting
@@ -133,7 +132,6 @@ public class AdminOwnerService {
                 .phoneNumber(owner.getPhoneNumber())
                 .isActive(owner.isActive())
                 .createdAt(owner.getCreatedAt())
-                .subscriptionTier(subscription != null ? subscription.getTier() : null)
                 .subscriptionStartDate(subscription != null ? subscription.getStartDate() : null)
                 .subscriptionEndDate(subscription != null ? subscription.getEndDate() : null)
                 .subscriptionActive(subscription != null && subscription.getIsActive())
@@ -223,15 +221,6 @@ public class AdminOwnerService {
                 owner.getPhoneNumber().contains(query);
     }
 
-    private boolean applySubscriptionFilter(User owner, com.krunity.HostelManagment.enums.SubscriptionTier tier) {
-        if (tier == null) {
-            return true;
-        }
-
-        return subscriptionRepository.findByOwner_UserIdAndIsActiveTrue(owner.getUserId())
-                .map(sub -> sub.getTier().equals(tier))
-                .orElse(false);
-    }
 
     private List<User> applySorting(List<User> owners, String sortBy, String sortDirection) {
         String sortField = sortBy != null ? sortBy : "created_at";
@@ -243,13 +232,6 @@ public class AdminOwnerService {
                     int comparison = switch (sortField.toLowerCase()) {
                         case "name" -> o1.getDisplayName().compareTo(o2.getDisplayName());
                         case "username" -> o1.getUsername().compareTo(o2.getUsername());
-                        case "subscription_tier" -> {
-                            var t1 = subscriptionRepository.findByOwner_UserIdAndIsActiveTrue(o1.getUserId())
-                                    .map(s -> s.getTier().name()).orElse("");
-                            var t2 = subscriptionRepository.findByOwner_UserIdAndIsActiveTrue(o2.getUserId())
-                                    .map(s -> s.getTier().name()).orElse("");
-                            yield t1.compareTo(t2);
-                        }
                         default -> o1.getCreatedAt().compareTo(o2.getCreatedAt());
                     };
                     return ascending ? comparison : -comparison;

@@ -1,6 +1,7 @@
 package com.krunity.HostelManagment.controller;
 
 import com.krunity.HostelManagment.Utils.ApplicationContext;
+import com.krunity.HostelManagment.annotation.QuotaLimit;
 import com.krunity.HostelManagment.dto.CreateRoomRequest;
 import com.krunity.HostelManagment.dto.RoomResponse;
 import com.krunity.HostelManagment.dto.RoomTenantResponse;
@@ -74,6 +75,7 @@ public class RoomController {
         }
     }
     //Add Room to Floor
+    @QuotaLimit("ROOMS")
     @PostMapping
     public ResponseEntity<?> addRoomToFloor(@PathVariable String hostelId,@PathVariable String floorId
             ,@RequestBody @Valid CreateRoomRequest createRoomRequest) {

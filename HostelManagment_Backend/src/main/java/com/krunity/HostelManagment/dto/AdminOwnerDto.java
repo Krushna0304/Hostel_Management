@@ -1,6 +1,5 @@
 package com.krunity.HostelManagment.dto;
 
-import com.krunity.HostelManagment.enums.SubscriptionTier;
 import lombok.*;
 
 import java.time.LocalDateTime;
@@ -42,7 +41,6 @@ public class AdminOwnerDto {
         private LocalDateTime createdAt;
         
         // Subscription Info
-        private SubscriptionTier subscriptionTier;
         private LocalDateTime subscriptionStartDate;
         private LocalDateTime subscriptionEndDate;
         private Boolean subscriptionActive;
@@ -85,10 +83,9 @@ public class AdminOwnerDto {
     public static class OwnerFilter {
         private String search;           // Search by name, username, phone
         private String status;           // ACTIVE, SUSPENDED, PENDING_VERIFICATION
-        private SubscriptionTier tier;   // Filter by subscription tier
         private Integer pageNumber;
         private Integer pageSize;
-        private String sortBy;           // created_at, name, subscription_tier
+        private String sortBy;           // created_at, name
         private String sortDirection;    // ASC, DESC
     }
 

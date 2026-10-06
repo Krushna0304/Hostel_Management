@@ -36,7 +36,7 @@ export default function OneTimeChargesSection({ form, set }) {
     <div className="rounded-2xl border border-slate-200">
       <div className="px-4 py-3 bg-slate-50 rounded-t-2xl border-b border-slate-200">
         <h3 className="text-sm font-semibold text-slate-900">🏷️ One-Time Charges</h3>
-        <p className="text-xs text-slate-500 mt-1">Registration, admission, setup fees collected at agreement acceptance</p>
+        <p className="text-xs text-slate-500 mt-1">Registration, admission collected at agreement acceptance</p>
       </div>
       <div className="px-4 py-4 grid grid-cols-1 md:grid-cols-2 gap-4">
         {/* ── Refundable Charges ── */}

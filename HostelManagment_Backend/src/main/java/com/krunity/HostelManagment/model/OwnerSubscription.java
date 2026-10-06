@@ -1,16 +1,38 @@
 package com.krunity.HostelManagment.model;
 
-import com.krunity.HostelManagment.enums.SubscriptionTier;
+import com.krunity.HostelManagment.enums.SubscriptionStatus;
 import jakarta.persistence.*;
 import lombok.*;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 
+import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.UUID;
 
 @Entity
-@Table(name = "owner_subscriptions")
+@Table(
+    name = "owner_subscriptions",
+    indexes = {
+        @Index(
+            name = "idx_owner_subscription_owner",
+            columnList = "owner_id"
+        ),
+        @Index(
+            name = "idx_owner_subscription_version",
+            columnList = "version_id"
+        ),
+        @Index(
+            name = "idx_owner_subscription_status",
+            columnList = "status"
+        ),
+        @Index(
+            name = "idx_owner_subscription_owner_status",
+            columnList = "owner_id,status"
+        )
+    }
+)
 @Getter
 @Setter
 @NoArgsConstructor
@@ -20,16 +42,45 @@ public class OwnerSubscription {
 
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
-    @Column(name = "subscription_id", updatable = false, nullable = false)
-    private UUID subscriptionId;
+    @Column(
+        name = "owner_subscription_id",
+        updatable = false,
+        nullable = false
+    )
+    private UUID ownerSubscriptionId;
 
-    @ManyToOne(fetch = FetchType.LAZY)
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "owner_id", nullable = false)
     private User owner;
 
+    /*
+     * IMPORTANT:
+     * This points to the exact version purchased.
+     *
+     * Owner A -> Professional v1
+     * Owner B -> Professional v2
+     */
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "version_id", nullable = false)
+    private SubscriptionPlanVersion version;
+
     @Enumerated(EnumType.STRING)
-    @Column(name = "tier", nullable = false)
-    private SubscriptionTier tier;
+    @Column(name = "status", length = 50, nullable = false)
+    @Builder.Default
+    private SubscriptionStatus status =
+            SubscriptionStatus.ACTIVE;
+
+    /*
+     * Actual price paid by this owner.
+     *
+     * This may differ from the version's current price
+     * because of discounts, coupons, special offers, etc.
+     */
+    @Column(name = "price_paid", nullable = false)
+    private BigDecimal pricePaid;
+
+    @Column(name = "billing_cycle", length = 20, nullable = false)
+    private String billingCycle;
 
     @Column(name = "start_date", nullable = false)
     private LocalDateTime startDate;
@@ -37,31 +88,50 @@ public class OwnerSubscription {
     @Column(name = "end_date")
     private LocalDateTime endDate;
 
+    @Column(name = "current_billing_period_start")
+    private LocalDate currentBillingPeriodStart;
+
+    @Column(name = "current_billing_period_end")
+    private LocalDate currentBillingPeriodEnd;
+
+    @Column(name = "next_renewal_date")
+    private LocalDate nextRenewalDate;
+
+    @Column(name = "auto_renew", nullable = false)
+    @Builder.Default
+    private Boolean autoRenew = true;
+
+    @Column(name = "cancellation_requested_at")
+    private LocalDateTime cancellationRequestedAt;
+
+    @Column(name = "cancellation_reason", columnDefinition = "TEXT")
+    private String cancellationReason;
+
+    @Column(name = "trial_started_at")
+    private LocalDateTime trialStartedAt;
+
+    @Column(name = "trial_ends_at")
+    private LocalDateTime trialEndsAt;
+
+    @Column(name = "grace_period_ends_at")
+    private LocalDateTime gracePeriodEndsAt;
+
+    @Column(name = "suspended_at")
+    private LocalDateTime suspendedAt;
+
+    @Column(name = "suspended_reason", columnDefinition = "TEXT")
+    private String suspendedReason;
+
     @Column(name = "is_active", nullable = false)
     @Builder.Default
     private Boolean isActive = true;
 
-    // Feature flags based on subscription tier
-    @Column(name = "sms_reminders_enabled", nullable = false)
-    @Builder.Default
-    private Boolean smsRemindersEnabled = false;
-
-    @Column(name = "email_reminders_enabled", nullable = false)
-    @Builder.Default
-    private Boolean emailRemindersEnabled = false;
-
-    @Column(name = "custom_templates_enabled", nullable = false)
-    @Builder.Default
-    private Boolean customTemplatesEnabled = false;
-
-    @Column(name = "max_hostels")
-    private Integer maxHostels;
-
-    @Column(name = "max_tenants")
-    private Integer maxTenants;
-
     @CreationTimestamp
-    @Column(name = "created_at", updatable = false, nullable = false)
+    @Column(
+        name = "created_at",
+        updatable = false,
+        nullable = false
+    )
     private LocalDateTime createdAt;
 
     @UpdateTimestamp

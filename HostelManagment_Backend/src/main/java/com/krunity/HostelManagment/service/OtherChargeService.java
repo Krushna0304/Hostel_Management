@@ -385,10 +385,10 @@ public class OtherChargeService {
             UUID ownerId = charge.getOwner().getUserId();
 
             // Check if owner has SMS reminders enabled
-            if (!subscriptionService.hasFeature(ownerId, "sms_reminders")) {
-                log.info("SMS reminders disabled for owner {}. Skipping other charge SMS.", ownerId);
-                return;
-            }
+            // if (!subscriptionService.hasFeature(ownerId, "sms_reminders")) {
+            //     log.info("SMS reminders disabled for owner {}. Skipping other charge SMS.", ownerId);
+            //     return;
+            // }
 
             // Resolve tenants to notify
             List<User> tenants = getTenantsForCharge(charge);
