@@ -52,7 +52,7 @@ public class SecurityConfig {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/users/**").permitAll()
-                        .requestMatchers("/api/subscriptions/register").permitAll()
+                        .requestMatchers("/api/subscriptions/**").permitAll()
                         .requestMatchers("/api/agreements/qr/**").permitAll()
                         .requestMatchers("/api/password-reset/**").permitAll()
                         .requestMatchers("/api/cash-payment-otp/**").permitAll()

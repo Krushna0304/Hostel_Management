@@ -2,15 +2,18 @@ package com.krunity.HostelManagment.controller;
 
 import com.krunity.HostelManagment.dto.OwnerRegistrationRequest;
 import com.krunity.HostelManagment.dto.OwnerRegistrationResponse;
+import com.krunity.HostelManagment.dto.AdminSubscriptionPlanDto;
+import com.krunity.HostelManagment.model.SubscriptionPlanVersion;
 import com.krunity.HostelManagment.service.SubscriptionService;
+import com.krunity.HostelManagment.repository.SubscriptionPlanVersionRepository;
+import com.krunity.HostelManagment.exception.NotFoundException;
 import jakarta.validation.Valid;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDateTime;
-import java.util.LinkedHashMap;
-import java.util.Map;
+import java.util.*;
 
 /**
  * Subscription Registration Controller
@@ -24,9 +27,75 @@ import java.util.Map;
 public class SubscriptionRegistrationController {
 
     private final SubscriptionService subscriptionService;
+    private final SubscriptionPlanVersionRepository subscriptionPlanVersionRepository;
 
-    public SubscriptionRegistrationController(SubscriptionService subscriptionService) {
+    public SubscriptionRegistrationController(
+            SubscriptionService subscriptionService,
+            SubscriptionPlanVersionRepository subscriptionPlanVersionRepository
+    ) {
         this.subscriptionService = subscriptionService;
+        this.subscriptionPlanVersionRepository = subscriptionPlanVersionRepository;
+    }
+
+    /**
+     * Get all active subscription plans
+     * GET /api/subscriptions/plans
+     * Public endpoint - no authentication required
+     * Used by landing page and registration page
+     */
+    @GetMapping("/plans")
+    public ResponseEntity<Map<String, Object>> getSubscriptionPlans() {
+        log.info("Fetching all active subscription plans");
+        
+        try {
+            List<AdminSubscriptionPlanDto.PlanDetail> plans = subscriptionService.getActivePlans();
+            
+            Map<String, Object> result = new LinkedHashMap<>();
+            result.put("success", true);
+            result.put("data", plans);
+            result.put("count", plans.size());
+            result.put("timestamp", LocalDateTime.now());
+            
+            return ResponseEntity.ok(result);
+        } catch (Exception e) {
+            log.error("Failed to fetch subscription plans: {}", e.getMessage(), e);
+            throw e;
+        }
+    }
+
+    /**
+     * Get all versions for a specific subscription plan
+     * GET /api/subscriptions/plans/{planId}/versions
+     * Public endpoint - no authentication required
+     * Used by registration page to fetch plan versions
+     */
+    @GetMapping("/plans/{planId}/versions")
+    public ResponseEntity<Map<String, Object>> getPlanVersions(
+            @PathVariable UUID planId
+    ) {
+        log.info("Fetching versions for plan: {}", planId);
+        
+        try {
+            List<SubscriptionPlanVersion> versions = subscriptionPlanVersionRepository.findByPlanPlanId(planId);
+            
+            if (versions.isEmpty()) {
+                throw new NotFoundException("No versions found for plan: " + planId);
+            }
+            
+            Map<String, Object> result = new LinkedHashMap<>();
+            result.put("success", true);
+            result.put("data", versions);
+            result.put("count", versions.size());
+            result.put("timestamp", LocalDateTime.now());
+            
+            return ResponseEntity.ok(result);
+        } catch (NotFoundException e) {
+            log.warn("Plan versions not found: {}", e.getMessage());
+            throw e;
+        } catch (Exception e) {
+            log.error("Failed to fetch plan versions: {}", e.getMessage(), e);
+            throw e;
+        }
     }
 
     /**

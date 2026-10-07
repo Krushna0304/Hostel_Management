@@ -1,9 +1,51 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import './Landing.css'
 
 export default function Landing() {
   const navigate = useNavigate()
+  const [plans, setPlans] = useState([])
+  const [loading, setLoading] = useState(true)
+
+  useEffect(() => {
+    // Fetch subscription plans from API
+    const fetchPlans = async () => {
+      try {
+        console.log('Fetching subscription plans from API...')
+        const response = await fetch('http://localhost:8080/owner/subscription/plans', {
+          method: 'GET',
+          headers: {
+            'Content-Type': 'application/json'
+          },
+          credentials: 'include'
+        })
+
+        if (!response.ok) {
+          console.error('Failed to fetch plans:', response.status, response.statusText)
+          setLoading(false)
+          return
+        }
+
+        const data = await response.json()
+        console.log('Successfully fetched plans:', data)
+
+        // Sort by price
+        const sortedPlans = data.sort((a, b) => {
+          const priceA = a.priceMonthly ? parseFloat(a.priceMonthly) : 999999
+          const priceB = b.priceMonthly ? parseFloat(b.priceMonthly) : 999999
+          return priceA - priceB
+        })
+
+        setPlans(sortedPlans)
+      } catch (error) {
+        console.error('Error fetching plans:', error)
+      } finally {
+        setLoading(false)
+      }
+    }
+
+    fetchPlans()
+  }, [])
 
   useEffect(() => {
     // Smooth scrolling for anchor links
@@ -125,7 +167,8 @@ export default function Landing() {
             </div>
             <div className="nav-actions">
               <a href="/login" className="btn-secondary">Sign In</a>
-              <a href="/register" className="btn-primary">Get Started Free</a>
+              <a href="/register-owner" className="btn-primary">Choose Plan & Register</a>
+              <a href="/register" className="btn-secondary" style={{fontSize: '0.875rem'}}>Other Roles</a>
             </div>
           </div>
         </div>
@@ -143,7 +186,7 @@ export default function Landing() {
                 Built for modern hostel owners.
               </p>
               <div className="hero-cta">
-                <a href="/register" className="btn-primary btn-large">
+                <a href="/register-owner" className="btn-primary btn-large">
                   Start Free Trial
                   <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
                     <path d="M7.5 15l5-5-5-5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
@@ -344,101 +387,53 @@ export default function Landing() {
             <p>Choose the plan that fits your business</p>
           </div>
           <div className="pricing-grid">
-            {/* Free Tier */}
-            <div className="pricing-card">
-              <div className="pricing-header">
-                <h3>Free</h3>
-                <div className="pricing-price">
-                  <span className="currency">₹</span>
-                  <span className="amount">0</span>
-                  <span className="period">/month</span>
-                </div>
-                <p className="pricing-description">Perfect for testing and small properties</p>
+            {loading ? (
+              <div style={{ gridColumn: '1 / -1', textAlign: 'center', padding: '2rem' }}>
+                <p>Loading plans...</p>
               </div>
-              <ul className="pricing-features">
-                <li>✅ 1 Hostel</li>
-                <li>✅ Up to 10 Tenants</li>
-                <li>✅ Email Reminders</li>
-                <li>✅ Basic Payment Tracking</li>
-                <li>✅ Digital Agreements</li>
-                <li>✅ Razorpay Test Mode</li>
-                <li>❌ SMS Reminders</li>
-                <li>❌ Custom Templates</li>
-              </ul>
-              <a href="/register?plan=free" className="btn-outline">Start Free</a>
-            </div>
-
-            {/* Beta Tier */}
-            <div className="pricing-card">
-              <div className="pricing-header">
-                <h3>Beta</h3>
-                <div className="pricing-badge">Early Access</div>
-                <div className="pricing-price">
-                  <span className="currency">₹</span>
-                  <span className="amount">199</span>
-                  <span className="period">/month</span>
+            ) : plans.length > 0 ? (
+              plans.map((plan, index) => (
+                <div key={plan.id} className={`pricing-card ${plan.name.toLowerCase().includes('pro') || index === 1 ? 'featured' : ''}`}>
+                  <div className="pricing-header">
+                    <h3>{plan.name}</h3>
+                    {plan.name.toLowerCase().includes('pro') && (
+                      <div className="pricing-badge-top">Most Popular</div>
+                    )}
+                    <div className="pricing-price">
+                      <span className="currency">₹</span>
+                      <span className="amount">{Math.floor(plan.priceMonthly || 0)}</span>
+                      <span className="period">/month</span>
+                    </div>
+                    {plan.priceAnnual > 0 && (
+                      <div className="pricing-annual">₹{Math.floor(plan.priceAnnual)}/year</div>
+                    )}
+                    <p className="pricing-description">{plan.description || 'Manage your hostels efficiently'}</p>
+                  </div>
+                  <ul className="pricing-features">
+                    {plan.features && plan.features.length > 0 ? (
+                      plan.features.map((feature, idx) => (
+                        <li key={idx}>
+                          {feature.isIncluded ? '✅' : '❌'} {feature.featureName}
+                        </li>
+                      ))
+                    ) : (
+                      <li>✅ Basic features included</li>
+                    )}
+                  </ul>
+                  <button 
+                    onClick={() => navigate('/register-owner', { state: { selectedPlan: plan } })}
+                    className="btn-primary"
+                    style={{ width: '100%', border: 'none', cursor: 'pointer', padding: '0.75rem 1rem', borderRadius: '8px' }}
+                  >
+                    Choose {plan.name}
+                  </button>
                 </div>
-                <p className="pricing-description">6 months free access to all features</p>
+              ))
+            ) : (
+              <div style={{ gridColumn: '1 / -1', textAlign: 'center', padding: '2rem' }}>
+                <p>No plans available</p>
               </div>
-              <ul className="pricing-features">
-                <li>✅ Up to 3 Hostels</li>
-                <li>✅ Up to 50 Tenants</li>
-                <li>✅ SMS + Email Reminders</li>
-                <li>✅ Live Razorpay Integration</li>
-                <li>✅ Payment Analytics</li>
-                <li>✅ Priority Email Support</li>
-                <li>✅ 6 Months Validity</li>
-                <li>❌ Custom Templates</li>
-              </ul>
-              <a href="/register?plan=beta" className="btn-outline">Join Beta</a>
-            </div>
-
-            {/* Pro Tier */}
-            <div className="pricing-card featured">
-              <div className="pricing-badge-top">Most Popular</div>
-              <div className="pricing-header">
-                <h3>Pro</h3>
-                <div className="pricing-price">
-                  <span className="currency">₹</span>
-                  <span className="amount">499</span>
-                  <span className="period">/month</span>
-                </div>
-                <p className="pricing-description">For growing hostel businesses</p>
-              </div>
-              <ul className="pricing-features">
-                <li>✅ Up to 10 Hostels</li>
-                <li>✅ Up to 200 Tenants</li>
-                <li>✅ SMS + Email Reminders</li>
-                <li>✅ Custom SMS Templates</li>
-                <li>✅ Advanced Analytics</li>
-                <li>✅ Priority Support</li>
-                <li>✅ Webhook Integration</li>
-                <li>✅ API Access</li>
-              </ul>
-              <a href="/register?plan=pro" className="btn-primary">Upgrade to Pro</a>
-            </div>
-
-            {/* Enterprise Tier */}
-            <div className="pricing-card">
-              <div className="pricing-header">
-                <h3>Enterprise</h3>
-                <div className="pricing-price">
-                  <span className="amount">Custom</span>
-                </div>
-                <p className="pricing-description">For large hostel chains</p>
-              </div>
-              <ul className="pricing-features">
-                <li>✅ Unlimited Hostels</li>
-                <li>✅ Unlimited Tenants</li>
-                <li>✅ Everything in Pro</li>
-                <li>✅ Dedicated Support</li>
-                <li>✅ Custom Integrations</li>
-                <li>✅ SLA Guarantee</li>
-                <li>✅ Training & Onboarding</li>
-                <li>✅ White-label Option</li>
-              </ul>
-              <a href="#contact" className="btn-outline">Contact Sales</a>
-            </div>
+            )}
           </div>
         </div>
       </section>
