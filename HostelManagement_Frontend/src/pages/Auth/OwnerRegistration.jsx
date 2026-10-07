@@ -275,9 +275,17 @@ const OwnerRegistration = () => {
                     </div>
                     <p className="plan-description">{plan.description}</p>
                     <ul className="plan-features">
-                      {plan.features && plan.features.split(',').map((feature, idx) => (
-                        <li key={idx}>✓ {feature.trim()}</li>
-                      ))}
+                      {plan.features && (
+                        Array.isArray(plan.features) 
+                          ? plan.features.map((feature, idx) => (
+                              <li key={idx}>✓ {typeof feature === 'string' ? feature : feature.featureName || 'Feature'}</li>
+                            ))
+                          : typeof plan.features === 'string'
+                          ? plan.features.split(',').map((feature, idx) => (
+                              <li key={idx}>✓ {feature.trim()}</li>
+                            ))
+                          : <li>✓ Basic features included</li>
+                      )}
                     </ul>
                     {selectedPlan?.planId === plan.planId && (
                       <div className="selected-indicator">✓ Selected</div>
