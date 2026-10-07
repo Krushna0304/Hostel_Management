@@ -55,6 +55,7 @@ public class SubscriptionService {
         List<SubscriptionPlan> activePlans = adminSubscriptionPlanRepository.findByIsActive(true);
         return activePlans.stream()
                 .map(plan -> adminSubscriptionPlanService.getPlanDetail(plan.getPlanId()))
+                .filter(plan -> plan.getCurrentVersionId() != null) // Only include plans with current version
                 .sorted(Comparator.comparing(
                         (AdminSubscriptionPlanDto.PlanDetail plan) -> 
                                 plan.getPriceMonthly() != null ? plan.getPriceMonthly().doubleValue() : Double.MAX_VALUE

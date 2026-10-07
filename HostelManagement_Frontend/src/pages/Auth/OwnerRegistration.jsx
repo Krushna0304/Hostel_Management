@@ -112,16 +112,44 @@ const OwnerRegistration = () => {
     if (selectedPlan) {
       const fetchVersions = async () => {
         try {
-          const response = await subscriptionService.getSubscriptionPlanVersions(selectedPlan.planId)
-          if (response.data && response.data.data) {
-            setVersions(response.data.data)
-            // Auto-select the first version
-            if (response.data.data.length > 0) {
-              setSelectedVersion(response.data.data[0])
+          console.log('Fetching versions for plan:', selectedPlan.planId)
+          
+          // If plan has currentVersionId, use that directly instead of fetching all versions
+          if (selectedPlan.currentVersionId) {
+            console.log('Using current version from plan:', selectedPlan.currentVersionId)
+            // Create a version object from plan data
+            const currentVersion = {
+              versionId: selectedPlan.currentVersionId,
+              versionNumber: selectedPlan.versionNumber || 1,
+              priceMonthly: selectedPlan.priceMonthly,
+              priceAnnually: selectedPlan.priceAnnually,
+              trialDays: selectedPlan.trialDays || 0,
+              isCurrent: true
+            }
+            setVersions([currentVersion])
+            setSelectedVersion(currentVersion)
+            console.log('Current version set:', currentVersion)
+          } else {
+            // Fallback: fetch all versions from API
+            console.log('Fetching versions from API...')
+            const response = await subscriptionService.getSubscriptionPlanVersions(selectedPlan.planId)
+            console.log('Versions API response:', response)
+            
+            if (response.data && response.data.data) {
+              const versionsData = response.data.data
+              setVersions(versionsData)
+              
+              // Auto-select current version or first version
+              const currentVersion = versionsData.find(v => v.isCurrent) || versionsData[0]
+              if (currentVersion) {
+                setSelectedVersion(currentVersion)
+                console.log('Version selected:', currentVersion)
+              }
             }
           }
         } catch (error) {
           console.error('Failed to fetch versions:', error)
+          console.error('Error response:', error.response)
           setApiError('Failed to load plan versions.')
         }
       }
