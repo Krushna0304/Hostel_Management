@@ -1,4 +1,4 @@
-# Hostel Management System
+# Hostel Management System(GetKrunity)
 
 This repository contains a full-stack hostel management application with:
 
