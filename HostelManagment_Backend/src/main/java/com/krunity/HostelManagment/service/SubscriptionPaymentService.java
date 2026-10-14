@@ -302,14 +302,28 @@ public class SubscriptionPaymentService {
     }
 
     private void recordAttemptFailure(SubscriptionPayment payment, String reason) {
+        if (payment.getStatus() == PaymentStatus.COMPLETED) {
+            return;
+        }
         if ("UPGRADE".equals(payment.getPaymentPurpose()) && payment.getStatus() == PaymentStatus.PENDING) {
             // Razorpay orders support another payment attempt; preserve this order to avoid duplicate charges.
             payment.setFailedAt(LocalDateTime.now());
             payment.setFailureReason(reason == null || reason.isBlank() ? "Payment was not completed" : reason);
             subscriptionPaymentRepository.save(payment);
+            logPaymentFailure(payment, reason, "UPGRADE_PAYMENT_FAILED");
             return;
         }
         markPaymentFailed(payment, reason);
+        logPaymentFailure(payment, reason, "PAYMENT_FAILED");
+    }
+
+    private void logPaymentFailure(SubscriptionPayment payment, String reason, String transitionType) {
+        OwnerSubscription subscription = payment.getOwnerSubscription();
+        SubscriptionPlanVersion fromVersion = subscription.getVersion();
+        auditService.logTransition(subscription.getOwnerSubscriptionId(), subscription.getOwner().getUserId(), transitionType,
+                fromVersion == null ? null : fromVersion.getVersionId(), payment.getVersion().getVersionId(),
+                fromVersion == null ? null : subscription.getPricePaid(), payment.getAmount(), null,
+                reason == null || reason.isBlank() ? "Payment was not completed" : reason, "PAYMENT_GATEWAY");
     }
 
     private void createPaidInvoice(SubscriptionPayment payment, OwnerSubscription subscription) {

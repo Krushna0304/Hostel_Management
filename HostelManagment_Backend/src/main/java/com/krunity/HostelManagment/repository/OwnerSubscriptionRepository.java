@@ -2,6 +2,9 @@ package com.krunity.HostelManagment.repository;
 
 import com.krunity.HostelManagment.model.OwnerSubscription;
 import jakarta.persistence.LockModeType;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
@@ -99,5 +102,32 @@ Boolean isSubscriptionActive(@Param("subscriptionId") UUID subscriptionId);
     Optional<OwnerSubscription> findByOwnerAndStatus(
             @Param("userId") UUID userId,
             @Param("status") com.krunity.HostelManagment.enums.SubscriptionStatus status
+    );
+
+    @EntityGraph(attributePaths = {"owner", "version", "version.plan"})
+    @Query(value = """
+            SELECT os FROM OwnerSubscription os JOIN os.owner owner JOIN os.version version JOIN version.plan plan
+            WHERE (:search = '' OR LOWER(owner.displayName) LIKE LOWER(CONCAT('%', :search, '%'))
+                OR LOWER(owner.username) LIKE LOWER(CONCAT('%', :search, '%'))
+                OR LOWER(plan.planName) LIKE LOWER(CONCAT('%', :search, '%')))
+              AND (:planId IS NULL OR plan.planId = :planId)
+              AND (:status IS NULL OR os.status = :status)
+              AND (:billingCycle = '' OR UPPER(os.billingCycle) = UPPER(:billingCycle))
+            """,
+            countQuery = """
+            SELECT COUNT(os) FROM OwnerSubscription os JOIN os.owner owner JOIN os.version version JOIN version.plan plan
+            WHERE (:search = '' OR LOWER(owner.displayName) LIKE LOWER(CONCAT('%', :search, '%'))
+                OR LOWER(owner.username) LIKE LOWER(CONCAT('%', :search, '%'))
+                OR LOWER(plan.planName) LIKE LOWER(CONCAT('%', :search, '%')))
+              AND (:planId IS NULL OR plan.planId = :planId)
+              AND (:status IS NULL OR os.status = :status)
+              AND (:billingCycle = '' OR UPPER(os.billingCycle) = UPPER(:billingCycle))
+            """)
+    Page<OwnerSubscription> searchForAdmin(
+            @Param("search") String search,
+            @Param("planId") UUID planId,
+            @Param("status") com.krunity.HostelManagment.enums.SubscriptionStatus status,
+            @Param("billingCycle") String billingCycle,
+            Pageable pageable
     );
 }

@@ -77,4 +77,41 @@ public interface SubscriptionAuditTrailRepository extends JpaRepository<Subscrip
      * Count audit records by transition type
      */
     long countByTransitionType(String transitionType);
+
+    @Query(value = """
+            SELECT sat FROM SubscriptionAuditTrail sat JOIN sat.owner owner JOIN sat.ownerSubscription subscription
+            JOIN sat.toVersion toVersion JOIN toVersion.plan toPlan
+            WHERE (:ownerId IS NULL OR owner.userId = :ownerId)
+              AND (:subscriptionId IS NULL OR subscription.ownerSubscriptionId = :subscriptionId)
+              AND (:transitionType = '' OR sat.transitionType = :transitionType)
+              AND (:actor = '' OR sat.actor = :actor)
+              AND sat.createdAt >= :fromTimestamp
+              AND sat.createdAt < :toTimestamp
+              AND (:search = '' OR LOWER(owner.displayName) LIKE LOWER(CONCAT('%', :search, '%'))
+                OR LOWER(owner.username) LIKE LOWER(CONCAT('%', :search, '%'))
+                OR LOWER(toPlan.planName) LIKE LOWER(CONCAT('%', :search, '%')))
+            """,
+            countQuery = """
+            SELECT COUNT(sat) FROM SubscriptionAuditTrail sat JOIN sat.owner owner JOIN sat.ownerSubscription subscription
+            JOIN sat.toVersion toVersion JOIN toVersion.plan toPlan
+            WHERE (:ownerId IS NULL OR owner.userId = :ownerId)
+              AND (:subscriptionId IS NULL OR subscription.ownerSubscriptionId = :subscriptionId)
+              AND (:transitionType = '' OR sat.transitionType = :transitionType)
+              AND (:actor = '' OR sat.actor = :actor)
+              AND sat.createdAt >= :fromTimestamp
+              AND sat.createdAt < :toTimestamp
+              AND (:search = '' OR LOWER(owner.displayName) LIKE LOWER(CONCAT('%', :search, '%'))
+                OR LOWER(owner.username) LIKE LOWER(CONCAT('%', :search, '%'))
+                OR LOWER(toPlan.planName) LIKE LOWER(CONCAT('%', :search, '%')))
+            """)
+    Page<SubscriptionAuditTrail> searchForAdmin(
+            @Param("ownerId") UUID ownerId,
+            @Param("subscriptionId") UUID subscriptionId,
+            @Param("transitionType") String transitionType,
+            @Param("actor") String actor,
+            @Param("fromTimestamp") LocalDateTime fromTimestamp,
+            @Param("toTimestamp") LocalDateTime toTimestamp,
+            @Param("search") String search,
+            Pageable pageable
+    );
 }

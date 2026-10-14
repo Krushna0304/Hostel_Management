@@ -5,6 +5,8 @@ import com.krunity.HostelManagment.dto.SubscriptionAuditDto;
 import com.krunity.HostelManagment.service.AdminSubscriptionAssignmentService;
 import com.krunity.HostelManagment.service.SubscriptionAuditTrailService;
 import com.krunity.HostelManagment.service.OwnerSubscriptionService;
+import com.krunity.HostelManagment.service.AdminSubscriptionManagementService;
+import com.krunity.HostelManagment.enums.SubscriptionStatus;
 import com.krunity.HostelManagment.model.OwnerSubscription;
 import com.krunity.HostelManagment.model.OwnerSubscriptionFeature;
 import com.krunity.HostelManagment.model.SubscriptionAuditTrail;
@@ -13,12 +15,14 @@ import com.krunity.HostelManagment.repository.SubscriptionVersionFeatureReposito
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDateTime;
+import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -40,17 +44,65 @@ public class AdminSubscriptionAssignmentController {
     private final SubscriptionAuditTrailService auditService;
     private final OwnerSubscriptionService subscriptionService;
     private final SubscriptionVersionFeatureRepository versionFeatureRepository;
+    private final AdminSubscriptionManagementService managementService;
 
     public AdminSubscriptionAssignmentController(
             AdminSubscriptionAssignmentService assignmentService,
             SubscriptionAuditTrailService auditService,
             OwnerSubscriptionService subscriptionService,
-            SubscriptionVersionFeatureRepository versionFeatureRepository
+            SubscriptionVersionFeatureRepository versionFeatureRepository,
+            AdminSubscriptionManagementService managementService
     ) {
         this.assignmentService = assignmentService;
         this.auditService = auditService;
         this.subscriptionService = subscriptionService;
         this.versionFeatureRepository = versionFeatureRepository;
+        this.managementService = managementService;
+    }
+
+    /**
+     * Current and historic subscription assignments, independently filterable from owner account management.
+     * GET /admin/subscriptions?search=&planId=&status=&billingCycle=&page=0&size=20
+     */
+    @GetMapping
+    public ResponseEntity<Map<String, Object>> listSubscriptions(
+            @RequestParam(required = false) String search,
+            @RequestParam(required = false) UUID planId,
+            @RequestParam(required = false) SubscriptionStatus status,
+            @RequestParam(required = false) String billingCycle,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size,
+            @RequestParam(defaultValue = "createdAt") String sortBy,
+            @RequestParam(defaultValue = "DESC") Sort.Direction sortDirection
+    ) {
+        String safeSort = switch (sortBy) {
+            case "nextRenewalDate", "startDate", "createdAt", "pricePaid", "status" -> sortBy;
+            default -> "createdAt";
+        };
+        var data = managementService.listSubscriptions(search, planId, status, billingCycle,
+                PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 100), Sort.by(sortDirection, safeSort)));
+        return ResponseEntity.ok(Map.of("success", true, "data", data, "timestamp", LocalDateTime.now()));
+    }
+
+    /**
+     * Cross-owner lifecycle ledger used for support, operations, and compliance.
+     * GET /admin/subscriptions/activity?ownerId=&transitionType=&actor=&fromDate=&toDate=
+     */
+    @GetMapping("/activity")
+    public ResponseEntity<Map<String, Object>> getSubscriptionActivity(
+            @RequestParam(required = false) UUID ownerId,
+            @RequestParam(required = false) UUID subscriptionId,
+            @RequestParam(required = false) String transitionType,
+            @RequestParam(required = false) String actor,
+            @RequestParam(required = false) LocalDate fromDate,
+            @RequestParam(required = false) LocalDate toDate,
+            @RequestParam(required = false) String search,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "25") int size
+    ) {
+        var data = managementService.listActivity(ownerId, subscriptionId, transitionType, actor, fromDate, toDate,
+                search, PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 100), Sort.by(Sort.Direction.DESC, "createdAt")));
+        return ResponseEntity.ok(Map.of("success", true, "data", data, "timestamp", LocalDateTime.now()));
     }
 
     // ==================== ASSIGNMENT ENDPOINTS ====================
@@ -139,10 +191,14 @@ public class AdminSubscriptionAssignmentController {
                 .pricePaid(subscription.getPricePaid())
                 .billingCycle(subscription.getBillingCycle())
                 .status(subscription.getStatus().toString())
-                .startDate(subscription.getStartDate().toLocalDate())
-                .endDate(subscription.getEndDate().toLocalDate())
+                .startDate(subscription.getStartDate() == null ? null : subscription.getStartDate().toLocalDate())
+                .endDate(subscription.getEndDate() == null ? null : subscription.getEndDate().toLocalDate())
                 .nextRenewalDate(subscription.getNextRenewalDate())
                 .autoRenew(subscription.getAutoRenew())
+                .trialEndsAt(subscription.getTrialEndsAt()).gracePeriodEndsAt(subscription.getGracePeriodEndsAt())
+                .suspendedAt(subscription.getSuspendedAt()).suspendedReason(subscription.getSuspendedReason())
+                .cancellationRequestedAt(subscription.getCancellationRequestedAt())
+                .cancellationReason(subscription.getCancellationReason())
                 .features(features)
                 .createdAt(subscription.getCreatedAt())
                 .updatedAt(subscription.getUpdatedAt())

@@ -126,6 +126,11 @@ public class SubscriptionTransitionService {
                 .ownerSubscription(current).owner(current.getOwner()).transitionType("UPGRADE")
                 .fromVersion(current.getVersion()).toVersion(target).scheduledDate(LocalDate.now())
                 .status("PENDING_PAYMENT").reason(normalizeReason(reason)).build());
+        auditService.logTransition(current.getOwnerSubscriptionId(), ownerId, "UPGRADE_PAYMENT_PENDING",
+                current.getVersion().getVersionId(), target.getVersionId(),
+                priceForCycle(current.getVersion(), current.getBillingCycle()),
+                priceForCycle(target, current.getBillingCycle()), quote.amountDueNow(),
+                normalizeReason(reason), "OWNER");
         return UpgradeResult.builder().pendingTransitionId(transition.getTransitionId())
                 .subscriptionId(current.getOwnerSubscriptionId()).fromVersionId(current.getVersion().getVersionId())
                 .toVersionId(target.getVersionId()).chargeAmount(quote.amountDueNow()).build();

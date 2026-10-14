@@ -163,6 +163,18 @@ export const adminNavigation = [
     description: 'Manage owner accounts & subscriptions',
   },
   {
+    label: 'Owner Subscriptions',
+    to: '/admin/owner-subscriptions',
+    icon: 'credit-card',
+    description: 'View owner plans and lifecycle status',
+  },
+  {
+    label: 'Subscription Activity',
+    to: '/admin/subscription-activity',
+    icon: 'history',
+    description: 'Review subscription lifecycle events',
+  },
+  {
     label: 'Hostels',
     to: '/admin/hostels',
     icon: 'building',

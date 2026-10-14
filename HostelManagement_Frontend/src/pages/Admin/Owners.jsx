@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { PageHeader, Button, Alert, EmptyState, Badge, InputField, SelectField } from '../../components/ui'
 import adminOwnerService from '../../services/adminOwnerService'
 import './Owners.css'
 
 const AdminOwners = () => {
+  const navigate = useNavigate()
   const [owners, setOwners] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -173,6 +175,7 @@ const AdminOwners = () => {
       <PageHeader
         title="Owners"
         subtitle="Manage owner accounts and subscriptions"
+        action={<Button label="Owner subscriptions" onClick={() => navigate('/admin/owner-subscriptions')} />}
       />
 
       {/* Messages */}
@@ -459,6 +462,11 @@ const AdminOwners = () => {
 
                 {/* Actions */}
                 <div className="flex gap-3 border-t border-slate-200 pt-6">
+                  <Button
+                    label="Subscription history"
+                    variant="secondary"
+                    onClick={() => navigate(`/admin/subscription-activity?ownerId=${selectedOwner.userId}`)}
+                  />
                   {selectedOwner.active && (
                     <Button
                       label="Suspend Owner"

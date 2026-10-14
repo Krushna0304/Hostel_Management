@@ -17,6 +17,8 @@ const AdminLayout = lazy(() => import('./layouts/AdminLayout'))
 const AdminDashboard = lazy(() => import('./pages/Admin/Dashboard'))
 const AdminProfile = lazy(() => import('./pages/Admin/Profile'))
 const AdminOwners = lazy(() => import('./pages/Admin/Owners'))
+const AdminOwnerSubscriptions = lazy(() => import('./pages/Admin/OwnerSubscriptions'))
+const AdminSubscriptionActivity = lazy(() => import('./pages/Admin/SubscriptionActivity'))
 const AdminHostels = lazy(() => import('./pages/Admin/Hostels'))
 const AdminTenants = lazy(() => import('./pages/Admin/Tenants'))
 const AdminPayments = lazy(() => import('./pages/Admin/Payments'))
@@ -85,6 +87,8 @@ function App() {
               <Route path="dashboard" element={<AdminDashboard />} />
               <Route path="profile" element={<AdminProfile />} />
               <Route path="owners" element={<AdminOwners />} />
+              <Route path="owner-subscriptions" element={<AdminOwnerSubscriptions />} />
+              <Route path="subscription-activity" element={<AdminSubscriptionActivity />} />
               <Route path="hostels" element={<AdminHostels />} />
               <Route path="tenants" element={<AdminTenants />} />
               <Route path="payments" element={<AdminPayments />} />

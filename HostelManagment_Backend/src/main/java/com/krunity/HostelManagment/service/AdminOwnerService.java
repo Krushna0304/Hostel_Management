@@ -12,6 +12,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.math.BigDecimal;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -26,6 +27,7 @@ public class AdminOwnerService {
     private final OwnerSubscriptionRepository subscriptionRepository;
     private final TransactionRepository transactionRepository;
     private final AgreementRepository agreementRepository;
+    private final SubscriptionAuditTrailService auditService;
 
     public AdminOwnerService(
             UserRepository userRepository,
@@ -34,7 +36,8 @@ public class AdminOwnerService {
             RoomAllotmentRepository roomAllotmentRepository,
             OwnerSubscriptionRepository subscriptionRepository,
             TransactionRepository transactionRepository,
-            AgreementRepository agreementRepository) {
+            AgreementRepository agreementRepository,
+            SubscriptionAuditTrailService auditService) {
         this.userRepository = userRepository;
         this.hostelRepository = hostelRepository;
         this.roomRepository = roomRepository;
@@ -42,6 +45,7 @@ public class AdminOwnerService {
         this.subscriptionRepository = subscriptionRepository;
         this.transactionRepository = transactionRepository;
         this.agreementRepository = agreementRepository;
+        this.auditService = auditService;
     }
 
     public OwnerListResponse getAllOwners(OwnerFilter filter) {
@@ -149,6 +153,16 @@ public class AdminOwnerService {
         // Suspend owner
         owner.setActive(false);
         userRepository.save(owner);
+        subscriptionRepository.findByOwner_UserIdAndIsActiveTrue(request.getOwnerId()).ifPresent(subscription -> {
+            subscription.setStatus(com.krunity.HostelManagment.enums.SubscriptionStatus.SUSPENDED);
+            subscription.setSuspendedAt(LocalDateTime.now());
+            subscription.setSuspendedReason(request.getReason());
+            subscriptionRepository.save(subscription);
+            auditService.logTransition(subscription.getOwnerSubscriptionId(), owner.getUserId(), "SUSPENDED",
+                    subscription.getVersion().getVersionId(), subscription.getVersion().getVersionId(),
+                    subscription.getPricePaid(), subscription.getPricePaid(), BigDecimal.ZERO,
+                    request.getReason(), "ADMIN");
+        });
 
         log.info("Owner suspended: {} by {}", request.getOwnerId(), SecurityUtils.getCurrentUsername());
 
@@ -171,6 +185,23 @@ public class AdminOwnerService {
         // Reactivate owner
         owner.setActive(true);
         userRepository.save(owner);
+        subscriptionRepository.findByOwner_UserIdAndIsActiveTrue(request.getOwnerId()).ifPresent(subscription -> {
+            if (subscription.getStatus() != com.krunity.HostelManagment.enums.SubscriptionStatus.SUSPENDED) return;
+            boolean trialStillValid = subscription.getTrialEndsAt() != null && LocalDateTime.now().isBefore(subscription.getTrialEndsAt());
+            boolean paidPeriodEnded = subscription.getEndDate() != null && !LocalDateTime.now().isBefore(subscription.getEndDate());
+            subscription.setStatus(trialStillValid ? com.krunity.HostelManagment.enums.SubscriptionStatus.TRIAL
+                    : paidPeriodEnded ? com.krunity.HostelManagment.enums.SubscriptionStatus.EXPIRED
+                    : com.krunity.HostelManagment.enums.SubscriptionStatus.ACTIVE);
+            subscription.setIsActive(!paidPeriodEnded);
+            subscription.setSuspendedAt(null);
+            subscription.setSuspendedReason(null);
+            subscriptionRepository.save(subscription);
+            auditService.logTransition(subscription.getOwnerSubscriptionId(), owner.getUserId(),
+                    paidPeriodEnded ? "SUBSCRIPTION_EXPIRED" : "REACTIVATED",
+                    subscription.getVersion().getVersionId(), subscription.getVersion().getVersionId(),
+                    subscription.getPricePaid(), subscription.getPricePaid(), BigDecimal.ZERO,
+                    request.getReason(), "ADMIN");
+        });
 
         log.info("Owner reactivated: {} by {}", request.getOwnerId(), SecurityUtils.getCurrentUsername());
 

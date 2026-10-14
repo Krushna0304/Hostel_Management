@@ -169,6 +169,12 @@ public class SubscriptionAssignmentDto {
         private LocalDate endDate;
         private LocalDate nextRenewalDate;
         private boolean autoRenew;
+        private LocalDateTime trialEndsAt;
+        private LocalDateTime gracePeriodEndsAt;
+        private LocalDateTime suspendedAt;
+        private String suspendedReason;
+        private LocalDateTime cancellationRequestedAt;
+        private String cancellationReason;
         private List<FeatureInfo> features;
         private LocalDateTime createdAt;
         private LocalDateTime updatedAt;
@@ -209,9 +215,16 @@ public class SubscriptionAssignmentDto {
         private UUID ownerId;
         private String ownerName;
         private String planName;
+        private UUID versionId;
         private String status;
         private BigDecimal pricePaid;
+        private String billingCycle;
+        private LocalDate startDate;
+        private LocalDate endDate;
         private LocalDate nextRenewalDate;
+        private boolean autoRenew;
+        private String pendingTransitionType;
+        private String pendingTargetPlanName;
         private LocalDateTime createdAt;
     }
 }
