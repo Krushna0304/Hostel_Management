@@ -238,7 +238,7 @@ export const adminNavigation = [
     label: 'System Management',
     to: '/admin/system',
     icon: 'settings',
-    description: 'System configuration & settings',
+    description: 'Platform health & maintenance',
   },
   {
     label: 'Settings',

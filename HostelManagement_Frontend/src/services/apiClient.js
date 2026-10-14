@@ -53,6 +53,14 @@ apiClient.interceptors.response.use(
       }
     }
 
+    if (error.response?.status === 503 && error.response?.data?.maintenanceMode) {
+      const maintenancePath = '/maintenance'
+      if (window.location.pathname !== maintenancePath) {
+        sessionStorage.setItem('maintenanceMessage', error.response.data.message || '')
+        window.location.assign(maintenancePath)
+      }
+    }
+
     return Promise.reject(error)
   }
 )

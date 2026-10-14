@@ -34,14 +34,17 @@ public class SecurityConfig {
     private final UserRepository userRepository;
     private final UserDetailsService userDetailsService;
     private final SubscriptionAccessFilter subscriptionAccessFilter;
+    private final MaintenanceModeFilter maintenanceModeFilter;
 
     public SecurityConfig(JwtUtils jwtUtil, UserRepository userRepository,
                           UserDetailsService userDetailsService,
-                          SubscriptionAccessFilter subscriptionAccessFilter) {
+                          SubscriptionAccessFilter subscriptionAccessFilter,
+                          MaintenanceModeFilter maintenanceModeFilter) {
         this.jwtUtil = jwtUtil;
         this.userRepository = userRepository;
         this.userDetailsService = userDetailsService;
         this.subscriptionAccessFilter = subscriptionAccessFilter;
+        this.maintenanceModeFilter = maintenanceModeFilter;
     }
 
     @Bean
@@ -56,6 +59,16 @@ public class SecurityConfig {
             SubscriptionAccessFilter subscriptionAccessFilter
     ) {
         FilterRegistrationBean<SubscriptionAccessFilter> registration = new FilterRegistrationBean<>(subscriptionAccessFilter);
+        registration.setEnabled(false);
+        return registration;
+    }
+
+    // Like subscription access, maintenance checks must run after JWT authentication.
+    @Bean
+    public FilterRegistrationBean<MaintenanceModeFilter> maintenanceModeFilterRegistration(
+            MaintenanceModeFilter maintenanceModeFilter
+    ) {
+        FilterRegistrationBean<MaintenanceModeFilter> registration = new FilterRegistrationBean<>(maintenanceModeFilter);
         registration.setEnabled(false);
         return registration;
     }
@@ -86,6 +99,7 @@ public class SecurityConfig {
                 )
                 .addFilterBefore(jwtFilter(), UsernamePasswordAuthenticationFilter.class)
                 .addFilterAfter(subscriptionAccessFilter, JwtFilter.class)
+                .addFilterAfter(maintenanceModeFilter, SubscriptionAccessFilter.class)
                 .userDetailsService(userDetailsService)
                 .build();
     }

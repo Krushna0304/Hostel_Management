@@ -11,6 +11,7 @@ const Login = lazy(() => import('./pages/Auth/Login'))
 const Register = lazy(() => import('./pages/Auth/Register'))
 const OwnerRegistration = lazy(() => import('./pages/Auth/OwnerRegistration'))
 const Landing = lazy(() => import('./pages/Public/Landing'))
+const Maintenance = lazy(() => import('./pages/Public/Maintenance'))
 
 // Admin imports
 const AdminLayout = lazy(() => import('./layouts/AdminLayout'))
@@ -19,6 +20,7 @@ const AdminProfile = lazy(() => import('./pages/Admin/Profile'))
 const AdminOwners = lazy(() => import('./pages/Admin/Owners'))
 const AdminOwnerSubscriptions = lazy(() => import('./pages/Admin/OwnerSubscriptions'))
 const AdminSubscriptionActivity = lazy(() => import('./pages/Admin/SubscriptionActivity'))
+const AdminSystemManagement = lazy(() => import('./pages/Admin/SystemManagement'))
 const AdminHostels = lazy(() => import('./pages/Admin/Hostels'))
 const AdminTenants = lazy(() => import('./pages/Admin/Tenants'))
 const AdminPayments = lazy(() => import('./pages/Admin/Payments'))
@@ -73,6 +75,7 @@ function App() {
             <Route path="/register" element={<Register />} />
             <Route path="/register-owner" element={<OwnerRegistration />} />
             <Route path="/landing" element={<Landing />} />
+            <Route path="/maintenance" element={<Maintenance />} />
             <Route path="/tenant/activate" element={<TenantActivatePage />} />
 
             {/* Admin Routes */}
@@ -102,7 +105,7 @@ function App() {
               <Route path="notifications" element={<AdminOwners />} />
               <Route path="reports" element={<AdminOwners />} />
               <Route path="audit" element={<AdminOwners />} />
-              <Route path="system" element={<AdminOwners />} />
+              <Route path="system" element={<AdminSystemManagement />} />
               <Route path="settings" element={<AdminOwners />} />
             </Route>
 
