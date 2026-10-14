@@ -5,6 +5,7 @@ import com.krunity.HostelManagment.dto.SubscriptionTransitionDto;
 import com.krunity.HostelManagment.dto.SubscriptionAuditDto;
 import com.krunity.HostelManagment.dto.CreateSubscriptionPaymentOrderRequest;
 import com.krunity.HostelManagment.dto.CreateOrderResponse;
+import com.krunity.HostelManagment.dto.RecordSubscriptionPaymentFailureRequest;
 import com.krunity.HostelManagment.dto.VerifySubscriptionPaymentRequest;
 import com.krunity.HostelManagment.dto.VerifyPaymentResponse;
 import com.krunity.HostelManagment.util.ApplicationContext;
@@ -15,22 +16,30 @@ import com.krunity.HostelManagment.service.SubscriptionTransitionService;
 import com.krunity.HostelManagment.service.SubscriptionAuditTrailService;
 import com.krunity.HostelManagment.service.SubscriptionPaymentService;
 import com.krunity.HostelManagment.service.PaymentService;
+import com.krunity.HostelManagment.service.SubscriptionService;
+import com.krunity.HostelManagment.enums.SubscriptionAccessResult;
+import com.krunity.HostelManagment.exception.UnauthorizedException;
 import com.krunity.HostelManagment.model.SubscriptionPendingTransition;
 import jakarta.validation.Valid;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 
 /**
  * Owner Subscription Controller
@@ -49,6 +58,7 @@ public class OwnerSubscriptionController {
     private final SubscriptionPaymentService subscriptionPaymentService;
     private final PaymentService paymentService;
     private final SubscriptionPlanVersionRepository subscriptionPlanVersionRepository;
+    private final SubscriptionService subscriptionAccessService;
 
     public OwnerSubscriptionController(
             OwnerSubscriptionService subscriptionService,
@@ -56,7 +66,8 @@ public class OwnerSubscriptionController {
             SubscriptionAuditTrailService auditService,
             SubscriptionPaymentService subscriptionPaymentService,
             PaymentService paymentService,
-            SubscriptionPlanVersionRepository subscriptionPlanVersionRepository
+            SubscriptionPlanVersionRepository subscriptionPlanVersionRepository,
+            SubscriptionService subscriptionAccessService
     ) {
         this.subscriptionService = subscriptionService;
         this.transitionService = transitionService;
@@ -64,6 +75,7 @@ public class OwnerSubscriptionController {
         this.subscriptionPaymentService = subscriptionPaymentService;
         this.paymentService = paymentService;
         this.subscriptionPlanVersionRepository = subscriptionPlanVersionRepository;
+        this.subscriptionAccessService = subscriptionAccessService;
     }
 
     /**
@@ -75,6 +87,7 @@ public class OwnerSubscriptionController {
         log.info("Get current subscription request");
 
         UUID ownerId = ApplicationContext.getUser().getUserId();
+        ensurePurchaseAllowed(ownerId);
         log.debug("Fetching subscription for owner: {}", ownerId);
         
         OwnerSubscriptionDto.CurrentSubscription subscription = subscriptionService.getCurrentSubscription(ownerId);
@@ -138,28 +151,51 @@ public class OwnerSubscriptionController {
      * POST /api/owner/subscription/upgrade
      */
     @PostMapping("/upgrade")
+    @Transactional
     public ResponseEntity<Map<String, Object>> upgradeSubscription(
-            @RequestBody SubscriptionTransitionDto.UpgradeRequest request
+            @Valid @RequestBody SubscriptionTransitionDto.UpgradeRequest request
     ) {
         log.info("Upgrade subscription request - targetVersionId: {}", request.getTargetVersionId());
 
         UUID ownerId = ApplicationContext.getUser().getUserId();
+        ensurePurchaseAllowed(ownerId);
 
         try {
-            SubscriptionTransitionService.UpgradeResult result = transitionService.processUpgrade(
+            SubscriptionTransitionService.UpgradeResult result = transitionService.beginUpgrade(
                     ownerId,
                     request.getTargetVersionId(),
                     request.getReason()
             );
+
+            Optional<com.krunity.HostelManagment.model.SubscriptionPayment> existingPayment =
+                    subscriptionPaymentService.findOpenUpgradePaymentAttempt(ownerId, result.getPendingTransitionId());
+            long amountInPaise;
+            CreateOrderResponse order;
+            if (existingPayment.isPresent()) {
+                com.krunity.HostelManagment.model.SubscriptionPayment payment = existingPayment.get();
+                amountInPaise = payment.getAmount().movePointRight(2).setScale(0, RoundingMode.HALF_UP).longValueExact();
+                order = paymentService.resumeSubscriptionPaymentOrder(payment.getProviderOrderId(), amountInPaise,
+                        payment.getCurrency(), "SUBU-" + result.getPendingTransitionId().toString().replace("-", ""));
+            } else {
+                amountInPaise = result.getChargeAmount().movePointRight(2)
+                        .setScale(0, RoundingMode.HALF_UP).longValueExact();
+                order = paymentService.createSubscriptionPaymentOrderInPaise(
+                        amountInPaise, "INR", ownerId, request.getTargetVersionId(), result.getPendingTransitionId());
+                subscriptionPaymentService.createUpgradePaymentAttempt(
+                        ownerId, result.getSubscriptionId(), request.getTargetVersionId(),
+                        subscriptionService.getCurrentSubscription(ownerId).getBillingCycle(),
+                        BigDecimal.valueOf(amountInPaise, 2), order.getOrderId(), order.getProvider(), result.getPendingTransitionId());
+            }
 
             SubscriptionTransitionDto.UpgradeResponse response = SubscriptionTransitionDto.UpgradeResponse.builder()
                     .success(true)
                     .subscriptionId(result.getSubscriptionId())
                     .fromVersionId(result.getFromVersionId())
                     .toVersionId(result.getToVersionId())
-                    .chargeAmount(result.getChargeAmount())
-                    .appliedAt(result.getAppliedAt())
-                    .message("Subscription upgraded successfully. Charge: " + result.getChargeAmount())
+                    .pendingTransitionId(result.getPendingTransitionId())
+                    .chargeAmount(BigDecimal.valueOf(amountInPaise, 2))
+                    .paymentOrder(order)
+                    .message("Complete payment to upgrade your subscription.")
                     .build();
 
             Map<String, Object> result_map = new LinkedHashMap<>();
@@ -174,13 +210,25 @@ public class OwnerSubscriptionController {
         }
     }
 
+    /** Returns an exact, server-calculated upgrade quote before an order is created. */
+    @GetMapping("/upgrade/quote")
+    public ResponseEntity<Map<String, Object>> getUpgradeQuote(@RequestParam UUID targetVersionId) {
+        UUID ownerId = ApplicationContext.getUser().getUserId();
+        ensurePurchaseAllowed(ownerId);
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("success", true);
+        result.put("data", transitionService.quoteUpgrade(ownerId, targetVersionId));
+        result.put("timestamp", LocalDateTime.now());
+        return ResponseEntity.ok(result);
+    }
+
     /**
      * Request subscription downgrade to lower tier (scheduled for next cycle)
      * POST /api/owner/subscription/downgrade
      */
     @PostMapping("/downgrade")
     public ResponseEntity<Map<String, Object>> downgradeSubscription(
-            @RequestBody SubscriptionTransitionDto.DowngradeRequest request
+            @Valid @RequestBody SubscriptionTransitionDto.DowngradeRequest request
     ) {
         log.info("Downgrade subscription request - targetVersionId: {}", request.getTargetVersionId());
 
@@ -265,7 +313,7 @@ public class OwnerSubscriptionController {
         String reason = request != null ? request.getReason() : "Cancelled by owner";
 
         try {
-            transitionService.cancelPendingDowngrade(transitionId);
+            transitionService.cancelPendingDowngrade(ApplicationContext.getUser().getUserId(), transitionId, reason);
 
             SubscriptionTransitionDto.CancelPendingResponse response = SubscriptionTransitionDto.CancelPendingResponse.builder()
                     .success(true)
@@ -284,6 +332,18 @@ public class OwnerSubscriptionController {
             log.error("Cancellation failed: {}", e.getMessage(), e);
             throw e;
         }
+    }
+
+    /** Lists only current, active versions that are valid upgrades or downgrades for this owner. */
+    @GetMapping("/change-options")
+    public ResponseEntity<Map<String, Object>> getChangeOptions(@RequestParam String type) {
+        UUID ownerId = ApplicationContext.getUser().getUserId();
+        List<SubscriptionTransitionDto.TransitionOptionDto> options = transitionService.getEligibleOptions(ownerId, type);
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("success", true);
+        result.put("data", options);
+        result.put("count", options.size());
+        return ResponseEntity.ok(result);
     }
 
     /**
@@ -401,6 +461,14 @@ public class OwnerSubscriptionController {
                     ownerId,
                     request.getVersionId()
             );
+            subscriptionPaymentService.createPaymentAttempt(
+                    ownerId,
+                    request.getVersionId(),
+                    request.getBillingCycle(),
+                    BigDecimal.valueOf(amountInRupees),
+                    orderResponse.getOrderId(),
+                    orderResponse.getProvider()
+            );
 
             Map<String, Object> result = new LinkedHashMap<>();
             result.put("success", true);
@@ -412,6 +480,26 @@ public class OwnerSubscriptionController {
             log.error("Failed to create payment order: {}", e.getMessage(), e);
             throw e;
         }
+    }
+
+    /**
+     * Activate a free plan for an owner recovering from an expired, cancelled,
+     * or missing subscription. Paid plans must use the verified checkout flow.
+     */
+    @PostMapping("/activate-free")
+    public ResponseEntity<Map<String, Object>> activateFreePlan(
+            @Valid @RequestBody CreateSubscriptionPaymentOrderRequest request
+    ) {
+        UUID ownerId = ApplicationContext.getUser().getUserId();
+        ensurePurchaseAllowed(ownerId);
+        var subscription = subscriptionPaymentService.activateFreeSubscription(
+                ownerId, request.getVersionId(), request.getBillingCycle());
+
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("success", true);
+        result.put("data", subscription.getOwnerSubscriptionId());
+        result.put("timestamp", LocalDateTime.now());
+        return ResponseEntity.ok(result);
     }
 
     /**
@@ -427,40 +515,28 @@ public class OwnerSubscriptionController {
                  request.getOrderId(), request.getVersionId());
 
         UUID ownerId = ApplicationContext.getUser().getUserId();
+        ensurePurchaseAllowed(ownerId);
 
         try {
             VerifyPaymentResponse verifyResponse = paymentService.verifySubscriptionPayment(request, ownerId);
 
-            // If verification succeeded, activate the subscription
+            // Activate only the locally recorded order after its gateway signature is verified.
             if (verifyResponse.isVerified()) {
                 log.info("Payment verified successfully, activating subscription - ownerId: {}, versionId: {}, paymentId: {}", 
                          ownerId, request.getVersionId(), request.getPaymentId());
 
-                // Fetch version to get pricing for audit trail
-                com.krunity.HostelManagment.model.SubscriptionPlanVersion version = 
-                    subscriptionPlanVersionRepository.findById(request.getVersionId())
-                        .orElseThrow(() -> new NotFoundException(
-                            "Subscription plan version not found: " + request.getVersionId()));
-
-                // Calculate price paid based on billing cycle
-                BigDecimal pricePaid;
-                if ("ANNUAL".equalsIgnoreCase(request.getBillingCycle()) && version.getPriceAnnually() != null) {
-                    pricePaid = version.getPriceAnnually();
-                } else {
-                    pricePaid = version.getPriceMonthly();
-                }
-
-                // Activate the subscription
-                subscriptionPaymentService.handleSubscriptionPaymentSuccess(
+                subscriptionPaymentService.completePayment(
                         ownerId,
                         request.getVersionId(),
-                        pricePaid,
                         request.getBillingCycle(),
+                        request.getOrderId(),
                         request.getPaymentId()
                 );
 
                 log.info("Subscription activated after payment verification - ownerId: {}, versionId: {}", 
                          ownerId, request.getVersionId());
+            } else {
+                subscriptionPaymentService.recordPaymentFailure(ownerId, request.getOrderId(), verifyResponse.getMessage());
             }
 
             Map<String, Object> result = new LinkedHashMap<>();
@@ -472,6 +548,57 @@ public class OwnerSubscriptionController {
         } catch (Exception e) {
             log.error("Payment verification failed: {}", e.getMessage(), e);
             throw e;
+        }
+    }
+
+    /** Records a checkout failure against the existing provider order. */
+    @PostMapping("/payment-failed")
+    public ResponseEntity<Map<String, Object>> recordPaymentFailure(
+            @Valid @RequestBody RecordSubscriptionPaymentFailureRequest request
+    ) {
+        UUID ownerId = ApplicationContext.getUser().getUserId();
+        ensurePurchaseAllowed(ownerId);
+        subscriptionPaymentService.recordPaymentFailure(ownerId, request.getOrderId(), request.getReason());
+        return ResponseEntity.ok(Map.of("success", true, "timestamp", LocalDateTime.now()));
+    }
+
+    @GetMapping("/payments")
+    public ResponseEntity<Map<String, Object>> getPaymentHistory(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size
+    ) {
+        UUID ownerId = ApplicationContext.getUser().getUserId();
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("success", true);
+        result.put("data", subscriptionPaymentService.getPaymentHistory(ownerId, PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 100))));
+        return ResponseEntity.ok(result);
+    }
+
+    @GetMapping("/invoices")
+    public ResponseEntity<Map<String, Object>> getInvoices(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size
+    ) {
+        UUID ownerId = ApplicationContext.getUser().getUserId();
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("success", true);
+        result.put("data", subscriptionPaymentService.getInvoices(ownerId, PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 100))));
+        return ResponseEntity.ok(result);
+    }
+
+    /** A downloadable receipt until a PDF rendering service is introduced. */
+    @GetMapping("/invoices/{invoiceId}/download")
+    public ResponseEntity<String> downloadInvoice(@PathVariable UUID invoiceId) {
+        String receipt = subscriptionPaymentService.getInvoiceReceipt(ApplicationContext.getUser().getUserId(), invoiceId);
+        return ResponseEntity.ok()
+                .contentType(MediaType.TEXT_PLAIN)
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=subscription-receipt-" + invoiceId + ".txt")
+                .body(receipt);
+    }
+
+    private void ensurePurchaseAllowed(UUID ownerId) {
+        if (subscriptionAccessService.checkAccess(ownerId).result() == SubscriptionAccessResult.SUSPENDED) {
+            throw new UnauthorizedException("Your subscription is suspended. Please contact support for assistance.");
         }
     }
 }

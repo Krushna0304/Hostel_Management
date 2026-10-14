@@ -1,6 +1,6 @@
 package com.krunity.HostelManagment.controller;
 
-import com.krunity.HostelManagment.Utils.ApplicationContext;
+import com.krunity.HostelManagment.util.ApplicationContext;
 import com.krunity.HostelManagment.dto.RazorpayConfigRequest;
 import com.krunity.HostelManagment.dto.RazorpayConfigResponse;
 import com.krunity.HostelManagment.model.User;
@@ -9,7 +9,6 @@ import jakarta.validation.Valid;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.Map;

@@ -51,6 +51,9 @@ public class SubscriptionDowngradeCronJob {
     @Autowired
     private SubscriptionAuditTrailService auditService;
 
+    @Autowired
+    private SubscriptionTransitionService transitionService;
+
     /**
      * Process all pending downgrades that are due
      * Runs daily at 00:01 AM (1 minute after midnight to ensure date cutoff)
@@ -135,6 +138,10 @@ public class SubscriptionDowngradeCronJob {
         try {
             // Get new version from transition
             subscription.setVersion(transition.getToVersion());
+            subscription.setPricePaid("ANNUAL".equalsIgnoreCase(subscription.getBillingCycle())
+                    && transition.getToVersion().getPriceAnnually() != null
+                    ? transition.getToVersion().getPriceAnnually()
+                    : transition.getToVersion().getPriceMonthly());
 
             // Update billing period for next cycle
             LocalDate today = LocalDate.now();
@@ -149,10 +156,8 @@ public class SubscriptionDowngradeCronJob {
             log.debug("Subscription version updated - subscriptionId: {}", 
                      subscription.getOwnerSubscriptionId());
 
-            // Reset usage counters to 0 for new version
-            // TODO: Implement featureUsageService.resetUsage() when details are finalized
-            log.debug("Usage counters reset for subscription - subscriptionId: {}",
-                     subscription.getOwnerSubscriptionId());
+            // A downgrade must replace grants as well as the version, otherwise premium access survives.
+            transitionService.replaceEntitlements(subscription, transition.getToVersion());
 
             // Log audit trail
             auditService.logTransition(

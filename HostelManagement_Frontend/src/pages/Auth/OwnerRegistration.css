@@ -1,0 +1,285 @@
+.subscription-plans-container {
+  width: 100%;
+}
+
+.loading-state {
+  text-align: center;
+  padding: 3rem 1rem;
+  color: var(--text-muted, #666);
+}
+
+.plans-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 1.5rem;
+  margin-bottom: 2rem;
+}
+
+.plan-card {
+  border: 2px solid var(--border-color, #e5e7eb);
+  border-radius: 12px;
+  padding: 1.5rem;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  position: relative;
+  background: white;
+}
+
+.plan-card:hover {
+  border-color: var(--primary-color, #0284c7);
+  box-shadow: 0 10px 25px rgba(2, 132, 199, 0.1);
+  transform: translateY(-4px);
+}
+
+.plan-card.selected {
+  border-color: var(--primary-color, #0284c7);
+  background: rgba(2, 132, 199, 0.05);
+  box-shadow: 0 10px 25px rgba(2, 132, 199, 0.15);
+}
+
+.plan-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 1rem;
+}
+
+.plan-header h3 {
+  font-size: 1.25rem;
+  font-weight: 600;
+  margin: 0;
+}
+
+.badge {
+  background: var(--primary-color, #0284c7);
+  color: white;
+  padding: 0.25rem 0.75rem;
+  border-radius: 20px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+
+.plan-price {
+  display: flex;
+  align-items: baseline;
+  gap: 0.25rem;
+  margin-bottom: 0.75rem;
+}
+
+.plan-price .currency {
+  font-size: 1.25rem;
+  color: var(--text-muted, #666);
+}
+
+.plan-price .amount {
+  font-size: 2rem;
+  font-weight: 700;
+  color: var(--primary-color, #0284c7);
+}
+
+.plan-price .period {
+  color: var(--text-muted, #666);
+  font-size: 0.875rem;
+}
+
+.plan-description {
+  color: var(--text-muted, #666);
+  margin: 1rem 0;
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.plan-features {
+  list-style: none;
+  padding: 0;
+  margin: 1.5rem 0;
+}
+
+.plan-features li {
+  padding: 0.5rem 0;
+  color: var(--text-secondary, #555);
+  font-size: 0.875rem;
+}
+
+.selected-indicator {
+  position: absolute;
+  top: 0;
+  right: 0;
+  background: var(--primary-color, #0284c7);
+  color: white;
+  padding: 0.5rem 1rem;
+  border-radius: 12px 0 12px 0;
+  font-weight: 600;
+  font-size: 0.875rem;
+}
+
+.version-details {
+  background: var(--bg-secondary, #f8fafc);
+  border: 1px solid var(--border-color, #e5e7eb);
+  border-radius: 8px;
+  padding: 1.5rem;
+  margin-bottom: 2rem;
+}
+
+.version-details h4 {
+  margin-top: 0;
+  color: var(--text-primary, #111);
+}
+
+.version-info p {
+  margin: 0.5rem 0;
+  color: var(--text-secondary, #555);
+}
+
+.billing-cycle-info {
+  background: white;
+  padding: 1rem;
+  border-radius: 6px;
+  margin-top: 1rem;
+}
+
+.billing-cycle-info p {
+  display: flex;
+  justify-content: space-between;
+  margin: 0.5rem 0;
+}
+
+.savings {
+  background: var(--success-color, #10b981);
+  color: white;
+  padding: 0.25rem 0.5rem;
+  border-radius: 4px;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.action-buttons {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1rem;
+}
+
+.action-buttons button:first-child {
+  grid-column: span 2;
+}
+
+.registration-form {
+  space: 1rem;
+}
+
+.selected-plan-info {
+  background: var(--bg-secondary, #f8fafc);
+  border-left: 4px solid var(--primary-color, #0284c7);
+  padding: 1rem;
+  border-radius: 6px;
+  margin-bottom: 1.5rem;
+}
+
+.plan-confirmation {
+  margin: 0;
+  color: var(--text-secondary, #555);
+}
+
+.trial-info {
+  background: var(--success-color, #10b981);
+  color: white;
+  padding: 0.25rem 0.5rem;
+  border-radius: 4px;
+  margin-left: 0.5rem;
+  font-size: 0.875rem;
+}
+
+.form-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1rem;
+  margin-top: 2rem;
+}
+
+.form-actions.form-actions-single {
+  grid-template-columns: 1fr;
+}
+
+.grid {
+  display: grid;
+}
+
+.gap-3 {
+  gap: 0.75rem;
+}
+
+.sm\:grid-cols-2 {
+  grid-template-columns: repeat(2, 1fr);
+}
+
+@media (max-width: 640px) {
+  .plans-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .action-buttons {
+    grid-template-columns: 1fr;
+  }
+
+  .action-buttons button:first-child {
+    grid-column: span 1;
+  }
+
+  .sm\:grid-cols-2 {
+    grid-template-columns: 1fr;
+  }
+
+  .form-actions {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Checkout Styles */
+.checkout-container {
+  background: white;
+  padding: 2rem;
+  border-radius: 12px;
+}
+
+.order-summary {
+  background: var(--bg-secondary, #f8fafc);
+  border: 1px solid var(--border-color, #e5e7eb);
+  border-radius: 8px;
+  padding: 1.5rem;
+  margin-bottom: 2rem;
+}
+
+.order-summary h3 {
+  margin-top: 0;
+  margin-bottom: 1rem;
+  color: var(--text-primary, #111);
+}
+
+.summary-item {
+  display: flex;
+  justify-content: space-between;
+  padding: 0.75rem 0;
+  color: var(--text-secondary, #555);
+  border-bottom: 1px solid var(--border-color, #e5e7eb);
+}
+
+.summary-item:last-child {
+  border-bottom: none;
+}
+
+.summary-item.total {
+  font-size: 1.125rem;
+  font-weight: 600;
+  color: var(--text-primary, #111);
+  margin-top: 0.5rem;
+  padding-top: 1rem;
+  border-top: 2px solid var(--border-color, #e5e7eb);
+}
+
+.payment-info {
+  text-align: center;
+  color: var(--text-muted, #666);
+  font-size: 0.875rem;
+  margin-top: 1rem;
+}

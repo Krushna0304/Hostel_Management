@@ -7,7 +7,7 @@ export const subscriptionService = {
 
   // Subscription Plan Management
   getSubscriptionPlans: () =>
-    apiClient.get('/owner/subscription/plans'),
+    apiClient.get('/api/subscriptions/plans'),
 
   getSubscriptionPlanVersions: (planId) =>
     apiClient.get(`/api/subscriptions/plans/${planId}/versions`),
@@ -19,11 +19,21 @@ export const subscriptionService = {
     apiClient.get('/api/owner/subscription/summary'),
 
   // Payment Flow
-  createPaymentOrder: (orderData) =>
-    apiClient.post('/api/owner/subscription/create-payment-order', orderData),
+  createPaymentOrder: (orderData, accessToken) =>
+    apiClient.post('/api/owner/subscription/create-payment-order', orderData, {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    }),
 
-  verifyPayment: (verificationData) =>
-    apiClient.post('/api/owner/subscription/verify-payment', verificationData),
+  verifyPayment: (verificationData, accessToken) =>
+    apiClient.post('/api/owner/subscription/verify-payment', verificationData, {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    }),
+
+  recordPaymentFailure: (failureData) =>
+    apiClient.post('/api/owner/subscription/payment-failed', failureData),
+
+  activateFreePlan: (planData) =>
+    apiClient.post('/api/owner/subscription/activate-free', planData),
 
   // Subscription Management
   upgradeSubscription: (upgradeData) =>

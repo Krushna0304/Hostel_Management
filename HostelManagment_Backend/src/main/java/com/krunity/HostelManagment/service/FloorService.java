@@ -1,7 +1,7 @@
 package com.krunity.HostelManagment.service;
 
 import com.krunity.HostelManagment.Mapper.FloorMapper;
-import com.krunity.HostelManagment.Utils.ApplicationContext;
+import com.krunity.HostelManagment.util.ApplicationContext;
 import com.krunity.HostelManagment.dto.CreateFloorRequest;
 import com.krunity.HostelManagment.dto.FloorResponse;
 import com.krunity.HostelManagment.exception.AlreadyExistException;

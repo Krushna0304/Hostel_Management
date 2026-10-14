@@ -1,4 +1,4 @@
-package com.krunity.HostelManagment.Utils;
+package com.krunity.HostelManagment.util;
 
 import com.google.zxing.BarcodeFormat;
 import com.google.zxing.EncodeHintType;

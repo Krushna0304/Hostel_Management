@@ -9,6 +9,7 @@ import './styles/cross-browser-compatibility.css'
 
 const Login = lazy(() => import('./pages/Auth/Login'))
 const Register = lazy(() => import('./pages/Auth/Register'))
+const OwnerRegistration = lazy(() => import('./pages/Auth/OwnerRegistration'))
 const Landing = lazy(() => import('./pages/Public/Landing'))
 
 // Admin imports
@@ -23,6 +24,7 @@ const AdminSubscriptions = lazy(() => import('./pages/Admin/SubscriptionPlans'))
 const AdminSubscriptionVersionCreate = lazy(() => import('./pages/Admin/SubscriptionPlanVersionCreate'))
 const AdminSubscriptionVersionManagement = lazy(() => import('./pages/Admin/SubscriptionPlanVersionManagement'))
 const AdminSubscriptionVersionEdit = lazy(() => import('./pages/Admin/SubscriptionPlanVersionEdit'))
+const AdminFeatureMaster = lazy(() => import('./pages/Admin/FeatureMaster'))
 
 // Owner imports
 const OwnerDashboard = lazy(() => import('./pages/Owner/Dashboard'))
@@ -55,6 +57,7 @@ const NotificationPreferences = lazy(() => import('./pages/Owner/NotificationPre
 const TenantPlanExpiryNotifications = lazy(() => import('./pages/Tenant/PlanExpiryNotifications'))
 const ExtensionRequestsPage = lazy(() => import('./pages/Owner/ExtensionRequests'))
 const Subscription = lazy(() => import('./pages/Owner/Subscription'))
+const SubscriptionRecovery = lazy(() => import('./pages/Owner/SubscriptionRecovery'))
 
 function App() {
   const { isAuthenticated, userRole, authenticate } = useAuthState()
@@ -66,6 +69,7 @@ function App() {
           <Routes>
             <Route path="/login" element={<Login onAuthenticated={authenticate} />} />
             <Route path="/register" element={<Register />} />
+            <Route path="/register-owner" element={<OwnerRegistration />} />
             <Route path="/landing" element={<Landing />} />
             <Route path="/tenant/activate" element={<TenantActivatePage />} />
 
@@ -88,6 +92,7 @@ function App() {
               <Route path="subscription-plans/:planId/versions" element={<AdminSubscriptionVersionManagement />} />
               <Route path="subscription-plans/:planId/versions/create" element={<AdminSubscriptionVersionCreate />} />
               <Route path="subscription-plans/:planId/versions/:versionId/edit" element={<AdminSubscriptionVersionEdit />} />
+              <Route path="features" element={<AdminFeatureMaster />} />
               <Route path="agreements" element={<AdminOwners />} />
               <Route path="support" element={<AdminOwners />} />
               <Route path="notifications" element={<AdminOwners />} />
@@ -126,6 +131,7 @@ function App() {
               <Route path="notification-preferences" element={<NotificationPreferences />} />
               <Route path="extension-requests" element={<ExtensionRequestsPage />} />
               <Route path="subscription" element={<Subscription />} />
+              <Route path="subscription/recover" element={<SubscriptionRecovery />} />
               <Route path="payment-history" element={<PaymentHistory />} />
               <Route path="profile" element={<Profile />} />
             </Route>

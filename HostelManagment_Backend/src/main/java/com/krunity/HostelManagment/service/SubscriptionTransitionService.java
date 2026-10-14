@@ -1,457 +1,273 @@
 package com.krunity.HostelManagment.service;
 
+import com.krunity.HostelManagment.dto.SubscriptionTransitionDto;
+import com.krunity.HostelManagment.enums.SubscriptionStatus;
 import com.krunity.HostelManagment.exception.DuplicateSubscriptionException;
 import com.krunity.HostelManagment.exception.NotFoundException;
 import com.krunity.HostelManagment.exception.ValidationException;
-import com.krunity.HostelManagment.model.*;
-import com.krunity.HostelManagment.repository.*;
+import com.krunity.HostelManagment.model.OwnerSubscription;
+import com.krunity.HostelManagment.model.OwnerSubscriptionFeature;
+import com.krunity.HostelManagment.model.SubscriptionPendingTransition;
+import com.krunity.HostelManagment.model.SubscriptionPlanVersion;
+import com.krunity.HostelManagment.repository.OwnerFeatureUsageRepository;
+import com.krunity.HostelManagment.repository.OwnerSubscriptionFeatureRepository;
+import com.krunity.HostelManagment.repository.OwnerSubscriptionRepository;
+import com.krunity.HostelManagment.repository.SubscriptionPendingTransitionRepository;
+import com.krunity.HostelManagment.repository.SubscriptionPlanVersionRepository;
+import com.krunity.HostelManagment.repository.SubscriptionVersionFeatureRepository;
+import lombok.Builder;
+import lombok.Data;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import com.krunity.HostelManagment.enums.SubscriptionStatus;
+
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
-import java.util.stream.Collectors;
 
-/**
- * Subscription Transition Service
- * Handles complex subscription lifecycle transitions:
- * - Upgrades: Immediate with pro-ration calculation
- * - Downgrades: Scheduled for next billing cycle
- * - Duplicate purchase validation
- */
+/** Handles payment-safe upgrades and next-renewal downgrades. */
 @Service
 @Slf4j
 @Transactional
 public class SubscriptionTransitionService {
-
     private final OwnerSubscriptionRepository subscriptionRepository;
     private final SubscriptionPendingTransitionRepository pendingTransitionRepository;
     private final SubscriptionVersionFeatureRepository versionFeatureRepository;
     private final OwnerSubscriptionFeatureRepository ownerSubscriptionFeatureRepository;
     private final OwnerFeatureUsageRepository featureUsageRepository;
     private final SubscriptionAuditTrailService auditService;
-    private final UserRepository userRepository;
+    private final SubscriptionPlanVersionRepository versionRepository;
 
-    public SubscriptionTransitionService(
-            OwnerSubscriptionRepository subscriptionRepository,
-            SubscriptionPendingTransitionRepository pendingTransitionRepository,
-            SubscriptionVersionFeatureRepository versionFeatureRepository,
-            OwnerSubscriptionFeatureRepository ownerSubscriptionFeatureRepository,
-            OwnerFeatureUsageRepository featureUsageRepository,
-            SubscriptionAuditTrailService auditService,
-            UserRepository userRepository
-    ) {
+    public SubscriptionTransitionService(OwnerSubscriptionRepository subscriptionRepository,
+                                         SubscriptionPendingTransitionRepository pendingTransitionRepository,
+                                         SubscriptionVersionFeatureRepository versionFeatureRepository,
+                                         OwnerSubscriptionFeatureRepository ownerSubscriptionFeatureRepository,
+                                         OwnerFeatureUsageRepository featureUsageRepository,
+                                         SubscriptionAuditTrailService auditService,
+                                         SubscriptionPlanVersionRepository versionRepository) {
         this.subscriptionRepository = subscriptionRepository;
         this.pendingTransitionRepository = pendingTransitionRepository;
         this.versionFeatureRepository = versionFeatureRepository;
         this.ownerSubscriptionFeatureRepository = ownerSubscriptionFeatureRepository;
         this.featureUsageRepository = featureUsageRepository;
         this.auditService = auditService;
-        this.userRepository = userRepository;
+        this.versionRepository = versionRepository;
     }
 
-    // ==================== DUPLICATE PURCHASE VALIDATION ====================
+    @Transactional(readOnly = true)
+    public List<SubscriptionTransitionDto.TransitionOptionDto> getEligibleOptions(UUID ownerId, String type) {
+        OwnerSubscription current = getActiveSubscription(ownerId);
+        boolean upgrade = "UPGRADE".equalsIgnoreCase(type);
+        if (!upgrade && !"DOWNGRADE".equalsIgnoreCase(type)) {
+            throw new ValidationException("Transition type must be UPGRADE or DOWNGRADE");
+        }
+        BigDecimal currentPrice = priceForCycle(current.getVersion(), current.getBillingCycle());
+        return versionRepository.findByIsCurrentTrueAndPlan_IsActiveTrue().stream()
+                .filter(version -> !version.getVersionId().equals(current.getVersion().getVersionId()))
+                .filter(version -> upgrade
+                        ? priceForCycle(version, current.getBillingCycle()).compareTo(currentPrice) > 0
+                        : priceForCycle(version, current.getBillingCycle()).compareTo(currentPrice) < 0)
+                .map(version -> SubscriptionTransitionDto.TransitionOptionDto.builder()
+                        .versionId(version.getVersionId()).planId(version.getPlan().getPlanId())
+                        .planName(version.getPlan().getPlanName()).description(version.getPlan().getDescription())
+                        .priceMonthly(version.getPriceMonthly()).priceAnnually(version.getPriceAnnually()).build())
+                .toList();
+    }
 
-    /**
-     * Validate duplicate purchase attempt
-     * Throws exception if owner already has active subscription to same/equivalent plan
-     */
+    /** Retained for the registration/recovery payment flow, which must reject duplicate purchases. */
     public void validateDuplicatePurchase(UUID ownerId, UUID targetVersionId) {
-        log.info("Validating duplicate purchase - ownerId: {}, targetVersionId: {}", ownerId, targetVersionId);
-
-        Optional<OwnerSubscription> activeSubscription = subscriptionRepository
-                .findByOwner_UserIdAndIsActiveTrue(ownerId);
-
-        if (activeSubscription.isEmpty()) {
-            log.debug("No active subscription found - purchase allowed");
-            return; // No active subscription, not a duplicate
-        }
-
-        OwnerSubscription current = activeSubscription.get();
-        SubscriptionPlanVersion currentVersion = current.getVersion();
-        SubscriptionPlanVersion targetVersion = getVersionOrThrow(targetVersionId);
-
-        // Check if same plan
-        if (currentVersion.getPlan().getPlanId().equals(targetVersion.getPlan().getPlanId())) {
-            log.warn("Duplicate plan purchase attempt - ownerId: {}, planId: {}", 
-                     ownerId, currentVersion.getPlan().getPlanId());
-            throw new DuplicateSubscriptionException(
-                "You already have an active subscription to this plan. Use upgrade/downgrade instead."
-            );
-        }
-
-        // Check if same tier (equivalent price)
-        if (isSameTier(currentVersion, targetVersion)) {
-            log.warn("Duplicate tier purchase attempt - ownerId: {}, currentPrice: {}, targetPrice: {}", 
-                     ownerId, currentVersion.getPriceMonthly(), targetVersion.getPriceMonthly());
-            throw new DuplicateSubscriptionException(
-                "You already have an active subscription at this plan tier. Choose a different tier to upgrade or downgrade."
-            );
-        }
-
-        log.debug("Duplicate purchase validation passed - different plans and tiers");
+        subscriptionRepository.findByOwner_UserIdAndIsActiveTrue(ownerId).ifPresent(current -> {
+            SubscriptionPlanVersion target = getPurchasableVersion(targetVersionId);
+            if (current.getVersion().getPlan().getPlanId().equals(target.getPlan().getPlanId())
+                    || priceForCycle(current.getVersion(), current.getBillingCycle())
+                    .compareTo(priceForCycle(target, current.getBillingCycle())) == 0) {
+                throw new DuplicateSubscriptionException("Owner already has this subscription tier");
+            }
+        });
     }
 
-    /**
-     * Check if two versions represent the same tier (same price)
-     */
-    private boolean isSameTier(SubscriptionPlanVersion v1, SubscriptionPlanVersion v2) {
-        // Compare monthly prices (allowing for small floating point differences)
-        BigDecimal diff = v1.getPriceMonthly().subtract(v2.getPriceMonthly()).abs();
-        BigDecimal tolerance = new BigDecimal("0.01");
-        return diff.compareTo(tolerance) <= 0;
+    @Transactional(readOnly = true)
+    public SubscriptionTransitionDto.UpgradeQuoteResponse quoteUpgrade(UUID ownerId, UUID targetVersionId) {
+        OwnerSubscription current = getActiveSubscription(ownerId);
+        SubscriptionPlanVersion target = getPurchasableVersion(targetVersionId);
+        validateDirection(current, target, true);
+        ProrationQuote quote = calculateProration(current, target);
+        return SubscriptionTransitionDto.UpgradeQuoteResponse.builder()
+                .fromVersionId(current.getVersion().getVersionId()).toVersionId(target.getVersionId())
+                .fromPlanName(current.getVersion().getPlan().getPlanName()).toPlanName(target.getPlan().getPlanName())
+                .billingCycle(current.getBillingCycle()).billingPeriodStart(quote.periodStart())
+                .nextRenewalDate(current.getNextRenewalDate()).periodDays(quote.periodDays()).remainingDays(quote.remainingDays())
+                .currentPlanCredit(quote.currentPlanCredit()).newPlanCharge(quote.newPlanCharge())
+                .amountDueNow(quote.amountDueNow()).nextRenewalAmount(priceForCycle(target, current.getBillingCycle()))
+                .currency("INR").build();
     }
 
-    // ==================== UPGRADE LOGIC ====================
-
-    /**
-     * Process immediate upgrade with pro-ration
-     * Deactivates old subscription, creates new one, charges difference
-     */
-    public UpgradeResult processUpgrade(UUID ownerId, UUID targetVersionId, String reason) {
-        log.info("Processing upgrade - ownerId: {}, targetVersionId: {}, reason: {}", 
-                 ownerId, targetVersionId, reason);
-
-        // Validate duplicate
-        validateDuplicatePurchase(ownerId, targetVersionId);
-
-        // Get current subscription
-        OwnerSubscription currentSubscription = subscriptionRepository
-                .findByOwner_UserIdAndIsActiveTrue(ownerId)
-                .orElseThrow(() -> new NotFoundException("Current subscription not found"));
-
-        SubscriptionPlanVersion currentVersion = currentSubscription.getVersion();
-        SubscriptionPlanVersion targetVersion = getVersionOrThrow(targetVersionId);
-
-        // Validate upgrade (not downgrade)
-        if (targetVersion.getPriceMonthly().compareTo(currentVersion.getPriceMonthly()) <= 0) {
-            log.warn("Invalid upgrade attempt (not higher tier) - ownerId: {}, current: {}, target: {}", 
-                     ownerId, currentVersion.getPriceMonthly(), targetVersion.getPriceMonthly());
-            throw new ValidationException("Target plan must be higher tier than current plan for upgrade");
+    /** Creates a payment intent but leaves the owner's current plan unchanged. */
+    public UpgradeResult beginUpgrade(UUID ownerId, UUID targetVersionId, String reason) {
+        OwnerSubscription current = getActiveSubscriptionForUpdate(ownerId);
+        SubscriptionPlanVersion target = getPurchasableVersion(targetVersionId);
+        validateDirection(current, target, true);
+        ProrationQuote quote = calculateProration(current, target);
+        var existing = pendingTransitionRepository.findPendingUpgradeByOwnerSubscriptionId(current.getOwnerSubscriptionId());
+        if (existing.isPresent()) {
+            SubscriptionPendingTransition transition = existing.get();
+            if (!transition.getToVersion().getVersionId().equals(targetVersionId)) {
+                throw new ValidationException("You already have an upgrade awaiting payment for another plan.");
+            }
+            return UpgradeResult.builder().pendingTransitionId(transition.getTransitionId())
+                    .subscriptionId(current.getOwnerSubscriptionId()).fromVersionId(current.getVersion().getVersionId())
+                    .toVersionId(target.getVersionId()).chargeAmount(quote.amountDueNow()).build();
         }
-
-        // Calculate pro-ration
-        ProrationDetails proration = calculateProration(
-                currentVersion.getPriceMonthly(),
-                targetVersion.getPriceMonthly(),
-                currentSubscription.getNextRenewalDate()
-        );
-
-        log.debug("Pro-ration calculated - chargeAmount: {}", proration.getChargeAmount());
-
-        // Deactivate current subscription
-        currentSubscription.setStatus(SubscriptionStatus.UPGRADED);
-        currentSubscription.setIsActive(false);
-        currentSubscription.setEndDate(LocalDateTime.now());
-        subscriptionRepository.save(currentSubscription);
-
-        // Create new subscription with old renewal date preserved
-        User owner = currentSubscription.getOwner();
-        LocalDateTime now = LocalDateTime.now();
-        
-        OwnerSubscription newSubscription = OwnerSubscription.builder()
-                .owner(owner)
-                .version(targetVersion)
-                .status(SubscriptionStatus.ACTIVE)
-                .pricePaid(targetVersion.getPriceMonthly())
-                .billingCycle(currentSubscription.getBillingCycle())
-                .startDate(now)
-                .endDate(calculateEndDate(currentSubscription.getNextRenewalDate(), 
-                                         currentSubscription.getBillingCycle()))
-                .currentBillingPeriodStart(LocalDate.now())
-                .currentBillingPeriodEnd(currentSubscription.getNextRenewalDate().minusDays(1))
-                .nextRenewalDate(currentSubscription.getNextRenewalDate()) // Preserve
-                .autoRenew(currentSubscription.getAutoRenew())
-                .isActive(true)
-                .build();
-
-        newSubscription = subscriptionRepository.save(newSubscription);
-        log.info("New subscription created for upgrade - subscriptionId: {}", 
-                 newSubscription.getOwnerSubscriptionId());
-
-        // Copy features from new version
-        copyFeaturesFromVersion(newSubscription, targetVersion);
-
-        // Reset usage counters
-        resetUsageCounters(owner);
-
-        // Lock new version
-        targetVersion.setIsLocked(true);
-        // TODO: Save version using proper repository
-
-        // Log audit trail
-        auditService.logTransition(
-                newSubscription.getOwnerSubscriptionId(),
-                ownerId,
-                "UPGRADED",
-                currentVersion.getVersionId(),
-                targetVersion.getVersionId(),
-                currentVersion.getPriceMonthly(),
-                targetVersion.getPriceMonthly(),
-                proration.getChargeAmount(),
-                reason,
-                "OWNER"
-        );
-
-        log.info("Upgrade processed - subscriptionId: {}, chargeAmount: {}", 
-                 newSubscription.getOwnerSubscriptionId(), proration.getChargeAmount());
-
-        return UpgradeResult.builder()
-                .subscriptionId(newSubscription.getOwnerSubscriptionId())
-                .fromVersionId(currentVersion.getVersionId())
-                .toVersionId(targetVersion.getVersionId())
-                .chargeAmount(proration.getChargeAmount())
-                .appliedAt(now)
-                .build();
+        SubscriptionPendingTransition transition = pendingTransitionRepository.save(SubscriptionPendingTransition.builder()
+                .ownerSubscription(current).owner(current.getOwner()).transitionType("UPGRADE")
+                .fromVersion(current.getVersion()).toVersion(target).scheduledDate(LocalDate.now())
+                .status("PENDING_PAYMENT").reason(normalizeReason(reason)).build());
+        return UpgradeResult.builder().pendingTransitionId(transition.getTransitionId())
+                .subscriptionId(current.getOwnerSubscriptionId()).fromVersionId(current.getVersion().getVersionId())
+                .toVersionId(target.getVersionId()).chargeAmount(quote.amountDueNow()).build();
     }
 
-    // ==================== DOWNGRADE LOGIC ====================
+    /** Applies an upgrade only after the payment service has verified its gateway signature. */
+    public OwnerSubscription completePaidUpgrade(UUID ownerId, UUID transitionId, BigDecimal paidAmount, String paymentReference) {
+        SubscriptionPendingTransition transition = pendingTransitionRepository.findById(transitionId)
+                .orElseThrow(() -> new NotFoundException("Upgrade transition not found"));
+        if (!transition.getOwner().getUserId().equals(ownerId)) throw new ValidationException("This upgrade does not belong to the current owner");
+        if (!"UPGRADE".equals(transition.getTransitionType()) || !"PENDING_PAYMENT".equals(transition.getStatus())) {
+            throw new ValidationException("This upgrade is no longer awaiting payment");
+        }
+        OwnerSubscription subscription = transition.getOwnerSubscription();
+        if (!Boolean.TRUE.equals(subscription.getIsActive()) || subscription.getStatus() != SubscriptionStatus.ACTIVE) {
+            throw new ValidationException("The current subscription is no longer eligible for upgrade");
+        }
+        SubscriptionPlanVersion target = getPurchasableVersion(transition.getToVersion().getVersionId());
+        validateDirection(subscription, target, true);
+        SubscriptionPlanVersion from = subscription.getVersion();
+        subscription.setVersion(target);
+        subscription.setPricePaid(priceForCycle(target, subscription.getBillingCycle()));
+        subscriptionRepository.save(subscription);
+        replaceEntitlements(subscription, target);
+        transition.setStatus("APPLIED");
+        transition.setAppliedAt(LocalDateTime.now());
+        pendingTransitionRepository.save(transition);
+        auditService.logTransition(subscription.getOwnerSubscriptionId(), ownerId, "UPGRADED",
+                from.getVersionId(), target.getVersionId(), priceForCycle(from, subscription.getBillingCycle()),
+                priceForCycle(target, subscription.getBillingCycle()), paidAmount,
+                normalizeReason(transition.getReason()) + " (payment: " + paymentReference + ")", "PAYMENT_GATEWAY");
+        return subscription;
+    }
 
-    /**
-     * Pend downgrade for next billing cycle
-     * Creates SubscriptionPendingTransition to be processed at renewal date
-     */
     public PendDowngradeResult pendDowngrade(UUID ownerId, UUID targetVersionId, String reason) {
-        log.info("Pending downgrade - ownerId: {}, targetVersionId: {}, reason: {}", 
-                 ownerId, targetVersionId, reason);
-
-        // Validate duplicate
-        validateDuplicatePurchase(ownerId, targetVersionId);
-
-        // Get current subscription
-        OwnerSubscription currentSubscription = subscriptionRepository
-                .findByOwner_UserIdAndIsActiveTrue(ownerId)
-                .orElseThrow(() -> new NotFoundException("Current subscription not found"));
-
-        SubscriptionPlanVersion currentVersion = currentSubscription.getVersion();
-        SubscriptionPlanVersion targetVersion = getVersionOrThrow(targetVersionId);
-
-        // Validate downgrade (not upgrade)
-        if (targetVersion.getPriceMonthly().compareTo(currentVersion.getPriceMonthly()) >= 0) {
-            log.warn("Invalid downgrade attempt (not lower tier) - ownerId: {}, current: {}, target: {}", 
-                     ownerId, currentVersion.getPriceMonthly(), targetVersion.getPriceMonthly());
-            throw new ValidationException("Target plan must be lower tier than current plan for downgrade");
+        OwnerSubscription current = getActiveSubscription(ownerId);
+        SubscriptionPlanVersion target = getPurchasableVersion(targetVersionId);
+        validateDirection(current, target, false);
+        if (pendingTransitionRepository.findPendingByOwnerSubscriptionId(current.getOwnerSubscriptionId()).isPresent()) {
+            throw new ValidationException("You already have a pending downgrade. Cancel it before choosing another plan.");
         }
-
-        // Check for existing pending downgrade
-        Optional<SubscriptionPendingTransition> existingPending = pendingTransitionRepository
-                .findPendingByOwnerSubscriptionId(currentSubscription.getOwnerSubscriptionId());
-
-        if (existingPending.isPresent()) {
-            log.warn("Already have pending downgrade - subscriptionId: {}", 
-                     currentSubscription.getOwnerSubscriptionId());
-            throw new ValidationException(
-                "You already have a pending downgrade. Cancel it first before requesting another."
-            );
-        }
-
-        // Create pending transition for next renewal date
-        SubscriptionPendingTransition pendingTransition = SubscriptionPendingTransition.builder()
-                .ownerSubscription(currentSubscription)
-                .owner(currentSubscription.getOwner())
-                .transitionType("DOWNGRADE")
-                .fromVersion(currentVersion)
-                .toVersion(targetVersion)
-                .scheduledDate(currentSubscription.getNextRenewalDate())
-                .status("PENDING")
-                .reason(reason)
-                .build();
-
-        pendingTransition = pendingTransitionRepository.save(pendingTransition);
-        log.info("Pending downgrade created - transitionId: {}, scheduledDate: {}", 
-                 pendingTransition.getTransitionId(), pendingTransition.getScheduledDate());
-
-        // Log audit trail
-        auditService.logTransition(
-                currentSubscription.getOwnerSubscriptionId(),
-                ownerId,
-                "DOWNGRADE_SCHEDULED",
-                currentVersion.getVersionId(),
-                targetVersion.getVersionId(),
-                currentVersion.getPriceMonthly(),
-                targetVersion.getPriceMonthly(),
-                null, // No pro-ration for downgrades
-                reason + " (scheduled for " + currentSubscription.getNextRenewalDate() + ")",
-                "OWNER"
-        );
-
-        log.info("Downgrade pending - effectiveDate: {}", currentSubscription.getNextRenewalDate());
-
-        return PendDowngradeResult.builder()
-                .pendingTransitionId(pendingTransition.getTransitionId())
-                .fromVersionId(currentVersion.getVersionId())
-                .toVersionId(targetVersion.getVersionId())
-                .scheduledDate(currentSubscription.getNextRenewalDate())
-                .createdAt(LocalDateTime.now())
-                .build();
+        SubscriptionPendingTransition pending = pendingTransitionRepository.save(SubscriptionPendingTransition.builder()
+                .ownerSubscription(current).owner(current.getOwner()).transitionType("DOWNGRADE")
+                .fromVersion(current.getVersion()).toVersion(target).scheduledDate(current.getNextRenewalDate())
+                .status("PENDING").reason(normalizeReason(reason)).build());
+        auditService.logTransition(current.getOwnerSubscriptionId(), ownerId, "DOWNGRADE_SCHEDULED",
+                current.getVersion().getVersionId(), target.getVersionId(),
+                priceForCycle(current.getVersion(), current.getBillingCycle()), priceForCycle(target, current.getBillingCycle()),
+                null, normalizeReason(reason), "OWNER");
+        return PendDowngradeResult.builder().pendingTransitionId(pending.getTransitionId())
+                .fromVersionId(current.getVersion().getVersionId()).toVersionId(target.getVersionId())
+                .scheduledDate(pending.getScheduledDate()).createdAt(LocalDateTime.now()).build();
     }
 
-    /**
-     * Cancel pending downgrade
-     */
-    public void cancelPendingDowngrade(UUID transitionId) {
-        log.info("Cancelling pending downgrade - transitionId: {}", transitionId);
-
+    public void cancelPendingDowngrade(UUID ownerId, UUID transitionId, String reason) {
         SubscriptionPendingTransition transition = pendingTransitionRepository.findById(transitionId)
                 .orElseThrow(() -> new NotFoundException("Pending transition not found"));
-
-        if (!"PENDING".equals(transition.getStatus())) {
-            log.warn("Cannot cancel non-pending transition - transitionId: {}, status: {}", 
-                     transitionId, transition.getStatus());
-            throw new ValidationException("Only pending transitions can be cancelled");
+        if (!transition.getOwner().getUserId().equals(ownerId)) throw new ValidationException("This pending transition does not belong to the current owner");
+        if (!"DOWNGRADE".equals(transition.getTransitionType()) || !"PENDING".equals(transition.getStatus())) {
+            throw new ValidationException("Only a pending downgrade can be cancelled");
         }
-
         transition.setStatus("CANCELLED");
+        transition.setReason(normalizeReason(reason));
         pendingTransitionRepository.save(transition);
-
-        log.info("Pending downgrade cancelled - transitionId: {}", transitionId);
+        auditService.logTransition(transition.getOwnerSubscription().getOwnerSubscriptionId(), ownerId, "DOWNGRADE_CANCELLED",
+                transition.getFromVersion().getVersionId(), transition.getToVersion().getVersionId(), null, null, null,
+                transition.getReason(), "OWNER");
     }
 
-    // ==================== PRORATION CALCULATION ====================
+    /** Replaces grants and usage counters whenever a version takes effect. */
+    public void replaceEntitlements(OwnerSubscription subscription, SubscriptionPlanVersion version) {
+        ownerSubscriptionFeatureRepository.deleteByOwnerSubscription_OwnerSubscriptionId(subscription.getOwnerSubscriptionId());
+        List<OwnerSubscriptionFeature> features = versionFeatureRepository.findByVersionVersionId(version.getVersionId()).stream()
+                .map(feature -> OwnerSubscriptionFeature.builder().ownerSubscription(subscription)
+                        .featureCode(feature.getFeatureCode()).featureName(feature.getFeatureName())
+                        .valueType(feature.getValueType()).isIncluded(feature.getIsIncluded())
+                        .limitValue(feature.getLimitValue()).isCustomized(false).build()).toList();
+        ownerSubscriptionFeatureRepository.saveAll(features);
+        featureUsageRepository.deleteByOwner_UserId(subscription.getOwner().getUserId());
+    }
 
-    /**
-     * Calculate pro-ration amount for upgrade
-     * Formula: daysRemaining × (newDailyRate - currentDailyRate)
-     */
-    private ProrationDetails calculateProration(
-            BigDecimal currentPrice,
-            BigDecimal newPrice,
-            LocalDate renewalDate
-    ) {
-        log.debug("Calculating pro-ration - currentPrice: {}, newPrice: {}, renewalDate: {}", 
-                  currentPrice, newPrice, renewalDate);
+    private OwnerSubscription getActiveSubscription(UUID ownerId) {
+        return subscriptionRepository.findByOwner_UserIdAndIsActiveTrue(ownerId)
+                .filter(subscription -> subscription.getStatus() == SubscriptionStatus.ACTIVE)
+                .orElseThrow(() -> new NotFoundException("An active subscription is required to change plans"));
+    }
 
-        LocalDate today = LocalDate.now();
-        long daysRemaining = ChronoUnit.DAYS.between(today, renewalDate);
+    private OwnerSubscription getActiveSubscriptionForUpdate(UUID ownerId) {
+        OwnerSubscription active = getActiveSubscription(ownerId);
+        return subscriptionRepository.findByIdForUpdate(active.getOwnerSubscriptionId())
+                .filter(subscription -> subscription.getOwner().getUserId().equals(ownerId)
+                        && subscription.getStatus() == SubscriptionStatus.ACTIVE
+                        && Boolean.TRUE.equals(subscription.getIsActive()))
+                .orElseThrow(() -> new NotFoundException("An active subscription is required to change plans"));
+    }
 
-        if (daysRemaining <= 0) {
-            log.warn("No days remaining for pro-ration - daysRemaining: {}", daysRemaining);
-            daysRemaining = 1; // At least 1 day
+    private SubscriptionPlanVersion getPurchasableVersion(UUID versionId) {
+        SubscriptionPlanVersion version = versionRepository.findById(versionId)
+                .orElseThrow(() -> new NotFoundException("Subscription plan version not found"));
+        if (!Boolean.TRUE.equals(version.getIsCurrent()) || !Boolean.TRUE.equals(version.getPlan().getIsActive())) {
+            throw new ValidationException("The selected subscription plan is no longer available");
         }
-
-        // Calculate daily rates (assuming 30-day month)
-        BigDecimal daysPerMonth = new BigDecimal("30");
-        BigDecimal currentDailyRate = currentPrice.divide(daysPerMonth, 2, RoundingMode.HALF_UP);
-        BigDecimal newDailyRate = newPrice.divide(daysPerMonth, 2, RoundingMode.HALF_UP);
-
-        // Charge difference for remaining days
-        BigDecimal chargeDifference = newDailyRate.subtract(currentDailyRate)
-                .multiply(new BigDecimal(daysRemaining))
-                .setScale(2, RoundingMode.HALF_UP);
-
-        log.debug("Pro-ration calculated - daysRemaining: {}, dailyDifference: {}, totalCharge: {}", 
-                  daysRemaining, newDailyRate.subtract(currentDailyRate), chargeDifference);
-
-        return ProrationDetails.builder()
-                .daysRemaining(daysRemaining)
-                .currentDailyRate(currentDailyRate)
-                .newDailyRate(newDailyRate)
-                .chargeAmount(chargeDifference)
-                .build();
+        return version;
     }
 
-    // ==================== HELPER METHODS ====================
-
-    /**
-     * Get subscription plan version or throw exception
-     */
-    private SubscriptionPlanVersion getVersionOrThrow(UUID versionId) {
-        // TODO: Implement using SubscriptionPlanVersionRepository
-        // For now, throw to be implemented
-        throw new NotFoundException("Subscription plan version repository not injected");
+    private void validateDirection(OwnerSubscription current, SubscriptionPlanVersion target, boolean upgrade) {
+        if (current.getVersion().getVersionId().equals(target.getVersionId())) throw new ValidationException("The selected plan is already active");
+        int comparison = priceForCycle(target, current.getBillingCycle()).compareTo(priceForCycle(current.getVersion(), current.getBillingCycle()));
+        if ((upgrade && comparison <= 0) || (!upgrade && comparison >= 0)) {
+            throw new ValidationException(upgrade ? "Target plan must cost more than the current plan" : "Target plan must cost less than the current plan");
+        }
     }
 
-    /**
-     * Copy features from version to owner subscription
-     */
-    private void copyFeaturesFromVersion(OwnerSubscription subscription, SubscriptionPlanVersion version) {
-        log.debug("Copying features for transition - subscriptionId: {}, versionId: {}", 
-                  subscription.getOwnerSubscriptionId(), version.getVersionId());
-
-        // Delete old features
-        ownerSubscriptionFeatureRepository.deleteByOwnerSubscription_OwnerSubscriptionId(
-                subscription.getOwnerSubscriptionId()
-        );
-
-        List<SubscriptionVersionFeature> versionFeatures = versionFeatureRepository
-                .findByVersionVersionId(version.getVersionId());
-
-        List<OwnerSubscriptionFeature> newFeatures = versionFeatures.stream()
-                .map(vf -> OwnerSubscriptionFeature.builder()
-                        .ownerSubscription(subscription)
-                        .featureCode(vf.getFeatureCode())
-                        .featureName(vf.getFeatureName())
-                        .valueType(vf.getValueType())
-                        .isIncluded(vf.getIsIncluded())
-                        .limitValue(vf.getLimitValue())
-                        .isCustomized(false)
-                        .build())
-                .collect(Collectors.toList());
-
-        ownerSubscriptionFeatureRepository.saveAll(newFeatures);
-        log.debug("Features copied - count: {}", newFeatures.size());
+    private ProrationQuote calculateProration(OwnerSubscription current, SubscriptionPlanVersion target) {
+        LocalDate today = LocalDate.now();
+        LocalDate renewal = current.getNextRenewalDate();
+        if (renewal == null || !renewal.isAfter(today)) throw new ValidationException("The current subscription has no valid renewal date for an upgrade");
+        LocalDate start = current.getCurrentBillingPeriodStart() == null ? today : current.getCurrentBillingPeriodStart();
+        long periodDays = Math.max(1, ChronoUnit.DAYS.between(start, renewal));
+        long remainingDays = Math.max(1, ChronoUnit.DAYS.between(today, renewal));
+        BigDecimal multiplier = BigDecimal.valueOf(remainingDays).divide(BigDecimal.valueOf(periodDays), 8, RoundingMode.HALF_UP);
+        BigDecimal currentCredit = priceForCycle(current.getVersion(), current.getBillingCycle())
+                .multiply(multiplier).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal newCharge = priceForCycle(target, current.getBillingCycle())
+                .multiply(multiplier).setScale(2, RoundingMode.HALF_UP);
+        return new ProrationQuote(start, periodDays, remainingDays, currentCredit, newCharge,
+                newCharge.subtract(currentCredit).setScale(2, RoundingMode.HALF_UP));
     }
 
-    /**
-     * Reset usage counters for owner
-     */
-    private void resetUsageCounters(User owner) {
-        log.debug("Resetting usage counters for owner - ownerId: {}", owner.getUserId());
-
-        featureUsageRepository.deleteByOwner_UserId(owner.getUserId());
+    private BigDecimal priceForCycle(SubscriptionPlanVersion version, String billingCycle) {
+        return "ANNUAL".equalsIgnoreCase(billingCycle) && version.getPriceAnnually() != null ? version.getPriceAnnually() : version.getPriceMonthly();
     }
 
-    /**
-     * Calculate end date based on billing cycle
-     */
-    private LocalDateTime calculateEndDate(LocalDate renewalDate, String billingCycle) {
-        return renewalDate.atStartOfDay();
+    private String normalizeReason(String reason) { return reason == null || reason.isBlank() ? "Requested by owner" : reason.trim(); }
+
+    private record ProrationQuote(LocalDate periodStart, long periodDays, long remainingDays,
+                                  BigDecimal currentPlanCredit, BigDecimal newPlanCharge, BigDecimal amountDueNow) { }
+
+    @Data @Builder public static class UpgradeResult {
+        private UUID pendingTransitionId; private UUID subscriptionId; private UUID fromVersionId; private UUID toVersionId; private BigDecimal chargeAmount;
     }
-
-    // ==================== RESULT DTOs ====================
-
-    /**
-     * Result of upgrade operation
-     */
-    @lombok.Data
-    @lombok.Builder
-    public static class UpgradeResult {
-        private UUID subscriptionId;
-        private UUID fromVersionId;
-        private UUID toVersionId;
-        private BigDecimal chargeAmount;
-        private LocalDateTime appliedAt;
-    }
-
-    /**
-     * Result of pending downgrade
-     */
-    @lombok.Data
-    @lombok.Builder
-    public static class PendDowngradeResult {
-        private UUID pendingTransitionId;
-        private UUID fromVersionId;
-        private UUID toVersionId;
-        private LocalDate scheduledDate;
-        private LocalDateTime createdAt;
-    }
-
-    /**
-     * Pro-ration calculation details
-     */
-    @lombok.Data
-    @lombok.Builder
-    private static class ProrationDetails {
-        private long daysRemaining;
-        private BigDecimal currentDailyRate;
-        private BigDecimal newDailyRate;
-        private BigDecimal chargeAmount;
+    @Data @Builder public static class PendDowngradeResult {
+        private UUID pendingTransitionId; private UUID fromVersionId; private UUID toVersionId; private LocalDate scheduledDate; private LocalDateTime createdAt;
     }
 }

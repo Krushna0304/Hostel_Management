@@ -79,6 +79,11 @@ export const upgradeSubscription = async (upgradeData) => {
   }
 }
 
+export const getUpgradeQuote = async (targetVersionId) => {
+  const response = await apiClient.get(`${API_BASE_URL}/upgrade/quote`, { params: { targetVersionId } })
+  return response.data
+}
+
 /**
  * Downgrade subscription to lower tier plan
  * @param {Object} downgradeData - New plan and effective date
@@ -92,6 +97,21 @@ export const downgradeSubscription = async (downgradeData) => {
     console.error('Error downgrading subscription:', error)
     throw error
   }
+}
+
+export const getChangeOptions = async (type) => {
+  const response = await apiClient.get(`${API_BASE_URL}/change-options`, { params: { type } })
+  return response.data
+}
+
+export const getPendingTransitions = async () => {
+  const response = await apiClient.get(`${API_BASE_URL}/pending-transitions`)
+  return response.data
+}
+
+export const cancelPendingDowngrade = async (transitionId, reason) => {
+  const response = await apiClient.delete(`${API_BASE_URL}/pending-transitions/${transitionId}`, { data: { reason } })
+  return response.data
 }
 
 /**
@@ -163,7 +183,11 @@ const ownerSubscriptionService = {
   getUsageInfo,
   renewSubscription,
   upgradeSubscription,
+  getUpgradeQuote,
   downgradeSubscription,
+  getChangeOptions,
+  getPendingTransitions,
+  cancelPendingDowngrade,
   getPaymentHistory,
   getInvoices,
   downloadInvoice,

@@ -7,6 +7,7 @@ import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.core.userdetails.UserDetailsService;
@@ -14,6 +15,7 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
@@ -31,17 +33,31 @@ public class SecurityConfig {
     private final JwtUtils jwtUtil;
     private final UserRepository userRepository;
     private final UserDetailsService userDetailsService;
+    private final SubscriptionAccessFilter subscriptionAccessFilter;
 
     public SecurityConfig(JwtUtils jwtUtil, UserRepository userRepository,
-                          UserDetailsService userDetailsService) {
+                          UserDetailsService userDetailsService,
+                          SubscriptionAccessFilter subscriptionAccessFilter) {
         this.jwtUtil = jwtUtil;
         this.userRepository = userRepository;
         this.userDetailsService = userDetailsService;
+        this.subscriptionAccessFilter = subscriptionAccessFilter;
     }
 
     @Bean
     public JwtFilter jwtFilter() {
         return new JwtFilter(jwtUtil, userRepository);
+    }
+
+    // The filter is added explicitly to Spring Security below; do not also register it
+    // as a servlet-container filter, where it would run before JWT authentication.
+    @Bean
+    public FilterRegistrationBean<SubscriptionAccessFilter> subscriptionAccessFilterRegistration(
+            SubscriptionAccessFilter subscriptionAccessFilter
+    ) {
+        FilterRegistrationBean<SubscriptionAccessFilter> registration = new FilterRegistrationBean<>(subscriptionAccessFilter);
+        registration.setEnabled(false);
+        return registration;
     }
 
     @Bean
@@ -52,7 +68,9 @@ public class SecurityConfig {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/users/**").permitAll()
-                        .requestMatchers("/api/subscriptions/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/subscriptions/plans", "/api/subscriptions/plans/*/versions").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/subscriptions/register").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/subscriptions/webhook").permitAll()
                         .requestMatchers("/api/agreements/qr/**").permitAll()
                         .requestMatchers("/api/password-reset/**").permitAll()
                         .requestMatchers("/api/cash-payment-otp/**").permitAll()
@@ -67,6 +85,7 @@ public class SecurityConfig {
                         .anyRequest().authenticated()
                 )
                 .addFilterBefore(jwtFilter(), UsernamePasswordAuthenticationFilter.class)
+                .addFilterAfter(subscriptionAccessFilter, JwtFilter.class)
                 .userDetailsService(userDetailsService)
                 .build();
     }
@@ -95,4 +114,3 @@ public class SecurityConfig {
     }
 
 }
-

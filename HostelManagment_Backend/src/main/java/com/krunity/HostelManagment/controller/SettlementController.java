@@ -12,7 +12,7 @@ import com.krunity.HostelManagment.model.User;
 import com.krunity.HostelManagment.repository.AgreementRepository;
 import com.krunity.HostelManagment.service.AllotmentService;
 import com.krunity.HostelManagment.service.SettlementService;
-import com.krunity.HostelManagment.Utils.ApplicationContext;
+import com.krunity.HostelManagment.util.ApplicationContext;
 import jakarta.validation.Valid;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;

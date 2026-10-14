@@ -1,6 +1,6 @@
 package com.krunity.HostelManagment.Mapper;
 
-import com.krunity.HostelManagment.Utils.ApplicationContext;
+import com.krunity.HostelManagment.util.ApplicationContext;
 import com.krunity.HostelManagment.dto.CreateHostelRequest;
 import com.krunity.HostelManagment.dto.HostelResponse;
 import com.krunity.HostelManagment.model.Hostel;

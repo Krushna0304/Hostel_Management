@@ -1,6 +1,5 @@
 package com.krunity.HostelManagment.service;
 
-import com.krunity.HostelManagment.dto.AdminHostelDto;
 import com.krunity.HostelManagment.dto.AdminHostelDto.*;
 import com.krunity.HostelManagment.enums.RoomAllotmentStatus;
 import com.krunity.HostelManagment.exception.NotFoundException;
@@ -14,13 +13,16 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.*;
-import java.util.stream.Collectors;
 
 @Service
 @Slf4j
 public class AdminHostelService {
 
-    private final AdminHostelRepository adminHostelRepository;
+    private static final List<RoomAllotmentStatus> ACTIVE_ALLOTMENT_STATUSES = List.of(
+            RoomAllotmentStatus.ACTIVE,
+            RoomAllotmentStatus.UPCOMING
+    );
+
     private final HostelRepository hostelRepository;
     private final RoomRepository roomRepository;
     private final RoomAllotmentRepository roomAllotmentRepository;
@@ -28,13 +30,12 @@ public class AdminHostelService {
     private final AgreementRepository agreementRepository;
 
     public AdminHostelService(
-            AdminHostelRepository adminHostelRepository,
             HostelRepository hostelRepository,
             RoomRepository roomRepository,
             RoomAllotmentRepository roomAllotmentRepository,
             UserRepository userRepository,
-            AgreementRepository agreementRepository) {
-        this.adminHostelRepository = adminHostelRepository;
+            AgreementRepository agreementRepository
+    ) {
         this.hostelRepository = hostelRepository;
         this.roomRepository = roomRepository;
         this.roomAllotmentRepository = roomAllotmentRepository;
@@ -42,131 +43,100 @@ public class AdminHostelService {
         this.agreementRepository = agreementRepository;
     }
 
-    /**
-     * Get paginated list of hostels with filtering
-     */
     public HostelListResponse getAllHostels(HostelFilter filter) {
-        // Get all hostels based on filters
-        List<Hostel> allHostels = adminHostelRepository.filterHostels(
+
+        List<Hostel> allHostels = hostelRepository.filterHostels(
                 filter.getSearch(),
                 filter.getStatus(),
                 filter.getOwnerId()
         );
 
-        // Apply sorting
         allHostels = applySorting(allHostels, filter.getSortBy(), filter.getSortDirection());
 
-        // Apply pagination
-        int pageSize = filter.getPageSize() != null ? filter.getPageSize() : 10;
-        int pageNumber = filter.getPageNumber() != null ? filter.getPageNumber() : 0;
+        int pageSize = filter.getPageSize() != null ? Math.max(filter.getPageSize(), 1) : 10;
+
+        int pageNumber = filter.getPageNumber() != null ? Math.max(filter.getPageNumber(), 0) : 0;
+
         int start = pageNumber * pageSize;
+
+        if (start >= allHostels.size()) {
+            return HostelListResponse.builder()
+                    .hostels(List.of())
+                    .totalElements(allHostels.size())
+                    .totalPages(calculateTotalPages(allHostels.size(), pageSize))
+                    .currentPage(pageNumber)
+                    .pageSize(pageSize)
+                    .build();
+        }
+
         int end = Math.min(start + pageSize, allHostels.size());
 
-        List<HostelSummary> paginated = allHostels.subList(start, end).stream()
+        List<HostelSummary> paginated = allHostels
+                .subList(start, end)
+                .stream()
                 .map(this::toHostelSummary)
-                .collect(Collectors.toList());
+                .toList();
 
         return HostelListResponse.builder()
                 .hostels(paginated)
                 .totalElements(allHostels.size())
-                .totalPages((allHostels.size() + pageSize - 1) / pageSize)
+                .totalPages(calculateTotalPages(allHostels.size(), pageSize))
                 .currentPage(pageNumber)
                 .pageSize(pageSize)
                 .build();
     }
 
-    /**
-     * Get hostels by specific admin status
-     */
-    public HostelListResponse getHostelsByStatus(String status, HostelFilter filter) {
+    public HostelListResponse getHostelsByStatus(
+            String status,
+            HostelFilter filter
+    ) {
         filter.setStatus(status);
         return getAllHostels(filter);
     }
 
-    /**
-     * Get detailed hostel information
-     */
+    @Transactional(readOnly = true)
     public HostelDetail getHostelDetail(UUID hostelId) {
-        Hostel hostel = adminHostelRepository.findById(hostelId)
-                .orElseThrow(() -> new NotFoundException("Hostel not found"));
 
-        // Get rooms
+        Hostel hostel = getHostelById(hostelId);
         List<Room> rooms = roomRepository.findByHostel_HostelId(hostelId);
-        
-        // Get occupancy info
-        OccupancyInfo occupancy = calculateOccupancy(hostelId);
-
-        // Get active tenants
-        List<RoomAllotment> activeAllotments = roomAllotmentRepository
-                .findByRoom_Hostel_Owner_UserId(hostel.getOwner().getUserId()).stream()
-                .filter(ra -> ra.getRoom().getHostel().getHostelId().equals(hostelId))
-                .filter(ra -> List.of(RoomAllotmentStatus.ACTIVE, RoomAllotmentStatus.UPCOMING)
-                        .contains(ra.getRoomAllotmentStatus()))
-                .collect(Collectors.toList());
+        OccupancyInfo occupancy = calculateOccupancy(rooms);
+        List<RoomAllotment> activeAllotments =
+                roomAllotmentRepository
+                        .findByRoom_Hostel_HostelIdAndRoomAllotmentStatusIn(
+                                hostelId,
+                                ACTIVE_ALLOTMENT_STATUSES
+                        );
 
         long activeTenants = activeAllotments.stream()
                 .map(RoomAllotment::getTenant)
                 .distinct()
                 .count();
 
-        long activeAgreements = agreementRepository.countByHostelIdAndStatus(hostelId, "APPROVED");
-        long settledAgreements = agreementRepository.countByHostelIdAndStatus(hostelId, "SETTLED");
+        long activeAgreements =
+                agreementRepository.countByHostelIdAndStatus(
+                        hostelId,
+                        "APPROVED"
+                );
 
-        // Build room list
+        long settledAgreements =
+                agreementRepository.countByHostelIdAndStatus(
+                        hostelId,
+                        "SETTLED"
+                );
+
         List<RoomInfo> roomInfos = rooms.stream()
-                .map(room -> {
-                    List<RoomAllotment> roomAllotments = roomAllotmentRepository
-                            .findByRoom_Hostel_Owner_UserId(hostel.getOwner().getUserId()).stream()
-                            .filter(ra -> ra.getRoom().getRoomId().equals(room.getRoomId()))
-                            .filter(ra -> List.of(RoomAllotmentStatus.ACTIVE, RoomAllotmentStatus.UPCOMING)
-                                    .contains(ra.getRoomAllotmentStatus()))
-                            .collect(Collectors.toList());
-                    
-                    return RoomInfo.builder()
-                            .roomId(room.getRoomId())
-                            .roomNumber(room.getRoomNumber())
-                            .floor(room.getFloor() != null ? room.getFloor().getFloorNumber() : null)
-                            .roomType(room.getRoomType() != null ? room.getRoomType().name() : null)
-                            .totalBeds(room.getTotalBeds())
-                            .occupiedBeds(room.getTotalBeds() - room.getAvailableBeds())
-                            .availableBeds(room.getAvailableBeds())
-                            .isActive(room.getIsActive())
-                            .build();
-                })
-                .collect(Collectors.toList());
+                .map(this::toRoomInfo)
+                .toList();
 
-        // Build tenant list
         List<TenantInfo> tenantInfos = activeAllotments.stream()
-                .map(allotment -> {
-                    User tenant = allotment.getTenant();
-                    Room room = allotment.getRoom();
-                    return TenantInfo.builder()
-                            .tenantId(tenant.getUserId())
-                            .tenantName(tenant.getDisplayName())
-                            .phoneNumber(tenant.getPhoneNumber())
-                            .roomNumber(room.getRoomNumber())
-                            .checkInDate(allotment.getStartDate() != null ? allotment.getStartDate().atStartOfDay() : null)
-                            .expectedCheckOutDate(allotment.getEndDate() != null ? allotment.getEndDate().atStartOfDay() : null)
-                            .status(allotment.getRoomAllotmentStatus().name())
-                            .build();
-                })
-                .collect(Collectors.toList());
+                .map(this::toTenantInfo)
+                .toList();
 
-        // Build agreement list
-        List<AgreementSummaryInfo> agreementInfos = agreementRepository.findByHostelId(hostelId)
-                .stream()
-                .map(agreement -> AgreementSummaryInfo.builder()
-                        .agreementId(UUID.fromString(agreement.getId()))
-                        .tenantId(agreement.getUserId())
-                        .tenantName(userRepository.findById(agreement.getUserId()).map(User::getDisplayName).orElse("Unknown"))
-                        .roomNumber(agreement.getRoomId() != null ? 
-                                roomRepository.findById(agreement.getRoomId()).map(Room::getRoomNumber).orElse("N/A") : "N/A")
-                        .status(agreement.getStatus().name())
-                        .startDate(agreement.getStartDate() != null ? agreement.getStartDate().atStartOfDay() : null)
-                        .endDate(agreement.getEndDate() != null ? agreement.getEndDate().atStartOfDay() : null)
-                        .monthlyRent(agreement.getRent() != null ? agreement.getRent().doubleValue() : 0.0)
-                        .build())
-                .collect(Collectors.toList());
+        List<AgreementSummaryInfo> agreementInfos =
+                agreementRepository.findByHostelId(hostelId)
+                        .stream()
+                        .map(this::toAgreementSummaryInfo)
+                        .toList();
 
         return HostelDetail.builder()
                 .hostelId(hostel.getHostelId())
@@ -185,8 +155,8 @@ public class AdminHostelService {
                 .availableBeds(occupancy.getAvailableBeds())
                 .occupancyRate(occupancy.getRoomOccupancyRate())
                 .activeTenants((int) activeTenants)
-                .activeAgreements((int)activeAgreements)
-                .settledAgreements((int)settledAgreements)
+                .activeAgreements((int) activeAgreements)
+                .settledAgreements((int) settledAgreements)
                 .isSuspended("SUSPENDED".equals(hostel.getAdminStatus()))
                 .suspendedAt(hostel.getAdminSuspendedAt())
                 .suspensionReason(hostel.getAdminSuspensionReason())
@@ -197,106 +167,109 @@ public class AdminHostelService {
                 .build();
     }
 
-    /**
-     * Approve a pending hostel
-     */
     @Transactional
     public ActionResponse approveHostel(ApproveRequest request) {
-        Hostel hostel = adminHostelRepository.findById(request.getHostelId())
-                .orElseThrow(() -> new NotFoundException("Hostel not found"));
+
+        Hostel hostel = getHostelById(request.getHostelId());
 
         if ("ACTIVE".equals(hostel.getAdminStatus())) {
             throw new UnauthorizedException("Hostel is already active");
         }
 
-        // Update hostel status
         hostel.setAdminStatus("ACTIVE");
         hostel.setAdminApprovedAt(LocalDateTime.now());
         hostel.setAdminApprovedBy(getCurrentAdminId());
-        adminHostelRepository.save(hostel);
 
-        log.info("Hostel approved: {} by admin: {}", request.getHostelId(), SecurityUtils.getCurrentUsername());
+        hostelRepository.save(hostel);
 
-        return ActionResponse.builder()
-                .success(true)
-                .message("Hostel approved successfully")
-                .timestamp(LocalDateTime.now())
-                .hostelId(hostel.getHostelId())
-                .newStatus("ACTIVE")
-                .build();
+        log.info(
+                "Hostel approved: {} by admin: {}",
+                request.getHostelId(),
+                SecurityUtils.getCurrentUsername()
+        );
+
+        return buildActionResponse(
+                hostel,"Hostel approved successfully","ACTIVE"
+        );
     }
 
-    /**
-     * Suspend a hostel
-     */
     @Transactional
     public ActionResponse suspendHostel(SuspendRequest request) {
-        Hostel hostel = adminHostelRepository.findById(request.getHostelId())
-                .orElseThrow(() -> new NotFoundException("Hostel not found"));
+
+        Hostel hostel = getHostelById(request.getHostelId());
 
         if ("SUSPENDED".equals(hostel.getAdminStatus())) {
-            throw new UnauthorizedException("Hostel is already suspended");
+            throw new UnauthorizedException(
+                    "Hostel is already suspended"
+            );
         }
 
-        // Update hostel status
         hostel.setAdminStatus("SUSPENDED");
         hostel.setAdminSuspendedAt(LocalDateTime.now());
         hostel.setAdminSuspensionReason(request.getReason());
         hostel.setAdminSuspendedBy(getCurrentAdminId());
-        adminHostelRepository.save(hostel);
 
-        log.info("Hostel suspended: {} by admin: {} - Reason: {}", 
-                request.getHostelId(), SecurityUtils.getCurrentUsername(), request.getReason());
+        hostelRepository.save(hostel);
 
-        return ActionResponse.builder()
-                .success(true)
-                .message("Hostel suspended successfully")
-                .timestamp(LocalDateTime.now())
-                .hostelId(hostel.getHostelId())
-                .newStatus("SUSPENDED")
-                .build();
+        log.info(
+                "Hostel suspended: {} by admin: {} - Reason: {}",
+                request.getHostelId(),
+                SecurityUtils.getCurrentUsername(),
+                request.getReason()
+        );
+
+        return buildActionResponse(
+                hostel,
+                "Hostel suspended successfully",
+                "SUSPENDED"
+        );
     }
 
-    /**
-     * Reactivate a suspended hostel
-     */
     @Transactional
     public ActionResponse reactivateHostel(ReactivateRequest request) {
-        Hostel hostel = adminHostelRepository.findById(request.getHostelId())
-                .orElseThrow(() -> new NotFoundException("Hostel not found"));
+
+        Hostel hostel = getHostelById(request.getHostelId());
 
         if (!"SUSPENDED".equals(hostel.getAdminStatus())) {
-            throw new UnauthorizedException("Only suspended hostels can be reactivated");
+            throw new UnauthorizedException(
+                    "Only suspended hostels can be reactivated"
+            );
         }
 
-        // Update hostel status
         hostel.setAdminStatus("ACTIVE");
         hostel.setAdminSuspendedAt(null);
         hostel.setAdminSuspensionReason(null);
-        adminHostelRepository.save(hostel);
 
-        log.info("Hostel reactivated: {} by admin: {}", request.getHostelId(), SecurityUtils.getCurrentUsername());
+        hostelRepository.save(hostel);
 
-        return ActionResponse.builder()
-                .success(true)
-                .message("Hostel reactivated successfully")
-                .timestamp(LocalDateTime.now())
-                .hostelId(hostel.getHostelId())
-                .newStatus("ACTIVE")
-                .build();
+        log.info(
+                "Hostel reactivated: {} by admin: {}",
+                request.getHostelId(),
+                SecurityUtils.getCurrentUsername()
+        );
+
+        return buildActionResponse(
+                hostel,
+                "Hostel reactivated successfully",
+                "ACTIVE"
+        );
     }
 
-    // ─── HELPER METHODS ────────────────────────────────────────
-
     private HostelSummary toHostelSummary(Hostel hostel) {
-        OccupancyInfo occupancy = calculateOccupancy(hostel.getHostelId());
 
-        List<RoomAllotment> activeAllotments = roomAllotmentRepository
-                .findByRoom_Hostel_Owner_UserId(hostel.getOwner().getUserId()).stream()
-                .filter(ra -> ra.getRoom().getHostel().getHostelId().equals(hostel.getHostelId()))
-                .filter(ra -> List.of(RoomAllotmentStatus.ACTIVE, RoomAllotmentStatus.UPCOMING)
-                        .contains(ra.getRoomAllotmentStatus()))
-                .collect(Collectors.toList());
+        OccupancyInfo occupancy =
+                calculateOccupancy(
+                        roomRepository.findByHostel_HostelId(
+                                hostel.getHostelId()
+                        )
+                );
+
+        List<RoomAllotment> activeAllotments =
+                roomAllotmentRepository
+                        .findByRoom_Hostel_HostelIdAndRoomAllotmentStatusIn(
+                                hostel.getHostelId(),
+                                ACTIVE_ALLOTMENT_STATUSES
+                        );
 
         long activeTenants = activeAllotments.stream()
                 .map(RoomAllotment::getTenant)
@@ -322,8 +295,94 @@ public class AdminHostelService {
                 .build();
     }
 
-    private OccupancyInfo calculateOccupancy(UUID hostelId) {
-        List<Room> rooms = roomRepository.findByHostel_HostelId(hostelId);
+    private RoomInfo toRoomInfo(Room room) {
+
+        return RoomInfo.builder()
+                .roomId(room.getRoomId())
+                .roomNumber(room.getRoomNumber())
+                .floor(
+                        room.getFloor() != null
+                                ? room.getFloor().getFloorNumber()
+                                : null
+                )
+                .roomType(
+                        room.getRoomType() != null
+                                ? room.getRoomType().name()
+                                : null
+                )
+                .totalBeds(room.getTotalBeds())
+                .occupiedBeds(
+                        room.getTotalBeds() - room.getAvailableBeds()
+                )
+                .availableBeds(room.getAvailableBeds())
+                .isActive(room.getIsActive())
+                .build();
+    }
+
+    private TenantInfo toTenantInfo(RoomAllotment allotment) {
+
+        User tenant = allotment.getTenant();
+        Room room = allotment.getRoom();
+
+        return TenantInfo.builder()
+                .tenantId(tenant.getUserId())
+                .tenantName(tenant.getDisplayName())
+                .phoneNumber(tenant.getPhoneNumber())
+                .roomNumber(room.getRoomNumber())
+                .checkInDate(
+                        allotment.getStartDate() != null
+                                ? allotment.getStartDate().atStartOfDay()
+                                : null
+                )
+                .expectedCheckOutDate(
+                        allotment.getEndDate() != null
+                                ? allotment.getEndDate().atStartOfDay()
+                                : null
+                )
+                .status(allotment.getRoomAllotmentStatus().name())
+                .build();
+    }
+
+    private AgreementSummaryInfo toAgreementSummaryInfo(
+            Agreement agreement
+    ) {
+
+        String tenantName = userRepository
+                .findById(agreement.getUserId())
+                .map(User::getDisplayName)
+                .orElse("Unknown");
+
+        String roomNumber = agreement.getRoomId() != null
+                ? roomRepository.findById(agreement.getRoomId())
+                .map(Room::getRoomNumber)
+                .orElse("N/A")
+                : "N/A";
+
+        return AgreementSummaryInfo.builder()
+                .agreementId(UUID.fromString(agreement.getId()))
+                .tenantId(agreement.getUserId())
+                .tenantName(tenantName)
+                .roomNumber(roomNumber)
+                .status(agreement.getStatus().name())
+                .startDate(
+                        agreement.getStartDate() != null
+                                ? agreement.getStartDate().atStartOfDay()
+                                : null
+                )
+                .endDate(
+                        agreement.getEndDate() != null
+                                ? agreement.getEndDate().atStartOfDay()
+                                : null
+                )
+                .monthlyRent(
+                        agreement.getRent() != null
+                                ? agreement.getRent().doubleValue()
+                                : 0.0
+                )
+                .build();
+    }
+
+    private OccupancyInfo calculateOccupancy(List<Room> rooms) {
 
         int totalRooms = rooms.size();
         int occupiedRooms = 0;
@@ -331,16 +390,26 @@ public class AdminHostelService {
         int occupiedBeds = 0;
 
         for (Room room : rooms) {
+
             totalBeds += room.getTotalBeds();
-            occupiedBeds += (room.getTotalBeds() - room.getAvailableBeds());
+
+            occupiedBeds +=
+                    room.getTotalBeds() - room.getAvailableBeds();
 
             if (room.getAvailableBeds() < room.getTotalBeds()) {
                 occupiedRooms++;
             }
         }
 
-        double roomOccupancyRate = totalRooms > 0 ? (double) occupiedRooms / totalRooms * 100 : 0;
-        double bedOccupancyRate = totalBeds > 0 ? (double) occupiedBeds / totalBeds * 100 : 0;
+        double roomOccupancyRate =
+                totalRooms > 0
+                        ? (double) occupiedRooms / totalRooms * 100
+                        : 0;
+
+        double bedOccupancyRate =
+                totalBeds > 0
+                        ? (double) occupiedBeds / totalBeds * 100
+                        : 0;
 
         return OccupancyInfo.builder()
                 .totalRooms(totalRooms)
@@ -354,26 +423,113 @@ public class AdminHostelService {
                 .build();
     }
 
-    private List<Hostel> applySorting(List<Hostel> hostels, String sortBy, String sortDirection) {
-        String sortField = sortBy != null ? sortBy : "created_at";
-        String direction = sortDirection != null ? sortDirection : "DESC";
-        boolean ascending = direction.equalsIgnoreCase("ASC");
+    private List<Hostel> applySorting(
+            List<Hostel> hostels,
+            String sortBy,
+            String sortDirection
+    ) {
+
+        String sortField =
+                sortBy != null ? sortBy : "created_at";
+
+        boolean ascending =
+                "ASC".equalsIgnoreCase(
+                        sortDirection != null
+                                ? sortDirection
+                                : "DESC"
+                );
 
         return hostels.stream()
                 .sorted((h1, h2) -> {
-                    int comparison = switch (sortField.toLowerCase()) {
-                        case "name" -> h1.getHostelName().compareTo(h2.getHostelName());
-                        case "address" -> h1.getHostelAddress().compareTo(h2.getHostelAddress());
+
+                    int comparison = switch (
+                            sortField.toLowerCase()
+                            ) {
+
+                        case "name" ->
+                                compareNullable(
+                                        h1.getHostelName(),
+                                        h2.getHostelName()
+                                );
+
+                        case "address" ->
+                                compareNullable(
+                                        h1.getHostelAddress(),
+                                        h2.getHostelAddress()
+                                );
+
                         case "occupancy_rate" -> {
-                            double rate1 = calculateOccupancy(h1.getHostelId()).getRoomOccupancyRate();
-                            double rate2 = calculateOccupancy(h2.getHostelId()).getRoomOccupancyRate();
+
+                            double rate1 =
+                                    calculateOccupancy(
+                                            roomRepository.findByHostel_HostelId(
+                                                    h1.getHostelId()
+                                            )
+                                    ).getRoomOccupancyRate();
+
+                            double rate2 =
+                                    calculateOccupancy(
+                                            roomRepository.findByHostel_HostelId(
+                                                    h2.getHostelId()
+                                            )
+                                    ).getRoomOccupancyRate();
+
                             yield Double.compare(rate1, rate2);
                         }
-                        default -> h1.getCreatedAt().compareTo(h2.getCreatedAt());
+
+                        default ->
+                                h1.getCreatedAt()
+                                        .compareTo(h2.getCreatedAt());
                     };
-                    return ascending ? comparison : -comparison;
+
+                    return ascending
+                            ? comparison
+                            : -comparison;
                 })
-                .collect(Collectors.toList());
+                .toList();
+    }
+
+    private int compareNullable(
+            String first,
+            String second
+    ) {
+
+        if (first == null && second == null) {
+            return 0;
+        }
+
+        if (first == null) {
+            return -1;
+        }
+
+        if (second == null) {
+            return 1;
+        }
+
+        return first.compareToIgnoreCase(second);
+    }
+
+    private Hostel getHostelById(UUID hostelId) {
+
+        return hostelRepository.findById(hostelId)
+                .orElseThrow(
+                        () -> new NotFoundException(
+                                "Hostel not found"
+                        )
+                );
+    }
+
+    private ActionResponse buildActionResponse(Hostel hostel,String message,String newStatus) {
+        return ActionResponse.builder()
+                .success(true)
+                .message(message)
+                .timestamp(LocalDateTime.now())
+                .hostelId(hostel.getHostelId())
+                .newStatus(newStatus)
+                .build();
+    }
+    private int calculateTotalPages(int totalElements,int pageSize) {
+        return totalElements == 0 ? 0 : (totalElements + pageSize - 1) / pageSize;
     }
 
     private UUID getCurrentAdminId() {

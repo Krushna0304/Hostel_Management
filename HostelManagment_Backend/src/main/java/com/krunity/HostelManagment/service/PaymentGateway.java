@@ -34,6 +34,14 @@ public interface PaymentGateway {
     RefundResponse refund(RefundRequest request);
 
     /**
+     * Returns the public credential required to reopen a previously-created checkout.
+     * Providers without a browser checkout can leave this unset.
+     */
+    default String getPublicKey() {
+        return null;
+    }
+
+    /**
      * Returns the provider name for logging/auditing.
      */
     String getProviderName();

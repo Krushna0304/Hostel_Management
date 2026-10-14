@@ -1,3 +1,114 @@
+// API Base URL - adjust based on environment
+const API_BASE_URL = window.location.hostname === 'localhost' 
+    ? 'http://localhost:8080' 
+    : `${window.location.protocol}//${window.location.hostname}:8080`;
+
+// Fetch and display subscription plans
+async function loadSubscriptionPlans() {
+    try {
+        console.log('Fetching subscription plans from:', `${API_BASE_URL}/owner/subscription/plans`);
+        const response = await fetch(`${API_BASE_URL}/owner/subscription/plans`, {
+            method: 'GET',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            credentials: 'include'
+        });
+        
+        if (!response.ok) {
+            console.error('Failed to fetch plans:', response.status, response.statusText);
+            return;
+        }
+        
+        const plans = await response.json();
+        console.log('Successfully fetched plans:', plans);
+        
+        if (Array.isArray(plans) && plans.length > 0) {
+            renderPricingPlans(plans);
+        } else {
+            console.warn('No plans returned from API');
+        }
+    } catch (error) {
+        console.error('Error loading subscription plans:', error);
+        // Show error in console but don't break the page
+    }
+}
+
+// Render pricing cards with actual plan data
+function renderPricingPlans(plans) {
+    const pricingGrid = document.querySelector('.pricing-grid');
+    if (!pricingGrid) {
+        console.error('Pricing grid container not found');
+        return;
+    }
+    
+    // Clear existing dummy cards
+    pricingGrid.innerHTML = '';
+    
+    // Sort plans by monthly price
+    const sortedPlans = [...plans].sort((a, b) => {
+        const priceA = a.priceMonthly ? parseFloat(a.priceMonthly) : 999999;
+        const priceB = b.priceMonthly ? parseFloat(b.priceMonthly) : 999999;
+        return priceA - priceB;
+    });
+    
+    // Render each plan
+    sortedPlans.forEach((plan, index) => {
+        const card = createPricingCard(plan, index);
+        pricingGrid.appendChild(card);
+    });
+}
+
+// Create a pricing card element from plan data
+function createPricingCard(plan, index) {
+    const card = document.createElement('div');
+    card.className = 'pricing-card';
+    
+    // Mark the most popular plan (usually the middle one or Pro tier)
+    if (plan.name.toLowerCase().includes('pro') || index === 1) {
+        card.classList.add('featured');
+    }
+    
+    // Format price
+    const monthlyPrice = plan.priceMonthly ? parseFloat(plan.priceMonthly) : 0;
+    const annualPrice = plan.priceAnnual ? parseFloat(plan.priceAnnual) : 0;
+    
+    // Build features list from plan features
+    const featuresList = (plan.features || [])
+        .map(feature => `<li>✅ ${feature.featureName}</li>`)
+        .join('');
+    
+    // Get plan slug for registration link
+    const planSlug = plan.slug || plan.name.toLowerCase().replace(/\s+/g, '-');
+    
+    card.innerHTML = `
+        <div class="pricing-header">
+            <h3>${plan.name}</h3>
+            ${plan.name.toLowerCase().includes('pro') ? '<div class="pricing-badge-top">Most Popular</div>' : ''}
+            <div class="pricing-price">
+                <span class="currency">₹</span>
+                <span class="amount">${monthlyPrice}</span>
+                <span class="period">/month</span>
+            </div>
+            ${annualPrice > 0 ? `<div class="pricing-annual">₹${annualPrice}/year</div>` : ''}
+            <p class="pricing-description">${plan.description || 'Manage your hostels efficiently'}</p>
+        </div>
+        <ul class="pricing-features">
+            ${featuresList || '<li>✅ Basic features included</li>'}
+        </ul>
+        <a href="/register-owner?plan=${planSlug}" class="btn-primary">Choose ${plan.name}</a>
+    `;
+    
+    return card;
+}
+
+// Load plans when DOM is ready
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', loadSubscriptionPlans);
+} else {
+    loadSubscriptionPlans();
+}
+
 // Smooth scrolling for anchor links
 document.querySelectorAll('a[href^="#"]').forEach(anchor => {
     anchor.addEventListener('click', function (e) {

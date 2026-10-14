@@ -1,6 +1,6 @@
 package com.krunity.HostelManagment.service;
 
-import com.krunity.HostelManagment.Utils.ApplicationContext;
+import com.krunity.HostelManagment.util.ApplicationContext;
 import com.krunity.HostelManagment.enums.RoomAllotmentStatus;
 import com.krunity.HostelManagment.exception.InvalidStatusTransitionException;
 import com.krunity.HostelManagment.exception.NotFoundException;

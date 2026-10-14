@@ -323,14 +323,15 @@ public class PaymentService {
     /**
      * Creates a payment order for subscription purchase
      * Amount is in rupees — converted to paise internally
-     * Uses owner-specific Razorpay credentials
+     * Uses ADMIN's Razorpay credentials (SaaS platform fee, not owner business)
      */
     public CreateOrderResponse createSubscriptionPaymentOrder(long amountInRupees, String currency, UUID ownerId, UUID versionId) {
         log.info("Creating payment order for subscription - ownerId: {}, versionId: {}, amount: ₹{}", 
                  ownerId, versionId, amountInRupees);
 
-        // Get owner-specific payment gateway
-        PaymentGateway gateway = getPaymentGatewayForOwner(ownerId);
+        // Use ADMIN's payment gateway for subscription platform fees
+        // (not owner's Razorpay - that's for tenant payments only)
+        PaymentGateway gateway = defaultPaymentGateway;
 
         // Build receipt ID: "SUB-" + first 32 chars of versionId (hyphens removed)
         String shortId = versionId.toString().replace("-", "").substring(0, 32);
@@ -345,9 +346,38 @@ public class PaymentService {
         return gateway.createOrder(request);
     }
 
+    /** Creates a subscription order from an exact paise amount, used for prorated upgrades. */
+    public CreateOrderResponse createSubscriptionPaymentOrderInPaise(
+            long amountInPaise, String currency, UUID ownerId, UUID versionId, UUID transitionId
+    ) {
+        if (amountInPaise <= 0) {
+            throw new IllegalArgumentException("Subscription payment amount must be greater than zero");
+        }
+        String receiptId = "SUBU-" + transitionId.toString().replace("-", "");
+        CreateOrderRequest request = CreateOrderRequest.builder()
+                .amount(amountInPaise)
+                .currency(currency != null ? currency : "INR")
+                .receiptId(receiptId)
+                .description("Krunity prorated subscription upgrade for version: " + versionId)
+                .build();
+        return defaultPaymentGateway.createOrder(request);
+    }
+
+    /** Public checkout metadata for a previously-created platform subscription order. */
+    public CreateOrderResponse resumeSubscriptionPaymentOrder(String orderId, long amountInPaise, String currency, String receiptId) {
+        return CreateOrderResponse.builder()
+                .orderId(orderId)
+                .providerKey(defaultPaymentGateway.getPublicKey())
+                .amount(amountInPaise)
+                .currency(currency)
+                .receiptId(receiptId)
+                .provider(defaultPaymentGateway.getProviderName())
+                .build();
+    }
+
     /**
      * Verifies subscription payment after frontend completes the checkout
-     * Uses owner-specific credentials for verification
+     * Uses ADMIN's Razorpay credentials (SaaS platform fee verification)
      */
     public VerifyPaymentResponse verifySubscriptionPayment(VerifySubscriptionPaymentRequest request, UUID ownerId) {
         log.info("Verifying subscription payment - ownerId: {}, orderId: {}, versionId: {}", 
@@ -365,8 +395,9 @@ public class PaymentService {
             amountInRupees = version.getPriceMonthly().longValue();
         }
 
-        // Get owner-specific payment gateway
-        PaymentGateway gateway = getPaymentGatewayForOwner(ownerId);
+        // Use ADMIN's payment gateway for subscription platform fees verification
+        // (not owner's Razorpay - that's for tenant payments only)
+        PaymentGateway gateway = defaultPaymentGateway;
 
         // Build verify request
         VerifyPaymentRequest verifyRequest = new VerifyPaymentRequest();

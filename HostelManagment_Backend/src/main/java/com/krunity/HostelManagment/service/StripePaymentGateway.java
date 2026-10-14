@@ -73,6 +73,11 @@ public class StripePaymentGateway implements PaymentGateway {
     }
 
     @Override
+    public String getPublicKey() {
+        return apiKey;
+    }
+
+    @Override
     public String getProviderName() {
         return "stripe";
     }

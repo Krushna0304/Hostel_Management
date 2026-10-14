@@ -2,10 +2,12 @@ package com.krunity.HostelManagment.service;
 
 import com.krunity.HostelManagment.Mapper.RoomAllotmentMapper;
 import com.krunity.HostelManagment.Mapper.RoomMapper;
-import com.krunity.HostelManagment.Utils.ApplicationContext;
+import com.krunity.HostelManagment.Mapper.UserMapper;
+import com.krunity.HostelManagment.util.ApplicationContext;
 import com.krunity.HostelManagment.dto.CreateRoomRequest;
 import com.krunity.HostelManagment.dto.RoomResponse;
 import com.krunity.HostelManagment.dto.RoomTenantResponse;
+import com.krunity.HostelManagment.dto.UserResponse;
 import com.krunity.HostelManagment.enums.AgreementStatus;
 import com.krunity.HostelManagment.enums.RoomAllotmentStatus;
 import com.krunity.HostelManagment.enums.RoomType;
@@ -19,6 +21,7 @@ import org.springframework.stereotype.Service;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import java.util.List;
 
 @Service
@@ -318,5 +321,22 @@ public class RoomService {
         return rooms.stream()
                 .map(RoomMapper::toDto)
                 .toList();
+    }
+
+            public List<UserResponse> getTenantsByHostel(UUID hostelId) {
+        UUID ownerId = ApplicationContext.getUser().getUserId();
+        
+        List<RoomAllotment> allotments = roomAllotmentRepository
+                .findByRoom_Hostel_Owner_UserIdAndRoomAllotmentStatusNot(ownerId, RoomAllotmentStatus.LEFT);
+        
+        List<User> tenants = allotments.stream()
+                .filter(allotment -> allotment.getRoom().getHostel().getHostelId().equals(hostelId))
+                .map(RoomAllotment::getTenant)
+                .distinct()
+                .collect(Collectors.toList());
+        
+        return tenants.stream()
+                .map(UserMapper::toResponse)
+                .collect(Collectors.toList());
     }
 }

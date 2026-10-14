@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { ownerSubscriptionService } from '../../services/ownerSubscriptionService'
 import {
   Alert,
@@ -26,9 +27,12 @@ import './Subscription.css'
  * Displays current subscription, usage, plan details, billing info, and renewal options
  */
 const Subscription = () => {
+  const navigate = useNavigate()
   const [subscription, setSubscription] = useState(null)
   const [summary, setSummary] = useState(null)
   const [usage, setUsage] = useState(null)
+  const [pendingTransitions, setPendingTransitions] = useState([])
+  const [changeAvailability, setChangeAvailability] = useState({ upgrade: false, downgrade: false })
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
   const [success, setSuccess] = useState(null)
@@ -37,6 +41,7 @@ const Subscription = () => {
   const [showRenewalModal, setShowRenewalModal] = useState(false)
   const [showUpgradeModal, setShowUpgradeModal] = useState(false)
   const [showDowngradeModal, setShowDowngradeModal] = useState(false)
+  const [upgradeVersionToResume, setUpgradeVersionToResume] = useState('')
 
   // Refresh trigger
   const [refreshTrigger, setRefreshTrigger] = useState(0)
@@ -54,10 +59,11 @@ const Subscription = () => {
       setLoading(true)
       setError(null)
 
-      const [subscriptionRes, summaryRes, usageRes] = await Promise.all([
+      const [subscriptionRes, summaryRes, usageRes, pendingRes] = await Promise.all([
         ownerSubscriptionService.getCurrentSubscription(),
         ownerSubscriptionService.getSubscriptionSummary(),
         ownerSubscriptionService.getUsageInfo(),
+        ownerSubscriptionService.getPendingTransitions(),
       ])
 
       if (subscriptionRes.success) {
@@ -68,6 +74,27 @@ const Subscription = () => {
       }
       if (usageRes.success) {
         setUsage(usageRes.data)
+      }
+      if (pendingRes.success) {
+        setPendingTransitions(pendingRes.data || [])
+      }
+      if (subscriptionRes.success && summaryRes.data?.status === 'ACTIVE') {
+        try {
+          const [upgradeOptions, downgradeOptions] = await Promise.all([
+            ownerSubscriptionService.getChangeOptions('UPGRADE'),
+            ownerSubscriptionService.getChangeOptions('DOWNGRADE'),
+          ])
+          setChangeAvailability({
+            upgrade: (upgradeOptions.data || []).length > 0,
+            downgrade: (downgradeOptions.data || []).length > 0
+              && !(pendingRes.data || []).some((transition) => transition.transitionType === 'DOWNGRADE' && transition.status === 'PENDING'),
+          })
+        } catch (optionError) {
+          console.error('Error loading subscription change options:', optionError)
+          setChangeAvailability({ upgrade: false, downgrade: false })
+        }
+      } else {
+        setChangeAvailability({ upgrade: false, downgrade: false })
       }
     } catch (err) {
       console.error('Error fetching subscription data:', err)
@@ -93,6 +120,7 @@ const Subscription = () => {
   const handleUpgradeSuccess = (message) => {
     setSuccess(message)
     setShowUpgradeModal(false)
+    setUpgradeVersionToResume('')
     setRefreshTrigger((prev) => prev + 1)
     setTimeout(() => setSuccess(null), 3000)
   }
@@ -105,6 +133,18 @@ const Subscription = () => {
     setShowDowngradeModal(false)
     setRefreshTrigger((prev) => prev + 1)
     setTimeout(() => setSuccess(null), 3000)
+  }
+
+  const handleCancelDowngrade = async (transitionId) => {
+    try {
+      setError(null)
+      const response = await ownerSubscriptionService.cancelPendingDowngrade(transitionId, 'Cancelled by owner')
+      if (!response.success) throw new Error(response.message || 'Unable to cancel the scheduled downgrade.')
+      setSuccess('Scheduled downgrade cancelled. Your current plan will continue.')
+      setRefreshTrigger((prev) => prev + 1)
+    } catch (requestError) {
+      setError(requestError.response?.data?.message || requestError.message || 'Unable to cancel the scheduled downgrade.')
+    }
   }
 
   /**
@@ -120,16 +160,22 @@ const Subscription = () => {
    * Handle upgrade button click
    */
   const handleUpgradeClick = () => {
-    if (summary?.canUpgrade) {
+    if (summary?.canUpgrade && changeAvailability.upgrade) {
+      setUpgradeVersionToResume('')
       setShowUpgradeModal(true)
     }
+  }
+
+  const handleResumeUpgrade = (targetVersionId) => {
+    setUpgradeVersionToResume(targetVersionId)
+    setShowUpgradeModal(true)
   }
 
   /**
    * Handle downgrade button click
    */
   const handleDowngradeClick = () => {
-    if (summary?.canDowngrade) {
+    if (summary?.canDowngrade && changeAvailability.downgrade) {
       setShowDowngradeModal(true)
     }
   }
@@ -156,9 +202,11 @@ const Subscription = () => {
         title="Subscription"
         description="Manage your subscription, view usage, and billing information"
         action={
-          summary?.status === 'EXPIRED' || summary?.status === 'GRACE_PERIOD' ? (
+          !subscription ? (
+            <Button label="Choose a plan" onClick={() => navigate('/owner/subscription/recover')} />
+          ) : summary?.status === 'EXPIRED' || summary?.status === 'GRACE_PERIOD' ? (
             <Button label="Renew Subscription" onClick={handleRenewalClick} />
-          ) : summary?.canUpgrade ? (
+          ) : summary?.canUpgrade && changeAvailability.upgrade ? (
             <Button label="Upgrade Plan" onClick={handleUpgradeClick} />
           ) : null
         }
@@ -237,21 +285,21 @@ const Subscription = () => {
                     variant="primary"
                   />
                 )}
-                {summary?.canUpgrade && (
+                {summary?.canUpgrade && changeAvailability.upgrade && (
                   <Button
                     label="Upgrade Plan"
                     onClick={handleUpgradeClick}
                     variant="primary"
                   />
                 )}
-                {summary?.canDowngrade && (
+                {summary?.canDowngrade && changeAvailability.downgrade && (
                   <Button
                     label="Downgrade Plan"
                     onClick={handleDowngradeClick}
                     variant="secondary"
                   />
                 )}
-                {!summary?.canUpgrade && !summary?.canDowngrade && summary?.status !== 'EXPIRED' && (
+                {!changeAvailability.upgrade && !changeAvailability.downgrade && summary?.status !== 'EXPIRED' && (
                   <span className="text-sm text-slate-600">
                     No actions available for your current subscription status
                   </span>
@@ -259,6 +307,34 @@ const Subscription = () => {
               </div>
             </CardContent>
           </Card>
+
+          {pendingTransitions.filter((transition) => transition.transitionType === 'DOWNGRADE' && transition.status === 'PENDING').map((transition) => (
+            <Card key={transition.transitionId}>
+              <CardContent className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <p className="font-semibold text-slate-950">Downgrade to {transition.toPlanName} is scheduled</p>
+                  <p className="mt-1 text-sm text-slate-600">
+                    Your current plan stays active until {new Date(transition.scheduledDate).toLocaleDateString()}.
+                  </p>
+                </div>
+                <Button label="Cancel downgrade" variant="secondary" onClick={() => handleCancelDowngrade(transition.transitionId)} />
+              </CardContent>
+            </Card>
+          ))}
+
+          {pendingTransitions.filter((transition) => transition.transitionType === 'UPGRADE' && transition.status === 'PENDING_PAYMENT').map((transition) => (
+            <Card key={transition.transitionId}>
+              <CardContent className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <p className="font-semibold text-slate-950">Upgrade to {transition.toPlanName} is awaiting payment</p>
+                  <p className="mt-1 text-sm text-slate-600">
+                    Your current plan remains active. Resume the existing checkout to complete the upgrade without creating another payment order.
+                  </p>
+                </div>
+                <Button label="Resume checkout" variant="primary" onClick={() => handleResumeUpgrade(transition.toVersionId)} />
+              </CardContent>
+            </Card>
+          ))}
 
           {/* Row 5: Payment History */}
           <PaymentHistoryTable />
@@ -269,8 +345,9 @@ const Subscription = () => {
       ) : (
         <EmptyState
           title="No Subscription Found"
-          description="You don't have an active subscription. Please contact support to set up a subscription."
-          action={<Button label="Contact Support" variant="secondary" />}
+          description="Choose a plan to restore access to your owner workspace."
+          actionLabel="Choose a plan"
+          onAction={() => navigate('/owner/subscription/recover')}
         />
       )}
 
@@ -286,7 +363,9 @@ const Subscription = () => {
         <UpgradeDowngradeModal
           type="upgrade"
           currentPlan={subscription?.plan}
-          onClose={() => setShowUpgradeModal(false)}
+          billingCycle={subscription?.billingCycle}
+          initialVersionId={upgradeVersionToResume}
+          onClose={() => { setShowUpgradeModal(false); setUpgradeVersionToResume('') }}
           onSuccess={handleUpgradeSuccess}
         />
       )}
@@ -294,6 +373,7 @@ const Subscription = () => {
         <UpgradeDowngradeModal
           type="downgrade"
           currentPlan={subscription?.plan}
+          billingCycle={subscription?.billingCycle}
           onClose={() => setShowDowngradeModal(false)}
           onSuccess={handleDowngradeSuccess}
         />

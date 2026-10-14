@@ -9,7 +9,6 @@ import com.krunity.HostelManagment.exception.NotFoundException;
 import com.krunity.HostelManagment.model.Room;
 import com.krunity.HostelManagment.repository.AgreementRepository;
 import com.krunity.HostelManagment.repository.FloorRepository;
-import com.krunity.HostelManagment.repository.RoomAvailabilityRepository;
 import com.krunity.HostelManagment.repository.RoomRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -23,7 +22,6 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class RoomAvailabilityService {
 
-    private final RoomAvailabilityRepository roomAvailabilityRepository;
     private final RoomRepository roomRepository;
     private final FloorRepository floorRepository;
     private final AgreementRepository agreementRepository;
@@ -37,7 +35,7 @@ public class RoomAvailabilityService {
         floorRepository.findById(floorId)
                 .orElseThrow(() -> new NotFoundException("Floor not found with ID: " + floorId));
 
-        List<RoomAvailabilityResponse> rooms = roomAvailabilityRepository.findAvailableRoomsByFloor(
+        List<RoomAvailabilityResponse> rooms = roomRepository.findAvailableRoomsByFloor(
                 floorId,
                 startDate,
                 endDate,
@@ -71,7 +69,7 @@ public class RoomAvailabilityService {
             startDate = LocalDate.now();
         }
 
-        long occupied = roomAvailabilityRepository.countOccupiedBeds(
+        long occupied = roomRepository.countOccupiedBeds(
                 roomId,
                 startDate,
                 endDate,

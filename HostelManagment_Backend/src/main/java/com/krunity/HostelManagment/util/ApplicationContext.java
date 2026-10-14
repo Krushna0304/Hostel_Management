@@ -1,4 +1,4 @@
-package com.krunity.HostelManagment.Utils;
+package com.krunity.HostelManagment.util;
 
 import com.krunity.HostelManagment.model.User;
 import org.springframework.security.core.Authentication;
@@ -18,7 +18,6 @@ public class ApplicationContext {
 
         if (principal instanceof String && principal.equals("anonymousUser")) {
             return null;
-            //throw new RuntimeException("Logged-in user not found");
         }
 
         if (principal instanceof User appUser) {

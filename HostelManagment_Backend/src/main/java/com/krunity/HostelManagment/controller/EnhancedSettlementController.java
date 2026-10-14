@@ -1,6 +1,5 @@
 package com.krunity.HostelManagment.controller;
 
-import com.krunity.HostelManagment.dto.SettlementCalculationResult;
 import com.krunity.HostelManagment.dto.SettlementTransaction;
 import com.krunity.HostelManagment.dto.SettlementTransactionRequest;
 import com.krunity.HostelManagment.dto.EarlySettlementRequest;
@@ -9,7 +8,7 @@ import com.krunity.HostelManagment.model.SettlementRequest;
 import com.krunity.HostelManagment.model.User;
 import com.krunity.HostelManagment.service.EnhancedSettlementService;
 import com.krunity.HostelManagment.service.SettlementTransactionCalculator;
-import com.krunity.HostelManagment.Utils.ApplicationContext;
+import com.krunity.HostelManagment.util.ApplicationContext;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;

@@ -42,6 +42,9 @@ public class SubscriptionDowngradeCronJobTest {
     @Mock
     private FeatureUsageService usageService;
 
+    @Mock
+    private SubscriptionTransitionService transitionService;
+
     @InjectMocks
     private SubscriptionDowngradeCronJob downgradeJob;
 

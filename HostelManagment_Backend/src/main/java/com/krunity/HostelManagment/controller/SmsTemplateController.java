@@ -1,6 +1,6 @@
 package com.krunity.HostelManagment.controller;
 
-import com.krunity.HostelManagment.Utils.ApplicationContext;
+import com.krunity.HostelManagment.util.ApplicationContext;
 import com.krunity.HostelManagment.dto.SmsTemplateRequest;
 import com.krunity.HostelManagment.dto.SmsTemplateResponse;
 import com.krunity.HostelManagment.enums.ReminderType;

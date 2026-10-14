@@ -7,15 +7,7 @@ import org.springframework.security.core.userdetails.UserDetails;
 
 import java.util.UUID;
 
-/**
- * Utility class for security-related operations
- */
 public class SecurityUtils {
-
-    /**
-     * Gets the current authenticated user's ID
-     * @return UUID of the current user, or null if not authenticated
-     */
     public static UUID getCurrentUserId() {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         
@@ -45,14 +37,9 @@ public class SecurityUtils {
                 return null;
             }
         }
-        
         return null;
     }
 
-    /**
-     * Gets the current authenticated user's username
-     * @return username of the current user, or null if not authenticated
-     */
     public static String getCurrentUsername() {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         
@@ -77,11 +64,6 @@ public class SecurityUtils {
         return null;
     }
 
-    /**
-     * Checks if the current user has a specific role
-     * @param role the role to check
-     * @return true if the user has the role, false otherwise
-     */
     public static boolean hasRole(String role) {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         
@@ -93,10 +75,6 @@ public class SecurityUtils {
                 .anyMatch(authority -> authority.getAuthority().equals("ROLE_" + role));
     }
 
-    /**
-     * Checks if the current user is authenticated
-     * @return true if authenticated, false otherwise
-     */
     public static boolean isAuthenticated() {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         return authentication != null && authentication.isAuthenticated();

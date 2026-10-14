@@ -1,6 +1,5 @@
 package com.krunity.HostelManagment.service;
 
-import com.krunity.HostelManagment.dto.AdminOwnerDto;
 import com.krunity.HostelManagment.dto.AdminOwnerDto.*;
 import com.krunity.HostelManagment.enums.RoomAllotmentStatus;
 import com.krunity.HostelManagment.exception.NotFoundException;
@@ -9,10 +8,6 @@ import com.krunity.HostelManagment.model.*;
 import com.krunity.HostelManagment.repository.*;
 import com.krunity.HostelManagment.util.SecurityUtils;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageImpl;
-import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -49,9 +44,6 @@ public class AdminOwnerService {
         this.agreementRepository = agreementRepository;
     }
 
-    /**
-     * Get paginated list of owners with filtering
-     */
     public OwnerListResponse getAllOwners(OwnerFilter filter) {
         // Get all non-admin owners
         List<User> allOwners = userRepository.findByRole_NameAndIsAdminFalse("OWNER");
@@ -84,9 +76,6 @@ public class AdminOwnerService {
                 .build();
     }
 
-    /**
-     * Get detailed owner information
-     */
     public OwnerDetail getOwnerDetail(UUID ownerId) {
         User owner = userRepository.findById(ownerId)
                 .orElseThrow(() -> new NotFoundException("Owner not found"));
@@ -108,7 +97,7 @@ public class AdminOwnerService {
                 .count();
 
         List<RoomAllotment> activeAllotments = roomAllotmentRepository
-                .findByRoom_Hostel_Owner_UserIdAndRoomAllotmentStatusIn(ownerId, 
+                .findByRoom_Hostel_Owner_UserIdAndRoomAllotmentStatusIn(ownerId,
                         List.of(RoomAllotmentStatus.ACTIVE, RoomAllotmentStatus.UPCOMING));
 
         long totalTenants = activeAllotments.stream()
@@ -170,9 +159,6 @@ public class AdminOwnerService {
                 .build();
     }
 
-    /**
-     * Reactivate a suspended owner
-     */
     @Transactional
     public ActionResponse reactivateOwner(ReactivateRequest request) {
         User owner = userRepository.findById(request.getOwnerId())

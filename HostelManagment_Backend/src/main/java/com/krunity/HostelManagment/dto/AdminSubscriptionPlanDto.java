@@ -60,6 +60,7 @@ public class AdminSubscriptionPlanDto {
         private static final long serialVersionUID = 1L;
 
         private String featureCode;
+        private String featureMasterId;
         private String featureName;
         private String description;
         private FeatureValueType valueType;

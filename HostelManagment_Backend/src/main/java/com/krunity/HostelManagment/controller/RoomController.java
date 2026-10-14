@@ -1,13 +1,11 @@
 package com.krunity.HostelManagment.controller;
 
-import com.krunity.HostelManagment.Utils.ApplicationContext;
 import com.krunity.HostelManagment.annotation.QuotaLimit;
 import com.krunity.HostelManagment.dto.CreateRoomRequest;
 import com.krunity.HostelManagment.dto.RoomResponse;
 import com.krunity.HostelManagment.dto.RoomTenantResponse;
 import com.krunity.HostelManagment.exception.NotFoundException;
 import com.krunity.HostelManagment.model.RoomAllotment;
-import com.krunity.HostelManagment.model.User;
 import com.krunity.HostelManagment.service.AllotmentService;
 import com.krunity.HostelManagment.service.RoomService;
 import jakarta.validation.Valid;
@@ -32,7 +30,6 @@ public class RoomController {
         this.allotmentService = allotmentService;
         this.roomService = roomService;
     }
-
 
     @GetMapping
     public ResponseEntity<?> getAllRooms(@PathVariable String hostelId, @PathVariable String floorId) {

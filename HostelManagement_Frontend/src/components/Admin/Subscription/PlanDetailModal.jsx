@@ -129,8 +129,8 @@ const PlanDetailModal = ({ plan, onClose, onManageVersions, onToggleStatus }) =>
                       <span>{detail.billingInterval || 'MONTHLY'}</span>
                     </div>
                     <div className="detail-item">
-                      <span className="label">Trial Days:</span>
-                      <span>{detail.trialDays || 0}</span>
+                      <span className="label">Trial Period:</span>
+                      <span>{detail.trialDays || 0} days</span>
                     </div>
                     <div className="detail-item">
                       <span className="label">Grace Period:</span>

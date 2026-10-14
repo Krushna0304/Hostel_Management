@@ -138,17 +138,18 @@ public class SubscriptionService {
     SubscriptionAccessResult result = switch (subscription.getStatus()) {
 
         case TRIAL ->
-                now.isBefore(subscription.getTrialEndsAt())
+                subscription.getTrialEndsAt() != null && now.isBefore(subscription.getTrialEndsAt())
                         ? SubscriptionAccessResult.ALLOWED
                         : SubscriptionAccessResult.TRIAL_EXPIRED;
 
         case ACTIVE, EXPIRING ->
-                now.isBefore(subscription.getEndDate())
+                // Free plans do not have an end date and remain active indefinitely.
+                subscription.getEndDate() == null || now.isBefore(subscription.getEndDate())
                         ? SubscriptionAccessResult.ALLOWED
                         : SubscriptionAccessResult.EXPIRED;
 
         case GRACE_PERIOD ->
-                now.isBefore(subscription.getGracePeriodEndsAt())
+                subscription.getGracePeriodEndsAt() != null && now.isBefore(subscription.getGracePeriodEndsAt())
                         ? SubscriptionAccessResult.ALLOWED
                         : SubscriptionAccessResult.GRACE_PERIOD_EXPIRED;
 
@@ -309,7 +310,8 @@ public class SubscriptionService {
             paymentRequired = false;
             nextStep = "DASHBOARD";
 
-        } else if (version.getTrialDays() > 0) {
+        }
+        else if (version.getTrialDays() > 0) {
             // PAID PLAN WITH TRIAL
             LocalDateTime trialEndsAt = now.plusDays(version.getTrialDays());
 
@@ -347,7 +349,8 @@ public class SubscriptionService {
             paymentRequired = false;
             nextStep = "TRIAL_ACTIVE";
 
-        } else {
+        }
+        else {
             // PAID PLAN WITHOUT TRIAL (PENDING_PAYMENT)
             subscription = OwnerSubscription.builder()
                     .owner(owner)

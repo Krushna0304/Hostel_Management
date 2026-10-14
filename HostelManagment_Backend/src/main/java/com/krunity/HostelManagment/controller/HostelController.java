@@ -4,7 +4,7 @@ import com.krunity.HostelManagment.dto.*;
 import com.krunity.HostelManagment.service.HostelService;
 import com.krunity.HostelManagment.service.RoomService;
 import com.krunity.HostelManagment.service.UserService;
-import com.krunity.HostelManagment.Utils.ApplicationContext;
+import com.krunity.HostelManagment.util.ApplicationContext;
 import com.krunity.HostelManagment.annotation.QuotaLimit;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
@@ -117,7 +117,7 @@ class OwnerHostelController {
         // Verify owner has access to this hostel
         hostelService.getHostel(hostelId); // This will throw exception if not authorized
         
-        List<UserResponse> tenants = userService.getTenantsByHostel(hostelUuid);
+        List<UserResponse> tenants = roomService.getTenantsByHostel(hostelUuid);
         return ResponseEntity.ok(tenants);
     }
 }

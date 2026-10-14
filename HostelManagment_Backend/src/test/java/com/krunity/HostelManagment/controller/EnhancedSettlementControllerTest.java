@@ -9,7 +9,7 @@ import com.krunity.HostelManagment.model.SettlementRequest;
 import com.krunity.HostelManagment.model.User;
 import com.krunity.HostelManagment.service.EnhancedSettlementService;
 import com.krunity.HostelManagment.service.SettlementTransactionCalculator;
-import com.krunity.HostelManagment.Utils.ApplicationContext;
+import com.krunity.HostelManagment.util.ApplicationContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;

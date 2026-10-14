@@ -5,10 +5,12 @@ import com.krunity.HostelManagment.enums.FeatureValueType;
 import com.krunity.HostelManagment.exception.AlreadyExistException;
 import com.krunity.HostelManagment.exception.NotFoundException;
 import com.krunity.HostelManagment.exception.ValidationException;
+import com.krunity.HostelManagment.model.FeatureMaster;
 import com.krunity.HostelManagment.model.SubscriptionPlan;
 import com.krunity.HostelManagment.model.SubscriptionPlanVersion;
 import com.krunity.HostelManagment.model.SubscriptionVersionFeature;
 import com.krunity.HostelManagment.repository.AdminSubscriptionPlanRepository;
+import com.krunity.HostelManagment.repository.FeatureMasterRepository;
 import com.krunity.HostelManagment.repository.SubscriptionPlanVersionRepository;
 import com.krunity.HostelManagment.repository.SubscriptionVersionFeatureRepository;
 import lombok.extern.slf4j.Slf4j;
@@ -28,15 +30,18 @@ public class AdminSubscriptionPlanService {
     private final AdminSubscriptionPlanRepository planRepository;
     private final SubscriptionPlanVersionRepository versionRepository;
     private final SubscriptionVersionFeatureRepository featureRepository;
+    private final FeatureMasterRepository featureMasterRepository;
 
     public AdminSubscriptionPlanService(
             AdminSubscriptionPlanRepository planRepository,
             SubscriptionPlanVersionRepository versionRepository,
-            SubscriptionVersionFeatureRepository featureRepository
+            SubscriptionVersionFeatureRepository featureRepository,
+            FeatureMasterRepository featureMasterRepository
     ) {
         this.planRepository = planRepository;
         this.versionRepository = versionRepository;
         this.featureRepository = featureRepository;
+        this.featureMasterRepository = featureMasterRepository;
     }
 
     public AdminSubscriptionPlanDto.PlanListResponse listPlans(
@@ -607,9 +612,23 @@ public class AdminSubscriptionPlanService {
 
         Set<String> featureCodes = new HashSet<>();
 
+        List<UUID> ids = requests.stream()
+                .map(request -> UUID.fromString(request.getFeatureMasterId()))
+                .toList();
+
+        Map<UUID, FeatureMaster> featureMasterMap = featureMasterRepository
+                .findByFeatureMasterIdIn(ids)
+                .stream()
+                .collect(Collectors.toMap(FeatureMaster::getFeatureMasterId, fm -> fm));
+
         for (AdminSubscriptionPlanDto.FeatureRequest request : requests) {
 
             validateFeatureRequest(request);
+
+            FeatureMaster featureMaster = featureMasterMap.get(UUID.fromString(request.getFeatureMasterId()));
+            if (featureMaster == null) {
+                        throw new NotFoundException("FeatureMaster not found for ID: " + request.getFeatureMasterId());
+        }
 
             String code =
                     request.getFeatureCode().trim().toUpperCase();
@@ -619,11 +638,11 @@ public class AdminSubscriptionPlanService {
                         "Duplicate feature code: " + code
                 );
             }
-
             SubscriptionVersionFeature feature =
                     SubscriptionVersionFeature.builder()
                             .version(version)
                             .featureCode(code)
+                            .featureMaster(featureMaster)
                             .featureName(request.getFeatureName().trim())
                             .featureDescription(
                                     request.getDescription()

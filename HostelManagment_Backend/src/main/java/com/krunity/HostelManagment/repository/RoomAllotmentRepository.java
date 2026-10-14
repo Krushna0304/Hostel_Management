@@ -160,4 +160,14 @@ List<RoomAllotment>findByRoom_Hostel_Owner_UserId(UUID ownerId);
     List<RoomAllotment> findActiveAllotmentsExpiringBetween(
         @Param("startDate") LocalDate startDate,
         @Param("endDate") LocalDate endDate);
+
+    List<RoomAllotment> findByRoom_Hostel_HostelIdAndRoomAllotmentStatusIn(
+            UUID hostelId,
+            List<RoomAllotmentStatus> statuses
+    );
+
+    List<RoomAllotment> findByRoom_RoomIdAndRoomAllotmentStatusIn(
+            UUID roomId,
+            List<RoomAllotmentStatus> statuses
+    );
 }

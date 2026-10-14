@@ -8,6 +8,11 @@ export const paymentService = {
   
   verifyAgreementPayment: (verificationData) => apiClient.post('/api/payments/verify-payment', verificationData),
   
+  // Subscription Payments
+  createSubscriptionPaymentOrder: (orderData) => apiClient.post('/api/owner/subscription/create-payment-order', orderData),
+  
+  verifySubscriptionPayment: (verificationData) => apiClient.post('/api/owner/subscription/verify-payment', verificationData),
+  
   // Other Charges Payment Orders
   createOtherChargeOrder: (orderData) => apiClient.post('/api/payments/create-other-charge-order', orderData),
   
@@ -27,7 +32,7 @@ export const paymentService = {
   getPaymentHistory: (params) => apiClient.get('/api/payments/history', { params }),
 
   // My full transaction history (sent + received) — works for Owner and Tenant
-  getMyTransactionHistory: () => apiClient.get('/api/transactions/my-history'),
+  getMyTransactionHistory: () => apiClient.get('/api/payments/my-history'),
 }
 
 export default paymentService

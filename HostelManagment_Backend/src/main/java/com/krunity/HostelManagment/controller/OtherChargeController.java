@@ -1,6 +1,6 @@
 package com.krunity.HostelManagment.controller;
 
-import com.krunity.HostelManagment.Utils.ApplicationContext;
+import com.krunity.HostelManagment.util.ApplicationContext;
 import com.krunity.HostelManagment.dto.OtherChargeRequest;
 import com.krunity.HostelManagment.dto.OtherChargeResponse;
 import com.krunity.HostelManagment.service.OtherChargeService;

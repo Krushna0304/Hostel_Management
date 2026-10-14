@@ -22,7 +22,7 @@ public interface SubscriptionPendingTransitionRepository extends JpaRepository<S
     /**
      * Find pending transitions for an owner
      */
-    @Query("SELECT spt FROM SubscriptionPendingTransition spt WHERE spt.owner.userId = :ownerId AND spt.status = 'PENDING'")
+    @Query("SELECT spt FROM SubscriptionPendingTransition spt WHERE spt.owner.userId = :ownerId AND spt.status IN ('PENDING', 'PENDING_PAYMENT')")
     List<SubscriptionPendingTransition> findByOwnerIdAndStatus(@Param("ownerId") UUID ownerId);
 
     /**
@@ -42,6 +42,9 @@ public interface SubscriptionPendingTransitionRepository extends JpaRepository<S
      */
     @Query("SELECT spt FROM SubscriptionPendingTransition spt WHERE spt.ownerSubscription.ownerSubscriptionId = :subscriptionId AND spt.status = 'PENDING'")
     Optional<SubscriptionPendingTransition> findPendingByOwnerSubscriptionId(@Param("subscriptionId") UUID subscriptionId);
+
+    @Query("SELECT t FROM SubscriptionPendingTransition t WHERE t.ownerSubscription.ownerSubscriptionId = :subscriptionId AND t.transitionType = 'UPGRADE' AND t.status = 'PENDING_PAYMENT'")
+    Optional<SubscriptionPendingTransition> findPendingUpgradeByOwnerSubscriptionId(@Param("subscriptionId") UUID subscriptionId);
 
     /**
      * Find transitions of specific type for an owner

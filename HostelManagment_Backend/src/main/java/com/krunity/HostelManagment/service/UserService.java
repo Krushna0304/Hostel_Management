@@ -162,19 +162,15 @@ public class UserService {
             if ("OWNER".equalsIgnoreCase(user.getRole().getName())) {
                 SubscriptionAccessDecision decision = subscriptionService.checkAccess(user.getUserId());
 
-                // Allow login if PAYMENT_REQUIRED (owner can pay after login)
-                if (decision.result() == SubscriptionAccessResult.PAYMENT_REQUIRED) {
+                // Recoverable subscription states receive a token restricted by the client to checkout.
+                // A suspended account may inspect its status but cannot purchase a plan.
+                if (!decision.allowed()) {
                     String token = jwtUtils.generateToken(loginRequest.getUsername());
                     return LoginResponse.builder()
                             .token(token)
-                            .subscriptionStatus("PENDING_PAYMENT")
-                            .paymentRequired(true)
+                            .subscriptionStatus(decision.result().name())
+                            .paymentRequired(decision.result() != SubscriptionAccessResult.SUSPENDED)
                             .build();
-                }
-
-                // Deny login for other blocked statuses
-                if (!decision.allowed()) {
-                    throw new SubscriptionRequiredException(decision.message());
                 }
 
                 // Allow login with active subscription

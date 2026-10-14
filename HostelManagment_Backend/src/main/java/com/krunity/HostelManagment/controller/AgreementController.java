@@ -23,9 +23,7 @@ import com.krunity.HostelManagment.service.RoomAgreementPlanService;
 import com.krunity.HostelManagment.repository.ExtendAllotmentRequestRepository;
 import com.krunity.HostelManagment.repository.UserRepository;
 import com.krunity.HostelManagment.repository.RoomRepository;
-import com.krunity.HostelManagment.repository.FloorRepository;
-import com.krunity.HostelManagment.repository.HostelRepository;
-import com.krunity.HostelManagment.Utils.QrCodeGenerator;
+import com.krunity.HostelManagment.util.QrCodeGenerator;
 import jakarta.validation.Valid;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -44,17 +42,10 @@ public class AgreementController {
     @Autowired
     private AgreementService agreementService;
     
-    @Autowired
-    private UserRepository userRepository;
+    @Autowired UserRepository userRepository;
     
     @Autowired
     private RoomRepository roomRepository;
-    
-    @Autowired
-    private FloorRepository floorRepository;
-    
-    @Autowired
-    private HostelRepository hostelRepository;
     
     @Autowired
     private RoomAgreementPlanService planService;

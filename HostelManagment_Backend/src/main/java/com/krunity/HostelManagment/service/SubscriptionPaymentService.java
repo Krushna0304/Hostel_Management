@@ -4,15 +4,22 @@ import com.krunity.HostelManagment.exception.DuplicateSubscriptionException;
 import com.krunity.HostelManagment.exception.NotFoundException;
 import com.krunity.HostelManagment.model.*;
 import com.krunity.HostelManagment.repository.*;
+import com.krunity.HostelManagment.enums.InvoiceStatus;
+import com.krunity.HostelManagment.enums.PaymentStatus;
 import com.krunity.HostelManagment.enums.SubscriptionStatus;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -33,6 +40,8 @@ public class SubscriptionPaymentService {
     private final SubscriptionTransitionService transitionService;
     private final SubscriptionAuditTrailService auditService;
     private final UserRepository userRepository;
+    private final SubscriptionPaymentRepository subscriptionPaymentRepository;
+    private final SubscriptionInvoiceRepository subscriptionInvoiceRepository;
     private SubscriptionPlanVersionRepository subscriptionPlanVersionRepository;
 
     public SubscriptionPaymentService(
@@ -43,7 +52,9 @@ public class SubscriptionPaymentService {
             SubscriptionAuditTrailRepository auditTrailRepository,
             SubscriptionTransitionService transitionService,
             SubscriptionAuditTrailService auditService,
-            UserRepository userRepository
+            UserRepository userRepository,
+            SubscriptionPaymentRepository subscriptionPaymentRepository,
+            SubscriptionInvoiceRepository subscriptionInvoiceRepository
     ) {
         this.subscriptionRepository = subscriptionRepository;
         this.versionRepository = versionRepository;
@@ -53,7 +64,273 @@ public class SubscriptionPaymentService {
         this.transitionService = transitionService;
         this.auditService = auditService;
         this.userRepository = userRepository;
+        this.subscriptionPaymentRepository = subscriptionPaymentRepository;
+        this.subscriptionInvoiceRepository = subscriptionInvoiceRepository;
         this.subscriptionPlanVersionRepository = versionRepository;
+    }
+
+    /** Creates the durable payment attempt after the provider has issued an order. */
+    public SubscriptionPayment createPaymentAttempt(
+            UUID ownerId,
+            UUID versionId,
+            String billingCycle,
+            BigDecimal amount,
+            String providerOrderId,
+            String paymentMethod
+    ) {
+        User owner = userRepository.findById(ownerId)
+                .orElseThrow(() -> new NotFoundException("Owner not found: " + ownerId));
+        SubscriptionPlanVersion version = versionRepository.findById(versionId)
+                .orElseThrow(() -> new NotFoundException("Subscription version not found: " + versionId));
+
+        OwnerSubscription subscription = subscriptionRepository.findByOwnerAndStatus(ownerId, SubscriptionStatus.PENDING_PAYMENT)
+                .orElseGet(() -> subscriptionRepository.findMostRecentByOwner_UserId(ownerId).orElse(null));
+
+        if (subscription == null) {
+            LocalDateTime now = LocalDateTime.now();
+            subscription = OwnerSubscription.builder()
+                    .owner(owner)
+                    .version(version)
+                    .status(SubscriptionStatus.PENDING_PAYMENT)
+                    .pricePaid(amount)
+                    .billingCycle(billingCycle)
+                    .startDate(now)
+                    .endDate(now)
+                    .isActive(true)
+                    .build();
+            subscription = subscriptionRepository.save(subscription);
+        }
+
+        LocalDate periodStart = LocalDate.now();
+        SubscriptionPayment payment = SubscriptionPayment.builder()
+                .ownerSubscription(subscription)
+                .version(version)
+                .plan(version.getPlan())
+                .amount(amount)
+                .currency("INR")
+                .billingCycle(billingCycle)
+                .billingPeriodStart(periodStart)
+                .billingPeriodEnd(calculateNextRenewalDate(periodStart, billingCycle).minusDays(1))
+                .dueDate(periodStart)
+                .status(PaymentStatus.PENDING)
+                .paymentMethod(paymentMethod)
+                .providerOrderId(providerOrderId)
+                .build();
+
+        return subscriptionPaymentRepository.save(payment);
+    }
+
+    /** Records an upgrade charge against the existing active subscription. */
+    public SubscriptionPayment createUpgradePaymentAttempt(
+            UUID ownerId,
+            UUID subscriptionId,
+            UUID targetVersionId,
+            String billingCycle,
+            BigDecimal amount,
+            String providerOrderId,
+            String paymentMethod,
+            UUID transitionId
+    ) {
+        OwnerSubscription subscription = subscriptionRepository.findByOwnerSubscriptionIdAndOwner_UserId(subscriptionId, ownerId)
+                .orElseThrow(() -> new NotFoundException("Active subscription not found for upgrade payment"));
+        SubscriptionPlanVersion target = versionRepository.findById(targetVersionId)
+                .orElseThrow(() -> new NotFoundException("Subscription version not found: " + targetVersionId));
+        LocalDate today = LocalDate.now();
+        return subscriptionPaymentRepository.save(SubscriptionPayment.builder()
+                .ownerSubscription(subscription).version(target).plan(target.getPlan()).amount(amount).currency("INR")
+                .billingCycle(billingCycle).billingPeriodStart(today)
+                .billingPeriodEnd(subscription.getNextRenewalDate().minusDays(1)).dueDate(today)
+                .status(PaymentStatus.PENDING).paymentMethod(paymentMethod).providerOrderId(providerOrderId)
+                .paymentPurpose("UPGRADE").transitionId(transitionId).build());
+    }
+
+    /** Returns the single pending checkout for an upgrade so a retry never creates another chargeable order. */
+    @Transactional(readOnly = true)
+    public Optional<SubscriptionPayment> findOpenUpgradePaymentAttempt(UUID ownerId, UUID transitionId) {
+        return subscriptionPaymentRepository.findByTransitionIdAndStatus(transitionId, PaymentStatus.PENDING)
+                .map(payment -> {
+                    if (!"UPGRADE".equals(payment.getPaymentPurpose())
+                            || !payment.getOwnerSubscription().getOwner().getUserId().equals(ownerId)) {
+                        throw new IllegalArgumentException("This payment order does not belong to the current owner");
+                    }
+                    return payment;
+                });
+    }
+
+    /**
+     * Completes exactly one provider order. Repeated verification of the same successful
+     * payment is safe and returns the already activated subscription.
+     */
+    public OwnerSubscription completePayment(UUID ownerId, UUID versionId, String billingCycle, String orderId, String paymentId) {
+        SubscriptionPayment payment = subscriptionPaymentRepository.findByProviderOrderIdForUpdate(orderId)
+                .orElseThrow(() -> new NotFoundException("No subscription payment attempt exists for this order"));
+
+        if (!payment.getOwnerSubscription().getOwner().getUserId().equals(ownerId)) {
+            throw new IllegalArgumentException("This payment order does not belong to the current owner");
+        }
+        if (!payment.getVersion().getVersionId().equals(versionId)
+                || !payment.getBillingCycle().equalsIgnoreCase(billingCycle)) {
+            throw new IllegalArgumentException("Payment order does not match the selected subscription plan");
+        }
+        return completeRecordedPayment(payment, paymentId);
+    }
+
+    /** Records a failed checkout while keeping the order eligible for a later valid retry. */
+    public void recordPaymentFailure(UUID ownerId, String orderId, String reason) {
+        SubscriptionPayment payment = subscriptionPaymentRepository.findByProviderOrderIdForUpdate(orderId)
+                .orElseThrow(() -> new NotFoundException("No subscription payment attempt exists for this order"));
+        if (!payment.getOwnerSubscription().getOwner().getUserId().equals(ownerId)) {
+            throw new IllegalArgumentException("This payment order does not belong to the current owner");
+        }
+        recordAttemptFailure(payment, reason);
+    }
+
+    /** Used by the signed payment-provider webhook when the browser callback was not received. */
+    public void completePaymentFromWebhook(String orderId, String paymentId) {
+        SubscriptionPayment payment = subscriptionPaymentRepository.findByProviderOrderIdForUpdate(orderId)
+                .orElseThrow(() -> new NotFoundException("No subscription payment attempt exists for this order"));
+        completeRecordedPayment(payment, paymentId);
+    }
+
+    /** Records a gateway-confirmed failure without trusting a browser-supplied owner ID. */
+    public void recordPaymentFailureFromWebhook(String orderId, String reason) {
+        SubscriptionPayment payment = subscriptionPaymentRepository.findByProviderOrderIdForUpdate(orderId)
+                .orElseThrow(() -> new NotFoundException("No subscription payment attempt exists for this order"));
+        recordAttemptFailure(payment, reason);
+    }
+
+    @Transactional(readOnly = true)
+    public Map<String, Object> getPaymentHistory(UUID ownerId, Pageable pageable) {
+        Page<SubscriptionPayment> page = subscriptionPaymentRepository
+                .findByOwnerSubscription_Owner_UserIdOrderByCreatedAtDesc(ownerId, pageable);
+        List<Map<String, Object>> payments = page.getContent().stream().map(payment -> {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("paymentId", payment.getPaymentId());
+            item.put("amount", payment.getAmount());
+            item.put("paymentStatus", payment.getStatus());
+            item.put("paymentMethod", payment.getPaymentMethod());
+            item.put("transactionId", payment.getPaymentReference());
+            item.put("paymentDate", payment.getPaidAt() != null ? payment.getPaidAt() : payment.getCreatedAt());
+            item.put("providerOrderId", payment.getProviderOrderId());
+            return item;
+        }).toList();
+        return pagedResult("payments", payments, page);
+    }
+
+    @Transactional(readOnly = true)
+    public Map<String, Object> getInvoices(UUID ownerId, Pageable pageable) {
+        Page<SubscriptionInvoice> page = subscriptionInvoiceRepository
+                .findByOwnerSubscription_Owner_UserIdOrderByCreatedAtDesc(ownerId, pageable);
+        List<Map<String, Object>> invoices = page.getContent().stream().map(invoice -> {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("invoiceId", invoice.getInvoiceId());
+            item.put("invoiceNumber", invoice.getInvoiceNumber());
+            item.put("billingPeriodStart", invoice.getBillingPeriodStart());
+            item.put("billingPeriodEnd", invoice.getBillingPeriodEnd());
+            item.put("totalAmount", invoice.getTotalAmount());
+            item.put("invoiceStatus", invoice.getStatus());
+            item.put("dueDate", invoice.getDueDate());
+            return item;
+        }).toList();
+        return pagedResult("invoices", invoices, page);
+    }
+
+    @Transactional(readOnly = true)
+    public String getInvoiceReceipt(UUID ownerId, UUID invoiceId) {
+        SubscriptionInvoice invoice = subscriptionInvoiceRepository.findByInvoiceIdAndOwnerSubscription_Owner_UserId(invoiceId, ownerId)
+                .orElseThrow(() -> new NotFoundException("Subscription invoice not found"));
+        return "Subscription receipt\n\n"
+                + "Invoice: " + invoice.getInvoiceNumber() + "\n"
+                + "Plan: " + invoice.getPlanName() + "\n"
+                + "Period: " + invoice.getBillingPeriodStart() + " to " + invoice.getBillingPeriodEnd() + "\n"
+                + "Amount: INR " + invoice.getTotalAmount() + "\n"
+                + "Status: " + invoice.getStatus() + "\n"
+                + "Payment reference: " + invoice.getPayment().getPaymentReference() + "\n";
+    }
+
+    private Map<String, Object> pagedResult(String key, List<Map<String, Object>> content, Page<?> page) {
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put(key, content);
+        result.put("totalElements", page.getTotalElements());
+        result.put("totalPages", page.getTotalPages());
+        result.put("page", page.getNumber());
+        result.put("size", page.getSize());
+        return result;
+    }
+
+    private OwnerSubscription completeRecordedPayment(SubscriptionPayment payment, String paymentId) {
+        if (payment.getStatus() == PaymentStatus.COMPLETED) {
+            if (!paymentId.equals(payment.getPaymentReference())) {
+                throw new IllegalStateException("This payment order has already been completed");
+            }
+            return payment.getOwnerSubscription();
+        }
+        if (payment.getStatus() == PaymentStatus.REFUNDED || payment.getStatus() == PaymentStatus.CANCELLED
+                || payment.getStatus() == PaymentStatus.FAILED) {
+            throw new IllegalStateException("This payment order can no longer be completed");
+        }
+
+        OwnerSubscription subscription = "UPGRADE".equals(payment.getPaymentPurpose())
+                ? transitionService.completePaidUpgrade(payment.getOwnerSubscription().getOwner().getUserId(),
+                        payment.getTransitionId(), payment.getAmount(), paymentId)
+                : activateSubscription(payment.getOwnerSubscription(), payment.getVersion(), payment.getAmount(), payment.getBillingCycle());
+        payment.setOwnerSubscription(subscription);
+        payment.setPaymentReference(paymentId);
+        payment.setStatus(PaymentStatus.COMPLETED);
+        payment.setPaidAt(LocalDateTime.now());
+        subscriptionPaymentRepository.save(payment);
+        createPaidInvoice(payment, subscription);
+
+        if (!"UPGRADE".equals(payment.getPaymentPurpose())) {
+            auditService.logTransition(
+                    subscription.getOwnerSubscriptionId(), subscription.getOwner().getUserId(), "ACTIVATED_AFTER_PAYMENT",
+                    null, payment.getVersion().getVersionId(), null, payment.getAmount(), null,
+                    "Payment received via gateway: " + paymentId, "PAYMENT_GATEWAY"
+            );
+        }
+        return subscription;
+    }
+
+    private void markPaymentFailed(SubscriptionPayment payment, String reason) {
+        if (payment.getStatus() == PaymentStatus.COMPLETED) {
+            return;
+        }
+        payment.setStatus(PaymentStatus.FAILED);
+        payment.setFailedAt(LocalDateTime.now());
+        payment.setFailureReason(reason == null || reason.isBlank() ? "Payment was not completed" : reason);
+        subscriptionPaymentRepository.save(payment);
+    }
+
+    private void recordAttemptFailure(SubscriptionPayment payment, String reason) {
+        if ("UPGRADE".equals(payment.getPaymentPurpose()) && payment.getStatus() == PaymentStatus.PENDING) {
+            // Razorpay orders support another payment attempt; preserve this order to avoid duplicate charges.
+            payment.setFailedAt(LocalDateTime.now());
+            payment.setFailureReason(reason == null || reason.isBlank() ? "Payment was not completed" : reason);
+            subscriptionPaymentRepository.save(payment);
+            return;
+        }
+        markPaymentFailed(payment, reason);
+    }
+
+    private void createPaidInvoice(SubscriptionPayment payment, OwnerSubscription subscription) {
+        if (subscriptionInvoiceRepository.findByPayment_PaymentId(payment.getPaymentId()).isPresent()) {
+            return;
+        }
+        String invoiceNumber = "SUB-" + payment.getPaymentId().toString().replace("-", "").toUpperCase();
+        SubscriptionInvoice invoice = SubscriptionInvoice.builder()
+                .ownerSubscription(subscription)
+                .payment(payment)
+                .invoiceNumber(invoiceNumber)
+                .invoiceDate(LocalDate.now())
+                .dueDate(payment.getDueDate())
+                .billingPeriodStart(payment.getBillingPeriodStart())
+                .billingPeriodEnd(payment.getBillingPeriodEnd())
+                .planName(payment.getVersion().getPlan().getPlanName())
+                .planPrice(payment.getAmount())
+                .totalAmount(payment.getAmount())
+                .status(InvoiceStatus.PAID)
+                .build();
+        subscriptionInvoiceRepository.save(invoice);
     }
 
     /**
@@ -92,9 +369,8 @@ public class SubscriptionPaymentService {
         SubscriptionPlanVersion version = versionRepository.findById(versionId)
                 .orElseThrow(() -> new NotFoundException("Subscription version not found: " + versionId));
 
-        // ==================== DUPLICATE PURCHASE PREVENTION ====================
+        // This legacy/admin path must still reject a duplicate purchase request.
         transitionService.validateDuplicatePurchase(ownerId, versionId);
-        // If validateDuplicatePurchase doesn't throw, we're safe to proceed
 
         // ==================== CHECK FOR PENDING_PAYMENT SUBSCRIPTION ====================
         // If owner has a pending payment subscription, transition it to ACTIVE
@@ -105,21 +381,7 @@ public class SubscriptionPaymentService {
             log.info("Pending payment subscription found - transitioning to ACTIVE - subscriptionId: {}, ownerId: {}",
                      pendingSubscription.getOwnerSubscriptionId(), ownerId);
             
-            // Transition from PENDING_PAYMENT to ACTIVE
-            LocalDateTime now = LocalDateTime.now();
-            LocalDate today = now.toLocalDate();
-            LocalDate nextRenewal = calculateNextRenewalDate(today, billingCycle);
-
-            pendingSubscription.setStatus(SubscriptionStatus.ACTIVE);
-            pendingSubscription.setPricePaid(pricePaid);
-            pendingSubscription.setStartDate(now);
-            pendingSubscription.setEndDate(calculateEndDate(now, billingCycle));
-            pendingSubscription.setCurrentBillingPeriodStart(today);
-            pendingSubscription.setCurrentBillingPeriodEnd(nextRenewal.minusDays(1));
-            pendingSubscription.setNextRenewalDate(nextRenewal);
-            pendingSubscription.setAutoRenew(true);
-
-            pendingSubscription = subscriptionRepository.save(pendingSubscription);
+            pendingSubscription = activateSubscription(pendingSubscription, version, pricePaid, billingCycle);
             log.info("Pending subscription activated after payment - subscriptionId: {}, ownerId: {}",
                      pendingSubscription.getOwnerSubscriptionId(), ownerId);
 
@@ -151,39 +413,28 @@ public class SubscriptionPaymentService {
             return pendingSubscription;
         }
 
-        // ==================== CHECK FOR ACTIVE SUBSCRIPTION ====================
-        // If owner already has an active subscription, this is a renewal (not a new purchase)
+        // ==================== RENEW OR REACTIVATE EXISTING SUBSCRIPTION ====================
         OwnerSubscription existingSubscription = subscriptionRepository.findActiveByOwnerId(ownerId);
         
         if (existingSubscription != null) {
-            // This is a renewal - the subscription will auto-renew at cycle boundary via scheduled job
-            // For now, just log it
-            log.info("Renewal payment received for existing subscription - subscriptionId: {}, ownerId: {}",
+            existingSubscription = activateSubscription(existingSubscription, version, pricePaid, billingCycle);
+            initializeOwnerFeatures(existingSubscription, version);
+            initializeFeatureUsage(existingSubscription, version);
+            log.info("Subscription renewed or reactivated - subscriptionId: {}, ownerId: {}",
                      existingSubscription.getOwnerSubscriptionId(), ownerId);
             return existingSubscription;
         }
 
         // ==================== CREATE NEW SUBSCRIPTION ====================
-        LocalDateTime now = LocalDateTime.now();
-        LocalDate today = now.toLocalDate();
-        LocalDate nextRenewal = calculateNextRenewalDate(today, billingCycle);
-
         OwnerSubscription subscription = OwnerSubscription.builder()
                 .owner(owner)
                 .version(version)
-                .status(SubscriptionStatus.ACTIVE)
-                .pricePaid(pricePaid)
                 .billingCycle(billingCycle)
-                .startDate(now)
-                .endDate(calculateEndDate(now, billingCycle))
-                .currentBillingPeriodStart(today)
-                .currentBillingPeriodEnd(nextRenewal.minusDays(1))
-                .nextRenewalDate(nextRenewal)
-                .autoRenew(true)
                 .isActive(true)
                 .build();
 
-        subscription = subscriptionRepository.save(subscription);
+        subscription = activateSubscription(subscription, version, pricePaid, billingCycle);
+
         log.info("New subscription created via payment - subscriptionId: {}, ownerId: {}, versionId: {}",
                  subscription.getOwnerSubscriptionId(), ownerId, versionId);
 
@@ -216,6 +467,64 @@ public class SubscriptionPaymentService {
                  subscription.getOwnerSubscriptionId(), ownerId, paymentId);
 
         return subscription;
+    }
+
+    /** Activate a new, pending, expired, or cancelled subscription after a confirmed payment. */
+    private OwnerSubscription activateSubscription(
+            OwnerSubscription subscription,
+            SubscriptionPlanVersion version,
+            BigDecimal pricePaid,
+            String billingCycle
+    ) {
+        LocalDateTime now = LocalDateTime.now();
+        LocalDate today = now.toLocalDate();
+        LocalDate nextRenewal = calculateNextRenewalDate(today, billingCycle);
+
+        subscription.setVersion(version);
+        subscription.setStatus(SubscriptionStatus.ACTIVE);
+        subscription.setPricePaid(pricePaid);
+        subscription.setBillingCycle(billingCycle);
+        subscription.setStartDate(now);
+        subscription.setEndDate(calculateEndDate(now, billingCycle));
+        subscription.setCurrentBillingPeriodStart(today);
+        subscription.setCurrentBillingPeriodEnd(nextRenewal.minusDays(1));
+        subscription.setNextRenewalDate(nextRenewal);
+        subscription.setTrialStartedAt(null);
+        subscription.setTrialEndsAt(null);
+        subscription.setGracePeriodEndsAt(null);
+        subscription.setSuspendedAt(null);
+        subscription.setSuspendedReason(null);
+        subscription.setAutoRenew(true);
+        subscription.setIsActive(true);
+
+        return subscriptionRepository.save(subscription);
+    }
+
+    /** Activate a free plan without creating a payment-gateway order. */
+    public OwnerSubscription activateFreeSubscription(UUID ownerId, UUID versionId, String billingCycle) {
+        SubscriptionPlanVersion version = versionRepository.findById(versionId)
+                .orElseThrow(() -> new NotFoundException("Subscription version not found: " + versionId));
+        if (version.getPriceMonthly().compareTo(BigDecimal.ZERO) != 0) {
+            throw new IllegalArgumentException("Only free plans can be activated without payment");
+        }
+
+        User owner = userRepository.findById(ownerId)
+                .orElseThrow(() -> new NotFoundException("Owner not found: " + ownerId));
+        OwnerSubscription subscription = subscriptionRepository.findByOwnerAndStatus(ownerId, SubscriptionStatus.PENDING_PAYMENT)
+                .orElse(subscriptionRepository.findActiveByOwnerId(ownerId));
+
+        if (subscription == null) {
+            subscription = OwnerSubscription.builder().owner(owner).version(version).isActive(true).build();
+        }
+
+        subscription = activateSubscription(subscription, version, BigDecimal.ZERO, billingCycle);
+        // Free plans are indefinite and must not inherit the paid-plan billing expiry.
+        subscription.setEndDate(null);
+        subscription.setCurrentBillingPeriodStart(null);
+        subscription.setCurrentBillingPeriodEnd(null);
+        subscription.setNextRenewalDate(null);
+        subscription.setAutoRenew(true);
+        return subscriptionRepository.save(subscription);
     }
 
     /**

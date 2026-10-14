@@ -1,17 +1,12 @@
 package com.krunity.HostelManagment.controller;
 
-import com.krunity.HostelManagment.Utils.ApplicationContext;
 import com.krunity.HostelManagment.dto.AdminSubscriptionPlanDto;
-import com.krunity.HostelManagment.dto.SubscriptionResponse;
-import com.krunity.HostelManagment.enums.SubscriptionTier;
-import com.krunity.HostelManagment.model.User;
 import com.krunity.HostelManagment.service.SubscriptionService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
-import java.util.Map;
 
 @RestController
 @RequestMapping("/owner/subscription")
@@ -23,6 +18,11 @@ public class SubscriptionController {
     /**
      * Get all active subscription plans with current version features
      * Public endpoint for landing page to display available plans
+     * 
+     * Note: This endpoint is intentionally public (no authentication required) as it's used
+     * to display available plans on the landing page for prospective customers.
+     * 
+     * @return List of active subscription plans sorted by monthly price (ascending)
      */
     @GetMapping("/plans")
     public ResponseEntity<List<AdminSubscriptionPlanDto.PlanDetail>> getSubscriptionPlans() {

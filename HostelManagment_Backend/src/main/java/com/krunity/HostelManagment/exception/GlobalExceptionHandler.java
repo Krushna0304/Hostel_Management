@@ -119,6 +119,16 @@ public class GlobalExceptionHandler {
 
     // ==================== SUBSCRIPTION-SPECIFIC EXCEPTION HANDLERS ====================
 
+    @ExceptionHandler(SubscriptionRequiredException.class)
+    public ResponseEntity<Map<String, Object>> handleSubscriptionRequired(SubscriptionRequiredException ex) {
+        Map<String, Object> error = new HashMap<>();
+        error.put("success", false);
+        error.put("message", ex.getMessage());
+        error.put("subscriptionRequired", true);
+
+        return ResponseEntity.status(HttpStatus.PAYMENT_REQUIRED).body(error);
+    }
+
     @ExceptionHandler(QuotaExceededException.class)
     public ResponseEntity<Map<String, Object>> handleQuotaExceeded(QuotaExceededException ex) {
         Map<String, Object> error = new HashMap<>();

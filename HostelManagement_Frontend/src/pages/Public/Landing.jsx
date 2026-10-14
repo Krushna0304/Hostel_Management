@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import subscriptionService from '../../services/subscriptionService'
 import './Landing.css'
 
 export default function Landing() {
@@ -11,23 +12,13 @@ export default function Landing() {
     // Fetch subscription plans from API
     const fetchPlans = async () => {
       try {
-        console.log('Fetching subscription plans from API...')
-        const response = await fetch('http://localhost:8080/owner/subscription/plans', {
-          method: 'GET',
-          headers: {
-            'Content-Type': 'application/json'
-          },
-          credentials: 'include'
-        })
-
-        if (!response.ok) {
-          console.error('Failed to fetch plans:', response.status, response.statusText)
-          setLoading(false)
-          return
-        }
-
-        const data = await response.json()
-        console.log('Successfully fetched plans:', data)
+        const response = await subscriptionService.getSubscriptionPlans()
+        const data = (response.data?.data || response.data || []).map((plan) => ({
+          ...plan,
+          planId: plan.planId || plan.id,
+          planName: plan.planName || plan.name,
+          priceAnnually: plan.priceAnnually ?? plan.priceAnnual,
+        }))
 
         // Sort by price
         const sortedPlans = data.sort((a, b) => {
@@ -167,7 +158,7 @@ export default function Landing() {
             </div>
             <div className="nav-actions">
               <a href="/login" className="btn-secondary">Sign In</a>
-              <a href="/register-owner" className="btn-primary">Choose Plan & Register</a>
+              <a href="#pricing" className="btn-primary">Choose Plan & Register</a>
               <a href="/register" className="btn-secondary" style={{fontSize: '0.875rem'}}>Other Roles</a>
             </div>
           </div>
@@ -186,7 +177,7 @@ export default function Landing() {
                 Built for modern hostel owners.
               </p>
               <div className="hero-cta">
-                <a href="/register-owner" className="btn-primary btn-large">
+                <a href="#pricing" className="btn-primary btn-large">
                   Start Free Trial
                   <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
                     <path d="M7.5 15l5-5-5-5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
@@ -393,10 +384,10 @@ export default function Landing() {
               </div>
             ) : plans.length > 0 ? (
               plans.map((plan, index) => (
-                <div key={plan.id} className={`pricing-card ${plan.name.toLowerCase().includes('pro') || index === 1 ? 'featured' : ''}`}>
+                <div key={plan.planId} className={`pricing-card ${plan.planName?.toLowerCase().includes('pro') || index === 1 ? 'featured' : ''}`}>
                   <div className="pricing-header">
-                    <h3>{plan.name}</h3>
-                    {plan.name.toLowerCase().includes('pro') && (
+                    <h3>{plan.planName}</h3>
+                    {plan.planName?.toLowerCase().includes('pro') && (
                       <div className="pricing-badge-top">Most Popular</div>
                     )}
                     <div className="pricing-price">
@@ -404,8 +395,8 @@ export default function Landing() {
                       <span className="amount">{Math.floor(plan.priceMonthly || 0)}</span>
                       <span className="period">/month</span>
                     </div>
-                    {plan.priceAnnual > 0 && (
-                      <div className="pricing-annual">₹{Math.floor(plan.priceAnnual)}/year</div>
+                    {plan.priceAnnually > 0 && (
+                      <div className="pricing-annual">₹{Math.floor(plan.priceAnnually)}/year</div>
                     )}
                     <p className="pricing-description">{plan.description || 'Manage your hostels efficiently'}</p>
                   </div>
@@ -421,11 +412,11 @@ export default function Landing() {
                     )}
                   </ul>
                   <button 
-                    onClick={() => navigate('/register-owner', { state: { selectedPlan: plan } })}
+                    onClick={() => navigate(`/register-owner?planId=${encodeURIComponent(plan.planId)}`, { state: { selectedPlan: plan } })}
                     className="btn-primary"
                     style={{ width: '100%', border: 'none', cursor: 'pointer', padding: '0.75rem 1rem', borderRadius: '8px' }}
                   >
-                    Choose {plan.name}
+                    Choose {plan.planName}
                   </button>
                 </div>
               ))

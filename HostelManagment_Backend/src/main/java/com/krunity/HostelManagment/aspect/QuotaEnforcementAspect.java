@@ -3,7 +3,7 @@ package com.krunity.HostelManagment.aspect;
 import com.krunity.HostelManagment.annotation.QuotaLimit;
 import com.krunity.HostelManagment.exception.QuotaExceededException;
 import com.krunity.HostelManagment.service.FeatureUsageService;
-import com.krunity.HostelManagment.Utils.ApplicationContext;
+import com.krunity.HostelManagment.util.ApplicationContext;
 import lombok.extern.slf4j.Slf4j;
 import org.aspectj.lang.ProceedingJoinPoint;
 import org.aspectj.lang.annotation.Around;

@@ -10,13 +10,6 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
 
-/**
- * Selects the agreement shown in the tenant portal.
- *
- * Agreements are considered in end-date order. The first agreement that has
- * not ended is selected; when all agreements have ended, the most recent one
- * in that order is retained so the tenant can still view their last agreement.
- */
 @Service
 public class TenantAgreementSelectionService {
 

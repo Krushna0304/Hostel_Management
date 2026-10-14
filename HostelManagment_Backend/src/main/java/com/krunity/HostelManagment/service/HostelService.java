@@ -1,19 +1,11 @@
 package com.krunity.HostelManagment.service;
 
-import com.krunity.HostelManagment.Mapper.FloorMapper;
 import com.krunity.HostelManagment.Mapper.HostelMapper;
-import com.krunity.HostelManagment.Mapper.RoomMapper;
-import com.krunity.HostelManagment.Utils.ApplicationContext;
+import com.krunity.HostelManagment.util.ApplicationContext;
 import com.krunity.HostelManagment.dto.*;
 import com.krunity.HostelManagment.exception.NotFoundException;
-import com.krunity.HostelManagment.exception.UnauthorizedException;
-import com.krunity.HostelManagment.model.Floor;
 import com.krunity.HostelManagment.model.Hostel;
-import com.krunity.HostelManagment.model.Room;
-import com.krunity.HostelManagment.repository.FloorRepository;
 import com.krunity.HostelManagment.repository.HostelRepository;
-import com.krunity.HostelManagment.repository.RoomRepository;
-import org.apache.catalina.Host;
 import org.springframework.stereotype.Service;
 
 import java.util.UUID;
@@ -24,19 +16,12 @@ public class HostelService {
 
     private final HostelRepository hostelRepository;
 
-    private final FloorRepository floorRepository;
-    private final RoomRepository roomRepository;
-
-
-    public HostelService(HostelRepository hostelRepository, FloorRepository floorRepository,RoomRepository roomRepository ) {
+    public HostelService(HostelRepository hostelRepository) {
         this.hostelRepository = hostelRepository;
-        this.floorRepository = floorRepository;
-        this.roomRepository = roomRepository;
     }
     public void createHostel(CreateHostelRequest createHostelRequest) {
         UUID ownerId = ApplicationContext.getUser().getUserId();
-        
-        // Check if hostel name already exists for this owner
+
         if (hostelRepository.existsByHostelNameAndOwner_UserId(createHostelRequest.getHostelName(), ownerId)) {
             throw new com.krunity.HostelManagment.exception.AlreadyExistException("Hostel name already exists for this owner");
         }
@@ -56,6 +41,10 @@ public class HostelService {
         if (deletedCount == 0) {throw new NotFoundException("Hostel not found or unauthorized");}
     }
 
+    public Hostel getById(UUID hostelId) {
+        return hostelRepository.findById(hostelId)
+                .orElseThrow(() -> new IllegalArgumentException("Hostel not found"));
+    }
 
     public HostelResponse updateHostel(String hostelId,CreateHostelRequest createHostelRequest) {
 
@@ -68,8 +57,6 @@ public class HostelService {
             throw new NotFoundException("Hostel not found or unauthorized");
         }
 
-        // Check if the new name conflicts with another hostel owned by this user
-        // Only check if the name is being changed
         if (!hostel.getHostelName().equals(createHostelRequest.getHostelName())) {
             if (hostelRepository.existsByHostelNameAndOwner_UserId(createHostelRequest.getHostelName(), userId)) {
                 throw new com.krunity.HostelManagment.exception.AlreadyExistException("Hostel name already exists for this owner");

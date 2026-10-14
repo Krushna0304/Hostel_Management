@@ -24,6 +24,10 @@ import java.util.UUID;
         @Index(
             name = "idx_version_features_code",
             columnList = "feature_code"
+        ),
+        @Index(
+            name = "idx_version_features_master",
+            columnList = "feature_master_id"
         )
     }
 )
@@ -46,6 +50,10 @@ public class SubscriptionVersionFeature {
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "version_id", nullable = false)
     private SubscriptionPlanVersion version;
+
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "feature_master_id", nullable = false)
+    private FeatureMaster featureMaster;
 
     @Column(name = "feature_code", length = 100, nullable = false)
     private String featureCode;

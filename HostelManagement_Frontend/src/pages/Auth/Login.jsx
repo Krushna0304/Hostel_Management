@@ -49,7 +49,7 @@ const Login = ({ onAuthenticated }) => {
 
     try {
       const response = await authService.login(formData.username, formData.password, formData.role)
-      const { token } = response.data
+      const { token, subscriptionStatus } = response.data
       localStorage.setItem('authToken', token)
 
       let resolvedRole = formData.role
@@ -64,7 +64,14 @@ const Login = ({ onAuthenticated }) => {
       localStorage.setItem('userRole', resolvedRole)
       onAuthenticated?.(resolvedRole)
 
-      navigate(resolvedRole === 'OWNER' ? '/owner/dashboard' : resolvedRole === 'TENANT' ? '/tenant-portal/dashboard' : resolvedRole === 'ADMIN' ? '/admin/dashboard' : '/dashboard')
+      if (resolvedRole === 'OWNER' && subscriptionStatus && subscriptionStatus !== 'ALLOWED') {
+        navigate(`/owner/subscription/recover?status=${encodeURIComponent(subscriptionStatus)}`, {
+          replace: true,
+          state: { subscriptionStatus },
+        })
+      } else {
+        navigate(resolvedRole === 'OWNER' ? '/owner/dashboard' : resolvedRole === 'TENANT' ? '/tenant-portal/dashboard' : resolvedRole === 'ADMIN' ? '/admin/dashboard' : '/dashboard')
+      }
     } catch (error) {
       const errorData = error.response?.data
 

@@ -36,7 +36,7 @@ const InvoicesTable = () => {
       const url = window.URL.createObjectURL(blob)
       const link = document.createElement('a')
       link.href = url
-      link.download = `invoice-${invoiceNumber}.pdf`
+      link.download = `receipt-${invoiceNumber}.txt`
       document.body.appendChild(link)
       link.click()
       window.URL.revokeObjectURL(url)
@@ -118,7 +118,7 @@ const InvoicesTable = () => {
                     <td className="px-4 py-3 text-slate-950">{formatDate(invoice.dueDate)}</td>
                     <td className="px-4 py-3">
                       <Button
-                        label="Download"
+                        label="Receipt"
                         variant="secondary"
                         size="sm"
                         onClick={() => handleDownloadInvoice(invoice.invoiceId, invoice.invoiceNumber)}

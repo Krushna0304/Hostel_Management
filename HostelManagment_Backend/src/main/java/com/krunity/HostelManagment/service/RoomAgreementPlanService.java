@@ -1,7 +1,7 @@
 package com.krunity.HostelManagment.service;
 
 import com.krunity.HostelManagment.Mapper.RoomAgreementPlanMapper;
-import com.krunity.HostelManagment.Utils.ApplicationContext;
+import com.krunity.HostelManagment.util.ApplicationContext;
 import com.krunity.HostelManagment.dto.CreatePlanRequest;
 import com.krunity.HostelManagment.dto.PlanResponse;
 import com.krunity.HostelManagment.enums.PlanStatus;

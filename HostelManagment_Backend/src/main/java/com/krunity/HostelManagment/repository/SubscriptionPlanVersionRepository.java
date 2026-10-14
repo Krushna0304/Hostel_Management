@@ -29,6 +29,8 @@ public interface SubscriptionPlanVersionRepository extends JpaRepository<Subscri
 
     long countByIsCurrentTrue();
 
+    List<SubscriptionPlanVersion> findByIsCurrentTrueAndPlan_IsActiveTrue();
+
     long countByPlanPlanId(UUID planId);
 
     @Query("""

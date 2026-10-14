@@ -8,6 +8,9 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.UUID;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
+import com.krunity.HostelManagment.dto.CreateOrderResponse;
 
 /**
  * Subscription Transition DTOs
@@ -26,7 +29,9 @@ public class SubscriptionTransitionDto {
         @Serial
         private static final long serialVersionUID = 1L;
 
+        @NotNull(message = "Target subscription version is required")
         private UUID targetVersionId;
+        @Size(max = 500, message = "Reason must not exceed 500 characters")
         private String reason;
     }
 
@@ -49,7 +54,31 @@ public class SubscriptionTransitionDto {
         private String toPlanName;
         private BigDecimal chargeAmount;
         private LocalDateTime appliedAt;
+        private UUID pendingTransitionId;
+        private CreateOrderResponse paymentOrder;
         private String message;
+    }
+
+    /** Server-calculated quote shown before an owner opens checkout. */
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class UpgradeQuoteResponse implements Serializable {
+        private UUID fromVersionId;
+        private UUID toVersionId;
+        private String fromPlanName;
+        private String toPlanName;
+        private String billingCycle;
+        private LocalDate billingPeriodStart;
+        private LocalDate nextRenewalDate;
+        private long periodDays;
+        private long remainingDays;
+        private BigDecimal currentPlanCredit;
+        private BigDecimal newPlanCharge;
+        private BigDecimal amountDueNow;
+        private BigDecimal nextRenewalAmount;
+        private String currency;
     }
 
     /**
@@ -63,7 +92,9 @@ public class SubscriptionTransitionDto {
         @Serial
         private static final long serialVersionUID = 1L;
 
+        @NotNull(message = "Target subscription version is required")
         private UUID targetVersionId;
+        @Size(max = 500, message = "Reason must not exceed 500 characters")
         private String reason;
     }
 
@@ -110,6 +141,20 @@ public class SubscriptionTransitionDto {
         private String status;
         private String reason;
         private LocalDateTime createdAt;
+    }
+
+    /** A plan-version that is eligible for a specific owner transition. */
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class TransitionOptionDto implements Serializable {
+        private UUID versionId;
+        private UUID planId;
+        private String planName;
+        private String description;
+        private BigDecimal priceMonthly;
+        private BigDecimal priceAnnually;
     }
 
     /**

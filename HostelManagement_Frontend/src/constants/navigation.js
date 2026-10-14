@@ -174,11 +174,17 @@ export const adminNavigation = [
     icon: 'users',
     description: 'Manage tenant accounts',
   },
+    {
+    label: 'Features',
+    to: '/admin/features',
+    icon: 'settings',
+    description: 'Manage subscription plan features',
+  },
   {
-    label: 'Subscriptions',
+    label: 'Subscriptions Plans',
     to: '/admin/subscription-plans',
     icon: 'credit-card',
-    description: 'Subscription tier management',
+    description: 'Subscription plan management',
   },
   {
     label: 'Payments',

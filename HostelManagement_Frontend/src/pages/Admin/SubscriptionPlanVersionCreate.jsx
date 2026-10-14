@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import adminSubscriptionPlanService from '../../services/adminSubscriptionPlanService';
-import FeatureEditor from '../../components/Admin/Subscription/FeatureEditor';
+import FeatureSelector from '../../components/Admin/FeatureSelector';
 import ConfirmActionModal from '../../components/Admin/ConfirmActionModal';
 import './SubscriptionPlanVersion.css';
 
@@ -123,12 +123,12 @@ const SubscriptionPlanVersionCreate = () => {
         trialDays: parseInt(formData.trialDays) || 0,
         gracePeriodDays: parseInt(formData.gracePeriodDays) || 0,
         features: features.map(f => ({
+          featureMasterId: f.featureMasterId,
           featureCode: f.featureCode,
           featureName: f.featureName,
-          description: f.description || undefined,
           valueType: f.valueType,
           isIncluded: f.isIncluded,
-          limitValue: f.valueType === 'LIMIT' ? f.limitValue : undefined,
+          limitValue: f.valueType === 'LIMIT' ? f.limitValue : null,
         })),
       };
 
@@ -283,9 +283,9 @@ const SubscriptionPlanVersionCreate = () => {
             <div className="error-message">{formErrors.features}</div>
           )}
 
-          <FeatureEditor
-            features={features}
-            onChange={setFeatures}
+          <FeatureSelector
+            selectedFeatures={features}
+            onFeaturesChange={setFeatures}
             disabled={saving}
           />
         </div>

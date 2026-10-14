@@ -38,7 +38,7 @@ public class OtherChargeService {
     private final OtherChargePaymentRepository otherChargePaymentRepository;
     private final UserRepository userRepository;
     private final RoomRepository roomRepository;
-    private final HostelRepository hostelRepository;
+    private final HostelService hostelService;
     private final RoomAllotmentRepository roomAllotmentRepository;
     private final NotificationService notificationService;
     private final SmsTemplateService smsTemplateService;
@@ -61,8 +61,7 @@ public class OtherChargeService {
         User owner = userRepository.findById(ownerId)
                 .orElseThrow(() -> new IllegalArgumentException("Owner not found"));
 
-        Hostel hostel = hostelRepository.findById(request.getHostelId())
-                .orElseThrow(() -> new IllegalArgumentException("Hostel not found"));
+        Hostel hostel = hostelService.getById(request.getHostelId());
 
         User tenant = null;
         Room room = null;

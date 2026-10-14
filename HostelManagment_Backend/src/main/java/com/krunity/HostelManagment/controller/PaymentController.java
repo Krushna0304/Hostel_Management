@@ -2,6 +2,7 @@ package com.krunity.HostelManagment.controller;
 
 import com.krunity.HostelManagment.dto.CreateOrderResponse;
 import com.krunity.HostelManagment.dto.RefundResponse;
+import com.krunity.HostelManagment.dto.TransactionHistoryResponse;
 import com.krunity.HostelManagment.dto.VerifyPaymentRequest;
 import com.krunity.HostelManagment.dto.VerifyPaymentResponse;
 import com.krunity.HostelManagment.service.PaymentService;
@@ -17,6 +18,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -442,6 +444,21 @@ public class PaymentController {
     @GetMapping("/provider")
     public ResponseEntity<Map<String, String>> getProvider() {
         return ResponseEntity.ok(Map.of("provider", paymentService.getActiveProvider()));
+    }
+
+    /**
+     * GET /api/payments/my-history
+     * Returns the current user's transaction history (sent + received payments).
+     * Works for both Owner and Tenant roles.
+     */
+    @GetMapping("/my-history")
+    public ResponseEntity<?> getMyHistory() {
+        try {
+            List<TransactionHistoryResponse> response = paymentService.getMyHistory();
+            return ResponseEntity.ok(response);
+        } catch (Exception ex) {
+            return ResponseEntity.status(500).body(ex.getMessage());
+        }
     }
 
     // ── Inner request DTOs ──────────────────────────────────────────────────

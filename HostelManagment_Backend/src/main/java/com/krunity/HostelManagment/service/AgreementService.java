@@ -15,12 +15,11 @@ import com.krunity.HostelManagment.enums.PaymentFrequency;
 import com.krunity.HostelManagment.enums.RoomAllotmentStatus;
 import com.krunity.HostelManagment.enums.TransactionMode;
 import com.krunity.HostelManagment.enums.TransactionStatus;
-import com.krunity.HostelManagment.exception.ConflictException;
 import com.krunity.HostelManagment.exception.NotFoundException;
 import com.krunity.HostelManagment.model.*;
 import com.krunity.HostelManagment.repository.*;
+import com.krunity.HostelManagment.util.ApplicationContext;
 import lombok.extern.slf4j.Slf4j;
-import org.slf4j.ILoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -123,7 +122,7 @@ public class AgreementService {
         }
 
         // Stamp the currently logged-in owner on the agreement
-        User owner = com.krunity.HostelManagment.Utils.ApplicationContext.getUser();
+        User owner = ApplicationContext.getUser();
         if (owner != null) {
             agreement.setOwnerId(owner.getUserId());
         }
@@ -170,7 +169,7 @@ public class AgreementService {
      */
     @Transactional
     public ExistingTenantOnboardingResponse onboardExistingTenants(ExistingTenantOnboardingRequest request) {
-        User owner = com.krunity.HostelManagment.Utils.ApplicationContext.getUser();
+        User owner = ApplicationContext.getUser();
         if (owner == null) throw new IllegalStateException("An authenticated owner is required");
         if (!"PG_ROOM".equalsIgnoreCase(request.getAgreementType()) && !"ROOM".equalsIgnoreCase(request.getAgreementType())) {
             throw new IllegalArgumentException("Existing-tenant batch onboarding currently supports Room Agreement only");
@@ -341,7 +340,7 @@ public class AgreementService {
                 .orElseThrow(() -> new NotFoundException("User not found with ID: " + request.getUserId()));
 
         // --- Resolve currently logged-in owner ---
-        User owner = com.krunity.HostelManagment.Utils.ApplicationContext.getUser();
+        User owner = ApplicationContext.getUser();
 
         // --- Build the Agreement document ---
         String qrToken = generateQrToken();
@@ -858,7 +857,7 @@ public class AgreementService {
     }
     
     public List<Agreement> getAllAgreements() {
-        User owner = com.krunity.HostelManagment.Utils.ApplicationContext.getUser();
+        User owner = ApplicationContext.getUser();
         if (owner != null) {
             return agreementRepository.findByOwnerId(owner.getUserId());
         }
@@ -866,7 +865,7 @@ public class AgreementService {
     }
     
     public Optional<Agreement> getAgreementById(String agreementId) {
-        User user = com.krunity.HostelManagment.Utils.ApplicationContext.getUser();
+        User user = ApplicationContext.getUser();
         if (user != null && user.getRole() != null
                 && "TENANT".equalsIgnoreCase(user.getRole().getName())) {
             // A tenant may access only their own agreement. This also supports extension requests.

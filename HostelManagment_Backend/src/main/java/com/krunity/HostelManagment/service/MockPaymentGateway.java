@@ -56,6 +56,11 @@ public class MockPaymentGateway implements PaymentGateway {
     }
 
     @Override
+    public String getPublicKey() {
+        return "mock_key_public";
+    }
+
+    @Override
     public String getProviderName() {
         return "mock";
     }

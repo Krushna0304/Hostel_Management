@@ -29,6 +29,11 @@ public class SubscriptionPayment {
     private OwnerSubscription ownerSubscription;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "version_id", nullable = false)
+    private SubscriptionPlanVersion version;
+
+    // Retains the plan identity required by the existing payment-table schema.
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "plan_id", nullable = false)
     private SubscriptionPlan plan;
 
@@ -55,6 +60,21 @@ public class SubscriptionPayment {
 
     @Column(name = "payment_reference", length = 100)
     private String paymentReference;  // External payment ID (razorpay_payment_id, etc.)
+
+    @Column(name = "provider_order_id", length = 100, nullable = false, unique = true)
+    private String providerOrderId;
+
+    @Column(name = "billing_cycle", length = 20, nullable = false)
+    private String billingCycle;
+
+    /** Identifies whether this order is a new subscription/recovery payment or an upgrade charge. */
+    @Column(name = "payment_purpose", length = 30, nullable = false)
+    @Builder.Default
+    private String paymentPurpose = "SUBSCRIPTION";
+
+    /** Links an upgrade order to its pending transition until payment is verified. */
+    @Column(name = "transition_id")
+    private UUID transitionId;
 
     @Column(name = "due_date", nullable = false)
     private LocalDate dueDate;

@@ -44,6 +44,15 @@ apiClient.interceptors.response.use(
       localStorage.removeItem('userRole')
       window.location.href = '/login'
     }
+
+    if (error.response?.status === 402 && error.response?.data?.subscriptionStatus) {
+      const recoveryPath = '/owner/subscription/recover'
+      if (window.location.pathname !== recoveryPath) {
+        const status = encodeURIComponent(error.response.data.subscriptionStatus)
+        window.location.assign(`${recoveryPath}?status=${status}`)
+      }
+    }
+
     return Promise.reject(error)
   }
 )

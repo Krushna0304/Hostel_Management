@@ -3,12 +3,10 @@ package com.krunity.HostelManagment.service;
 import com.krunity.HostelManagment.dto.AdminDashboardDto;
 import com.krunity.HostelManagment.dto.AdminDashboardDto.*;
 import com.krunity.HostelManagment.enums.RoomAllotmentStatus;
-import com.krunity.HostelManagment.enums.SubscriptionTier;
 import com.krunity.HostelManagment.enums.TransactionStatus;
 import com.krunity.HostelManagment.model.*;
 import com.krunity.HostelManagment.repository.*;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
@@ -42,9 +40,6 @@ public class AdminAnalyticsService {
         this.transactionRepository = transactionRepository;
     }
 
-    /**
-     * Generate complete admin dashboard data
-     */
     public AdminDashboardDto generateDashboard() {
         try {
             MetricsSnapshot metrics = calculateMetrics();
@@ -67,9 +62,6 @@ public class AdminAnalyticsService {
         }
     }
 
-    /**
-     * Calculate core metrics
-     */
     private MetricsSnapshot calculateMetrics() {
         // Owner counts
         long totalOwners = userRepository.findByRole_NameAndIsAdminFalse("OWNER").size();

@@ -104,6 +104,11 @@ public class OwnerRazorpayGateway implements PaymentGateway {
     }
 
     @Override
+    public String getPublicKey() {
+        return keyId;
+    }
+
+    @Override
     public RefundResponse refund(RefundRequest request) {
         try {
             JSONObject refundRequest = new JSONObject();

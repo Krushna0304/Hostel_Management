@@ -1,7 +1,9 @@
 package com.krunity.HostelManagment.repository;
 
 import com.krunity.HostelManagment.model.OwnerSubscription;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -31,6 +33,11 @@ public interface OwnerSubscriptionRepository extends JpaRepository<OwnerSubscrip
      * Find subscription by subscription ID and owner ID (security check)
      */
     Optional<OwnerSubscription> findByOwnerSubscriptionIdAndOwner_UserId(UUID subscriptionId, UUID userId);
+
+    /** Serializes plan-change requests for a subscription while its pending upgrade is created or resumed. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT os FROM OwnerSubscription os WHERE os.ownerSubscriptionId = :subscriptionId")
+    Optional<OwnerSubscription> findByIdForUpdate(@Param("subscriptionId") UUID subscriptionId);
 
     /**
      * Check if owner has active subscription
