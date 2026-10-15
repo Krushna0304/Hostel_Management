@@ -2,13 +2,14 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import adminSubscriptionService from '../../services/adminSubscriptionService'
 import { Alert, Badge, Button, EmptyState, InputField, PageHeader, SelectField, Skeleton } from '../../components/ui'
+import { useAdminPreferences } from '../../contexts/AdminPreferencesContext'
 
 const statusVariant = (status) => ({ ACTIVE: 'success', TRIAL: 'info', EXPIRING: 'warning', GRACE_PERIOD: 'warning', PENDING_PAYMENT: 'warning', EXPIRED: 'danger', CANCELLED: 'danger', SUSPENDED: 'danger' }[status] || 'neutral')
 const formatMoney = (amount) => `₹${Number(amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-const formatDate = (date) => date ? new Date(date).toLocaleDateString() : 'Not applicable'
 
 export default function OwnerSubscriptions() {
   const navigate = useNavigate()
+  const { preferences, formatDate } = useAdminPreferences()
   const [data, setData] = useState(null)
   const [search, setSearch] = useState('')
   const [status, setStatus] = useState('')
@@ -23,7 +24,7 @@ export default function OwnerSubscriptions() {
       try {
         setLoading(true)
         setError('')
-        const response = await adminSubscriptionService.list({ search, status, billingCycle, page, size: 20 })
+        const response = await adminSubscriptionService.list({ search, status, billingCycle, page, size: preferences.defaultPageSize })
         const payload = response.data?.data
         if (!payload || !Array.isArray(payload.subscriptions)) {
           throw new Error('The subscription list response has an unexpected format.')
@@ -37,7 +38,7 @@ export default function OwnerSubscriptions() {
     }
     const timeout = setTimeout(load, 250)
     return () => { cancelled = true; clearTimeout(timeout) }
-  }, [search, status, billingCycle, page])
+  }, [search, status, billingCycle, page, preferences.defaultPageSize])
 
   const updateFilter = (setter) => (event) => { setter(event.target.value); setPage(0) }
   const subscriptions = data?.subscriptions || []

@@ -5,6 +5,8 @@ import com.krunity.HostelManagment.model.User;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -32,4 +34,53 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     
     @Query("SELECT u FROM User u WHERE u.role.name = :roleName AND u.createdAt BETWEEN :dayStart AND :dayEnd")
     List<User> findByRole_NameAndCreatedAtBetween(@Param("roleName") String roleName, @Param("dayStart") LocalDateTime dayStart, @Param("dayEnd") LocalDateTime dayEnd);
+
+    /**
+     * Admin tenant search. Ownership is intentionally derived from a live room
+     * allotment instead of a historical agreement, so former tenants remain independent.
+     */
+    @Query("""
+        SELECT u FROM User u
+        WHERE u.role.name = 'TENANT'
+          AND u.isAdmin = false
+          AND (:search = ''
+               OR LOWER(u.displayName) LIKE CONCAT('%', LOWER(:search), '%')
+               OR LOWER(u.username) LIKE CONCAT('%', LOWER(:search), '%')
+               OR u.phoneNumber LIKE CONCAT('%', :search, '%'))
+          AND (:accountStatus = ''
+               OR (:accountStatus = 'ACTIVE' AND u.isActive = true)
+               OR (:accountStatus = 'SUSPENDED' AND u.isActive = false))
+          AND (:association = 'ALL'
+               OR (:association = 'OWNER_LINKED' AND EXISTS (
+                   SELECT a.allotmentId FROM RoomAllotment a
+                   WHERE a.tenant.userId = u.userId
+                     AND a.roomAllotmentStatus IN :liveStatuses
+               ))
+               OR (:association = 'INDEPENDENT' AND NOT EXISTS (
+                   SELECT a.allotmentId FROM RoomAllotment a
+                   WHERE a.tenant.userId = u.userId
+                     AND a.roomAllotmentStatus IN :liveStatuses
+               )))
+          AND (:ownerId IS NULL OR EXISTS (
+              SELECT a.allotmentId FROM RoomAllotment a
+              WHERE a.tenant.userId = u.userId
+                AND a.roomAllotmentStatus IN :liveStatuses
+                AND a.room.hostel.owner.userId = :ownerId
+          ))
+        """)
+    Page<User> findAdminTenants(
+            @Param("search") String search,
+            @Param("accountStatus") String accountStatus,
+            @Param("association") String association,
+            @Param("ownerId") UUID ownerId,
+            @Param("liveStatuses") java.util.Collection<com.krunity.HostelManagment.enums.RoomAllotmentStatus> liveStatuses,
+            Pageable pageable);
+
+    @Query("""
+        SELECT u FROM User u
+        WHERE u.isActive = true
+          AND (u.isAdmin = true OR UPPER(u.role.name) = 'ADMIN')
+        ORDER BY u.displayName ASC
+        """)
+    List<User> findActiveSupportAdministrators();
 }

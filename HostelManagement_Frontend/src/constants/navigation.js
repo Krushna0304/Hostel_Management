@@ -60,6 +60,12 @@ export const ownerNavigation = [
     description: 'Manage your subscription plan',
   },
   {
+    label: 'Support',
+    to: '/owner/support',
+    icon: 'users',
+    description: 'Get help and track requests',
+  },
+  {
     label: 'Payment Settings',
     to: '/owner/payment-settings',
     icon: 'credit-card',
@@ -133,6 +139,12 @@ export const tenantNavigation = [
     to: '/tenant-portal/plan-expiry-notifications',
     icon: 'bell',
     description: 'Plan expiry notifications',
+  },
+  {
+    label: 'Support',
+    to: '/tenant-portal/support',
+    icon: 'users',
+    description: 'Get help and track requests',
   },
   {
     label: 'Payment History',

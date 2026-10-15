@@ -58,7 +58,9 @@ public class MaintenanceModeFilter extends OncePerRequestFilter {
         String uri = request.getRequestURI();
         return HttpMethod.OPTIONS.matches(request.getMethod())
                 || LOGIN_PATH.equals(uri)
-                || SUBSCRIPTION_WEBHOOK_PATH.equals(uri);
+                || SUBSCRIPTION_WEBHOOK_PATH.equals(uri)
+                // A public outage or account-access request must remain possible during maintenance.
+                || uri.startsWith("/api/support/external/");
     }
 
     private boolean isAdministrator() {

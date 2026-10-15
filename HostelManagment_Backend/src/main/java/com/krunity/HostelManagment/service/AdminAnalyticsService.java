@@ -3,6 +3,7 @@ package com.krunity.HostelManagment.service;
 import com.krunity.HostelManagment.dto.AdminDashboardDto;
 import com.krunity.HostelManagment.dto.AdminDashboardDto.*;
 import com.krunity.HostelManagment.enums.RoomAllotmentStatus;
+import com.krunity.HostelManagment.enums.SupportTicketStatus;
 import com.krunity.HostelManagment.enums.TransactionStatus;
 import com.krunity.HostelManagment.model.*;
 import com.krunity.HostelManagment.repository.*;
@@ -24,6 +25,7 @@ public class AdminAnalyticsService {
     private final RoomAllotmentRepository roomAllotmentRepository;
     private final OwnerSubscriptionRepository ownerSubscriptionRepository;
     private final TransactionRepository transactionRepository;
+    private final SupportTicketRepository supportTicketRepository;
 
     public AdminAnalyticsService(
             UserRepository userRepository,
@@ -31,13 +33,15 @@ public class AdminAnalyticsService {
             RoomRepository roomRepository,
             RoomAllotmentRepository roomAllotmentRepository,
             OwnerSubscriptionRepository ownerSubscriptionRepository,
-            TransactionRepository transactionRepository) {
+            TransactionRepository transactionRepository,
+            SupportTicketRepository supportTicketRepository) {
         this.userRepository = userRepository;
         this.hostelRepository = hostelRepository;
         this.roomRepository = roomRepository;
         this.roomAllotmentRepository = roomAllotmentRepository;
         this.ownerSubscriptionRepository = ownerSubscriptionRepository;
         this.transactionRepository = transactionRepository;
+        this.supportTicketRepository = supportTicketRepository;
     }
 
     public AdminDashboardDto generateDashboard() {
@@ -123,7 +127,9 @@ public class AdminAnalyticsService {
                 .activeSubscriptions(activeSubscriptionsCount)
                 .expiringSubscriptions(expiringSubscriptions)
                 .monthlySubscriptionRevenue(monthlyRevenue)
-                .openSupportTickets(0L)  // Placeholder: implement when SupportTicket entity exists
+                .openSupportTickets(supportTicketRepository.countByStatusIn(java.util.EnumSet.of(
+                        SupportTicketStatus.NEW, SupportTicketStatus.IN_PROGRESS,
+                        SupportTicketStatus.WAITING_ON_CUSTOMER, SupportTicketStatus.WAITING_ON_INTERNAL)))
                 .build();
     }
 
@@ -196,7 +202,9 @@ public class AdminAnalyticsService {
                 .expiringSubscriptionsCount(expiringCount)
                 .expiredSubscriptionsCount(expiredCount)
                 .failedPayments(failedCount)
-                .openSupportTickets(0L)
+                .openSupportTickets(supportTicketRepository.countByStatusIn(java.util.EnumSet.of(
+                        SupportTicketStatus.NEW, SupportTicketStatus.IN_PROGRESS,
+                        SupportTicketStatus.WAITING_ON_CUSTOMER, SupportTicketStatus.WAITING_ON_INTERNAL)))
                 .recentAlerts(alerts.stream().limit(5).collect(Collectors.toList()))
                 .build();
     }

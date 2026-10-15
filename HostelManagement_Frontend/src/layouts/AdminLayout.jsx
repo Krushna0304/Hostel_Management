@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { useNavigate, Outlet, useLocation } from 'react-router-dom'
 import { adminNavigation } from '../constants/navigation'
 import { Button } from '../components/ui'
+import { AdminPreferencesProvider } from '../contexts/AdminPreferencesContext'
 
 const AdminLayout = () => {
   const navigate = useNavigate()
@@ -26,6 +27,7 @@ const AdminLayout = () => {
   const isActive = (path) => location.pathname === path
 
   return (
+    <AdminPreferencesProvider>
     <div className="flex h-screen bg-slate-50">
       {/* Sidebar */}
       <div
@@ -177,6 +179,7 @@ const AdminLayout = () => {
         </main>
       </div>
     </div>
+    </AdminPreferencesProvider>
   )
 }
 

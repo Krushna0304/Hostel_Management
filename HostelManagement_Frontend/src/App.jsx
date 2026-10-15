@@ -12,6 +12,8 @@ const Register = lazy(() => import('./pages/Auth/Register'))
 const OwnerRegistration = lazy(() => import('./pages/Auth/OwnerRegistration'))
 const Landing = lazy(() => import('./pages/Public/Landing'))
 const Maintenance = lazy(() => import('./pages/Public/Maintenance'))
+const PublicSupport = lazy(() => import('./pages/Support/PublicSupport'))
+const MySupport = lazy(() => import('./pages/Support/MySupport'))
 
 // Admin imports
 const AdminLayout = lazy(() => import('./layouts/AdminLayout'))
@@ -21,6 +23,7 @@ const AdminOwners = lazy(() => import('./pages/Admin/Owners'))
 const AdminOwnerSubscriptions = lazy(() => import('./pages/Admin/OwnerSubscriptions'))
 const AdminSubscriptionActivity = lazy(() => import('./pages/Admin/SubscriptionActivity'))
 const AdminSystemManagement = lazy(() => import('./pages/Admin/SystemManagement'))
+const AdminSettings = lazy(() => import('./pages/Admin/Settings'))
 const AdminHostels = lazy(() => import('./pages/Admin/Hostels'))
 const AdminTenants = lazy(() => import('./pages/Admin/Tenants'))
 const AdminPayments = lazy(() => import('./pages/Admin/Payments'))
@@ -29,6 +32,7 @@ const AdminSubscriptionVersionCreate = lazy(() => import('./pages/Admin/Subscrip
 const AdminSubscriptionVersionManagement = lazy(() => import('./pages/Admin/SubscriptionPlanVersionManagement'))
 const AdminSubscriptionVersionEdit = lazy(() => import('./pages/Admin/SubscriptionPlanVersionEdit'))
 const AdminFeatureMaster = lazy(() => import('./pages/Admin/FeatureMaster'))
+const AdminSupport = lazy(() => import('./pages/Admin/Support'))
 
 // Owner imports
 const OwnerDashboard = lazy(() => import('./pages/Owner/Dashboard'))
@@ -76,6 +80,9 @@ function App() {
             <Route path="/register-owner" element={<OwnerRegistration />} />
             <Route path="/landing" element={<Landing />} />
             <Route path="/maintenance" element={<Maintenance />} />
+            <Route path="/support" element={<PublicSupport />} />
+            <Route path="/support/verify" element={<PublicSupport />} />
+            <Route path="/support/external" element={<PublicSupport />} />
             <Route path="/tenant/activate" element={<TenantActivatePage />} />
 
             {/* Admin Routes */}
@@ -101,12 +108,12 @@ function App() {
               <Route path="subscription-plans/:planId/versions/:versionId/edit" element={<AdminSubscriptionVersionEdit />} />
               <Route path="features" element={<AdminFeatureMaster />} />
               <Route path="agreements" element={<AdminOwners />} />
-              <Route path="support" element={<AdminOwners />} />
+              <Route path="support" element={<AdminSupport />} />
               <Route path="notifications" element={<AdminOwners />} />
               <Route path="reports" element={<AdminOwners />} />
               <Route path="audit" element={<AdminOwners />} />
               <Route path="system" element={<AdminSystemManagement />} />
-              <Route path="settings" element={<AdminOwners />} />
+              <Route path="settings" element={<AdminSettings />} />
             </Route>
 
             <Route
@@ -139,6 +146,7 @@ function App() {
               <Route path="extension-requests" element={<ExtensionRequestsPage />} />
               <Route path="subscription" element={<Subscription />} />
               <Route path="subscription/recover" element={<SubscriptionRecovery />} />
+              <Route path="support" element={<MySupport />} />
               <Route path="payment-history" element={<PaymentHistory />} />
               <Route path="profile" element={<Profile />} />
             </Route>
@@ -168,6 +176,7 @@ function App() {
               <Route path="electricity-bills" element={<TenantElectricityBills />} />
               <Route path="settlements" element={<TenantSettlements />} />
               <Route path="plan-expiry-notifications" element={<TenantPlanExpiryNotifications />} />
+              <Route path="support" element={<MySupport />} />
               <Route path="payment-history" element={<PaymentHistory />} />
               <Route path="profile" element={<Profile />} />
             </Route>

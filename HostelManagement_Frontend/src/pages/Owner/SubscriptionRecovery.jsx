@@ -124,7 +124,8 @@ const SubscriptionRecovery = () => {
     return (
       <div className="space-y-5">
         <PageHeader eyebrow="Subscription" title="Account suspended" description="Your account needs a support review before it can be reactivated." />
-        <Alert tone="error">Contact support to resolve the suspension. Plan purchase is unavailable while the account is suspended.</Alert>
+        <Alert tone="error">Plan purchase is unavailable while the account is suspended. Contact support so our team can review and reactivate your account.</Alert>
+        <Button label="Contact support" onClick={() => navigate('/owner/support')} />
       </div>
     )
   }

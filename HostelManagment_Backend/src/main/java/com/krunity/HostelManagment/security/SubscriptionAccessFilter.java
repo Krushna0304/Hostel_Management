@@ -55,6 +55,7 @@ public class SubscriptionAccessFilter extends OncePerRequestFilter {
 
     private boolean isRecoveryRequest(String requestUri) {
         return requestUri.startsWith("/api/subscriptions/")
+                || requestUri.startsWith("/api/support/")
                 || requestUri.startsWith("/users/")
                 || requestUri.equals("/api/owner/subscription/current")
                 || requestUri.equals("/api/owner/subscription/summary")

@@ -10,6 +10,7 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import org.springframework.data.jpa.repository.EntityGraph;
 
 import java.time.LocalDate;
 import java.util.Collection;
@@ -170,4 +171,23 @@ List<RoomAllotment>findByRoom_Hostel_Owner_UserId(UUID ownerId);
             UUID roomId,
             List<RoomAllotmentStatus> statuses
     );
+
+    @EntityGraph(attributePaths = {"tenant", "room", "room.hostel", "room.hostel.owner"})
+    @Query("""
+        SELECT a FROM RoomAllotment a
+        WHERE a.tenant.userId IN :tenantIds
+          AND a.roomAllotmentStatus IN :statuses
+        ORDER BY a.createdAt DESC
+        """)
+    List<RoomAllotment> findLiveAllotmentsForTenants(
+            @Param("tenantIds") Collection<UUID> tenantIds,
+            @Param("statuses") Collection<RoomAllotmentStatus> statuses);
+
+    @Query("""
+        SELECT DISTINCT a.room.hostel.owner FROM RoomAllotment a
+        WHERE a.roomAllotmentStatus IN :statuses
+          AND a.room.hostel.owner.isActive = true
+        ORDER BY a.room.hostel.owner.displayName ASC
+        """)
+    List<User> findOwnersWithLiveTenantAllotments(@Param("statuses") Collection<RoomAllotmentStatus> statuses);
 }

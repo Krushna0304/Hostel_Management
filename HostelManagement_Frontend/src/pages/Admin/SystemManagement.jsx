@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react'
 import systemManagementService from '../../services/systemManagementService'
 import { Alert, Badge, Button, Card, CardContent, PageHeader, Skeleton, StatCard, useConfirm } from '../../components/ui'
-
-const formatDateTime = (value) => value ? new Date(value).toLocaleString() : 'Not recorded yet'
+import { useAdminPreferences } from '../../contexts/AdminPreferencesContext'
 
 const formatUptime = (seconds = 0) => {
   const days = Math.floor(seconds / 86400)
@@ -15,6 +14,7 @@ const statusVariant = (status) => status === 'UP' ? 'success' : 'danger'
 
 export default function SystemManagement() {
   const { confirm } = useConfirm()
+  const { preferences, formatDateTime } = useAdminPreferences()
   const [overview, setOverview] = useState(null)
   const [history, setHistory] = useState([])
   const [message, setMessage] = useState('')
@@ -46,6 +46,12 @@ export default function SystemManagement() {
   }
 
   useEffect(() => { load() }, [])
+
+  useEffect(() => {
+    if (!preferences.systemRefreshSeconds) return undefined
+    const timer = window.setInterval(load, preferences.systemRefreshSeconds * 1000)
+    return () => window.clearInterval(timer)
+  }, [preferences.systemRefreshSeconds])
 
   const saveMaintenance = async (enabled) => {
     const trimmedMessage = message.trim()
