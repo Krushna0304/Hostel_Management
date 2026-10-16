@@ -5,6 +5,7 @@ import com.krunity.HostelManagment.dto.RefundResponse;
 import com.krunity.HostelManagment.dto.TransactionHistoryResponse;
 import com.krunity.HostelManagment.dto.VerifyPaymentRequest;
 import com.krunity.HostelManagment.dto.VerifyPaymentResponse;
+import com.krunity.HostelManagment.util.ApplicationContext;
 import com.krunity.HostelManagment.service.PaymentService;
 import com.krunity.HostelManagment.service.OtherChargePaymentService;
 import jakarta.validation.Valid;
@@ -16,6 +17,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -58,7 +60,7 @@ public class PaymentController {
         log.info("POST /api/payments/create-order for agreement: {}", request.getAgreementId());
         CreateOrderResponse response = paymentService.createAgreementPaymentOrder(
                 request.getAgreementId(),
-                request.getAmount(),
+                request.getActivationToken(),
                 request.getCurrency()
         );
         return ResponseEntity.ok(response);
@@ -184,6 +186,7 @@ public class PaymentController {
      * }
      */
     @PostMapping("/record-other-charge-cash-payment")
+    @PreAuthorize("hasRole('OWNER')")
     public ResponseEntity<Map<String, String>> recordOtherChargeCashPayment(@Valid @RequestBody RecordOtherChargeCashPaymentRequest request) {
         log.info("POST /api/payments/record-other-charge-cash-payment for charge: {}", request.getChargeId());
         
@@ -191,7 +194,7 @@ public class PaymentController {
                 request.getChargeId(),
                 request.getTenantId(),
                 request.getAmount(),
-                request.getOwnerId(),
+                ApplicationContext.getUser().getUserId(),
                 request.getNotes()
         );
         
@@ -212,13 +215,14 @@ public class PaymentController {
      * }
      */
     @PostMapping("/record-other-charge-installment-cash-payment")
+    @PreAuthorize("hasRole('OWNER')")
     public ResponseEntity<Map<String, String>> recordOtherChargeInstallmentCashPayment(@Valid @RequestBody RecordOtherChargeInstallmentCashPaymentRequest request) {
         log.info("POST /api/payments/record-other-charge-installment-cash-payment for installment: {}", request.getInstallmentId());
         
         otherChargePaymentService.recordOtherChargeInstallmentCashPayment(
                 request.getInstallmentId(),
                 request.getAmount(),
-                request.getOwnerId(),
+                ApplicationContext.getUser().getUserId(),
                 request.getNotes()
         );
         
@@ -289,6 +293,7 @@ public class PaymentController {
      * }
      */
     @PostMapping("/refund")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<RefundResponse> refund(@Valid @RequestBody RefundApiRequest request) {
         log.info("POST /api/payments/refund for paymentId: {}", request.getPaymentId());
         RefundResponse response = paymentService.refundPayment(
@@ -390,7 +395,7 @@ public class PaymentController {
         @Positive
         private java.math.BigDecimal amount;
         
-        @NotNull
+        // Retained for older clients but never trusted; ownership comes from the session.
         private UUID ownerId;
         
         private String notes;
@@ -407,7 +412,7 @@ public class PaymentController {
         @Positive
         private java.math.BigDecimal amount;
         
-        @NotNull
+        // Retained for older clients but never trusted; ownership comes from the session.
         private UUID ownerId;
         
         private String notes;
@@ -483,8 +488,12 @@ public class PaymentController {
         @NotBlank(message = "agreementId is required")
         private String agreementId;
 
+        /** Kept for backward-compatible clients; the server calculates the actual payable amount. */
         @NotNull @Positive(message = "amount must be positive")
         private Long amount;
+
+        @NotBlank(message = "activationToken is required")
+        private String activationToken;
 
         private String currency = "INR";
     }

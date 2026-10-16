@@ -4,7 +4,7 @@ spring:
   datasource:
     url: jdbc:postgresql://localhost:5432/hostel_management
     username: postgres
-    password: root
+    password: ${DB_PASSWORD:}
     driver-class-name: org.postgresql.Driver
   jpa:
     hibernate:
@@ -46,10 +46,10 @@ spring:
 
 # Twilio SMS Configuration
 twilio:
-  account-sid: ACfb9ad9b7b4e2b735e1c0c946f1b2a0c1
-  auth-token: be51a38acba96b814b127853689f6a87
-  phone-number: +1 878 728 0819   # <-- Replace this with your Twilio-assigned number from console.twilio.com
-  enabled: true
+  account-sid: ${TWILIO_ACCOUNT_SID:}
+  auth-token: ${TWILIO_AUTH_TOKEN:}
+  phone-number: ${TWILIO_PHONE_NUMBER:}
+  enabled: ${TWILIO_ENABLED:false}
 
 # Application Configuration
 app:
@@ -61,7 +61,7 @@ app:
   email:
     enabled: ${EMAIL_ENABLED:false}
   jwt:
-    secret: ${JWT_SECRET:your-secret-key-here-make-it-long-and-secure-at-least-256-bits}
+    secret: ${JWT_SECRET:}
     expiration: 86400000
   encryption:
     key: ${ENCRYPTION_KEY:your-encryption-key-here-must-be-32-bytes-for-aes256-encryption}
@@ -80,14 +80,13 @@ app:
 payment:
   provider: ${PAYMENT_PROVIDER:razorpay}
   razorpay:
-    key-id: ${RAZORPAY_KEY_ID:rzp_test_S7mavZx4rKjEXU}
-    key-secret: ${RAZORPAY_KEY_SECRET:MXh52T3LvNSX3ISMOvfkhSec}
-    webhook-secret: ${RAZORPAY_WEBHOOK_SECRET:8s3Y_GaT2uU3S8bi}
+    key-id: ${RAZORPAY_KEY_ID:rzp_test_placeholder}
+    key-secret: ${RAZORPAY_KEY_SECRET:placeholder_secret}
+    webhook-secret: ${RAZORPAY_WEBHOOK_SECRET:}
     currency: INR
-    # Encryption key for owner credentials (REQUIRED for BYOR)
-    # Generated: 2026-04-27 using PowerShell RNGCryptoServiceProvider
+    # Required in deployed environments. Rotate and supply it through the secret manager.
     encryption:
-      key: ${RAZORPAY_ENCRYPTION_KEY:mUYJc0aPMT/3QzVVyY11YBmd98AGwx8JgdwM52du6MQ=}
+      key: ${RAZORPAY_ENCRYPTION_KEY:development-only-change-me-32-bytes}
   stripe:
     api-key: ${STRIPE_API_KEY:sk_test_xxxxxxxxxxxxxxxx}
   

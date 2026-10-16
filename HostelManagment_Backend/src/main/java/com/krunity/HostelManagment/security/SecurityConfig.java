@@ -88,7 +88,6 @@ public class SecurityConfig {
                         .requestMatchers("/api/password-reset/**").permitAll()
                         .requestMatchers("/api/cash-payment-otp/**").permitAll()
                         .requestMatchers("/api/payments/create-order").permitAll()
-                        .requestMatchers("/api/payments/verify-payment").permitAll()
                         .requestMatchers("/api/agreements/*/accept").permitAll()
                         .requestMatchers("/api/agreements/*/reject").permitAll()
                         .requestMatchers("/api/support/external/**").permitAll()

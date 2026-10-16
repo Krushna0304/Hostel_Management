@@ -11,12 +11,17 @@ import com.krunity.HostelManagment.dto.VerifyPaymentResponse;
 import com.krunity.HostelManagment.dto.VerifySubscriptionPaymentRequest;
 import com.krunity.HostelManagment.exception.NotFoundException;
 import com.krunity.HostelManagment.model.Agreement;
+import com.krunity.HostelManagment.model.ExtendAllotmentRequest;
 import com.krunity.HostelManagment.model.PaymentRequestSchedule;
 import com.krunity.HostelManagment.model.SubscriptionPlanVersion;
+import com.krunity.HostelManagment.model.SubscriptionPayment;
 import com.krunity.HostelManagment.model.TenantPaymentPlan;
 import com.krunity.HostelManagment.repository.AgreementRepository;
+import com.krunity.HostelManagment.repository.ExtendAllotmentRequestRepository;
 import com.krunity.HostelManagment.repository.PaymentRequestScheduleRepository;
 import com.krunity.HostelManagment.repository.SubscriptionPlanVersionRepository;
+import com.krunity.HostelManagment.repository.SubscriptionPaymentRepository;
+import com.krunity.HostelManagment.enums.PaymentStatus;
 import com.krunity.HostelManagment.repository.TransactionRepository;
 import com.razorpay.RazorpayException;
 import lombok.extern.slf4j.Slf4j;
@@ -59,6 +64,15 @@ public class PaymentService {
     @Autowired
     private SubscriptionPlanVersionRepository subscriptionPlanVersionRepository;
 
+    @Autowired
+    private SubscriptionPaymentRepository subscriptionPaymentRepository;
+
+    @Autowired
+    private ExtendAllotmentRequestRepository extendAllotmentRequestRepository;
+
+    @Autowired
+    private PaymentCalculationService paymentCalculationService;
+
     // Constructor injection — SOLID: Dependency Inversion Principle
     public PaymentService(PaymentGateway paymentGateway) {
         this.defaultPaymentGateway = paymentGateway;
@@ -100,12 +114,22 @@ public class PaymentService {
      * Amount is in rupees — converted to paise internally.
      * Uses owner-specific Razorpay credentials.
      */
-    public CreateOrderResponse createAgreementPaymentOrder(String agreementId, long amountInRupees, String currency) {
-        log.info("Creating payment order for agreement: {} amount: ₹{}", agreementId, amountInRupees);
+    public CreateOrderResponse createAgreementPaymentOrder(String agreementId, String activationToken, String currency) {
+        log.info("Creating payment order for agreement activation: {}", agreementId);
 
         // Get agreement to identify owner
         Agreement agreement = agreementRepository.findById(agreementId)
                 .orElseThrow(() -> new NotFoundException("Agreement not found: " + agreementId));
+        if (!agreementId.equals(agreement.getId()) || agreement.getQrToken() == null
+                || !agreement.getQrToken().equals(activationToken) || Boolean.TRUE.equals(agreement.getQrUsed())
+                || agreement.getQrExpiry() == null || agreement.getQrExpiry().isBefore(java.time.Instant.now())) {
+            throw new IllegalArgumentException("The agreement activation link is invalid or has expired");
+        }
+        if (agreement.getStatus() != com.krunity.HostelManagment.enums.AgreementStatus.PENDING_TENANT_ACTION) {
+            throw new IllegalStateException("This agreement is not awaiting tenant activation");
+        }
+        long amountInRupees = activationPayableAmount(agreement);
+        if (amountInRupees <= 0) throw new IllegalStateException("This agreement has no payable activation amount");
 
         UUID ownerId = agreement.getOwnerId();
         if (ownerId == null) {
@@ -129,6 +153,25 @@ public class PaymentService {
                 .build();
 
         return gateway.createOrder(request);
+    }
+
+    private long activationPayableAmount(Agreement agreement) {
+        java.math.BigDecimal amount = extendAllotmentRequestRepository.findByNewAgreementId(agreement.getId())
+                .map(ExtendAllotmentRequest::getTotalAmount).orElse(null);
+        if (amount == null) {
+            PaymentCalculationService.PaymentBreakdown breakdown = paymentCalculationService
+                    .calculatePaymentBreakdown(agreement.getPlanSnapshot());
+            amount = breakdown.getTotalAgreementTime().add(breakdown.getInstallmentAmount());
+        }
+        if (amount.signum() == 0) {
+            amount = valueOrZero(agreement.getRent()).add(valueOrZero(agreement.getDeposit()))
+                    .add(valueOrZero(agreement.getCleaningCharges()));
+        }
+        return amount.longValueExact();
+    }
+
+    private java.math.BigDecimal valueOrZero(java.math.BigDecimal amount) {
+        return amount == null ? java.math.BigDecimal.ZERO : amount;
     }
 
     /**
@@ -276,13 +319,25 @@ public class PaymentService {
     public RefundResponse refundPayment(String paymentId, long amountInRupees, String reason) {
         log.info("Initiating refund for paymentId: {} amount: ₹{}", paymentId, amountInRupees);
 
+        SubscriptionPayment payment = subscriptionPaymentRepository.findByPaymentReference(paymentId)
+                .orElseThrow(() -> new IllegalArgumentException("Only recorded platform subscription payments can be refunded here"));
+        if (payment.getStatus() != PaymentStatus.COMPLETED) {
+            throw new IllegalStateException("Only completed platform subscription payments can be refunded");
+        }
+        if (payment.getAmount().compareTo(BigDecimal.valueOf(amountInRupees)) != 0) {
+            throw new IllegalArgumentException("Partial refunds are not supported until a refund ledger is available");
+        }
+
         RefundRequest request = RefundRequest.builder()
                 .paymentId(paymentId)
                 .amount(amountInRupees * 100)  // Convert to paise
                 .reason(reason)
                 .build();
 
-        return defaultPaymentGateway.refund(request);
+        RefundResponse response = defaultPaymentGateway.refund(request);
+        payment.setStatus(PaymentStatus.REFUNDED);
+        subscriptionPaymentRepository.save(payment);
+        return response;
     }
 
     /**

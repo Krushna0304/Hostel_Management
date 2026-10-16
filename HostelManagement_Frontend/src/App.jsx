@@ -6,6 +6,7 @@ import { useAuthState } from './hooks/useAuthState'
 import { LoadingScreen, ConfirmationProvider } from './components/ui'
 import './styles/realtime-animations.css'
 import './styles/cross-browser-compatibility.css'
+import AdminReports from './pages/Admin/Reports'
 
 const Login = lazy(() => import('./pages/Auth/Login'))
 const Register = lazy(() => import('./pages/Auth/Register'))
@@ -110,7 +111,7 @@ function App() {
               <Route path="agreements" element={<AdminOwners />} />
               <Route path="support" element={<AdminSupport />} />
               <Route path="notifications" element={<AdminOwners />} />
-              <Route path="reports" element={<AdminOwners />} />
+              <Route path="reports" element={<AdminReports/>} />
               <Route path="audit" element={<AdminOwners />} />
               <Route path="system" element={<AdminSystemManagement />} />
               <Route path="settings" element={<AdminSettings />} />

@@ -144,6 +144,7 @@ export default function TenantActivatePage() {
       // Step 2: Create order on backend
       const orderRes = await apiClient.post('/api/payments/create-order', {
         agreementId: agreement.id,
+        activationToken: token,
         amount: agreement.activationPayableAmount
           ?? (agreement.planSnapshot?.rentDetails?.monthlyRent
             || agreement.rent
