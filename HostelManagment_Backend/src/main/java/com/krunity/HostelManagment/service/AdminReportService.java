@@ -53,6 +53,18 @@ public class AdminReportService {
                     LocalDate paidDate = p.getPaidAt().toLocalDate();
                     return !paidDate.isBefore(dateFrom) && !paidDate.isAfter(dateTo);
                 })
+                .filter(p -> {
+                    // Apply ownerId filter if provided
+                    if (ownerId == null) {
+                        return true;
+                    }
+                    return p.getTenantPaymentPlan() != null &&
+                           p.getTenantPaymentPlan().getRoomAllotment() != null &&
+                           p.getTenantPaymentPlan().getRoomAllotment().getRoom() != null &&
+                           p.getTenantPaymentPlan().getRoomAllotment().getRoom().getHostel() != null &&
+                           p.getTenantPaymentPlan().getRoomAllotment().getRoom().getHostel().getOwner() != null &&
+                           ownerId.equals(p.getTenantPaymentPlan().getRoomAllotment().getRoom().getHostel().getOwner().getUserId());
+                })
                 .toList();
 
         List<RevenueData> data = groupRevenueData(payments, groupBy != null ? groupBy : "MONTHLY");
@@ -112,6 +124,14 @@ public class AdminReportService {
                 .filter(p -> status == null || status.isEmpty() || 
                         p.getPaymentStatus().name().equalsIgnoreCase(status))
                 .toList();
+        
+        // Group payments by mode for mode breakdown
+        Map<String, List<PaymentRequestSchedule>> paymentsByMode = payments.stream()
+                .collect(Collectors.groupingBy(p -> {
+                    // For now, assume ONLINE mode for paid transactions, CASH for others
+                    // In future, this should come from Transaction.paymentMode
+                    return (p.getTransactionId() != null) ? "ONLINE" : "CASH";
+                }));
 
         long totalPayments = payments.size();
         long completedPayments = payments.stream()
@@ -154,17 +174,54 @@ public class AdminReportService {
                 .successRate(successRate)
                 .build();
 
+        // Build mode breakdown from actual payment data
         Map<String, ModeBreakdown> modeBreakdown = new HashMap<>();
-        modeBreakdown.put("ONLINE", ModeBreakdown.builder()
-                .count(completedPayments)
-                .amount(completedAmount)
-                .successRate(successRate)
-                .build());
-        modeBreakdown.put("CASH", ModeBreakdown.builder()
-                .count(0L)
-                .amount(BigDecimal.ZERO)
-                .successRate(0.0)
-                .build());
+        
+        for (Map.Entry<String, List<PaymentRequestSchedule>> entry : paymentsByMode.entrySet()) {
+            String paymentMode = entry.getKey();
+            List<PaymentRequestSchedule> modePayments = entry.getValue();
+            
+            // Apply mode filter if specified
+            if (mode != null && !mode.isEmpty() && !mode.equalsIgnoreCase("ALL") && 
+                !mode.equalsIgnoreCase(paymentMode)) {
+                continue;
+            }
+            
+            long modeCount = modePayments.size();
+            long modeCompleted = modePayments.stream()
+                    .filter(p -> p.getPaymentStatus() == TransactionStatus.COMPLETED)
+                    .count();
+            
+            BigDecimal modeAmount = modePayments.stream()
+                    .map(p -> p.getAmount() != null ? BigDecimal.valueOf(p.getAmount()) : BigDecimal.ZERO)
+                    .reduce(BigDecimal.ZERO, BigDecimal::add);
+            
+            Double modeSuccessRate = modeCount > 0 
+                    ? (double) modeCompleted / modeCount * 100 
+                    : 0.0;
+            
+            modeBreakdown.put(paymentMode, ModeBreakdown.builder()
+                    .count(modeCount)
+                    .amount(modeAmount)
+                    .successRate(modeSuccessRate)
+                    .build());
+        }
+        
+        // Ensure at least ONLINE and CASH modes are present
+        if (!modeBreakdown.containsKey("ONLINE")) {
+            modeBreakdown.put("ONLINE", ModeBreakdown.builder()
+                    .count(0L)
+                    .amount(BigDecimal.ZERO)
+                    .successRate(0.0)
+                    .build());
+        }
+        if (!modeBreakdown.containsKey("CASH")) {
+            modeBreakdown.put("CASH", ModeBreakdown.builder()
+                    .count(0L)
+                    .amount(BigDecimal.ZERO)
+                    .successRate(0.0)
+                    .build());
+        }
 
         DateRange dateRange = DateRange.builder()
                 .from(dateFrom)
@@ -190,6 +247,18 @@ public class AdminReportService {
                 .filter(p -> {
                     LocalDate dueDate = p.getDueDate();
                     return !dueDate.isBefore(dateFrom) && !dueDate.isAfter(dateTo);
+                })
+                .filter(p -> {
+                    // Apply ownerId filter if provided
+                    if (ownerId == null) {
+                        return true;
+                    }
+                    return p.getTenantPaymentPlan() != null &&
+                           p.getTenantPaymentPlan().getRoomAllotment() != null &&
+                           p.getTenantPaymentPlan().getRoomAllotment().getRoom() != null &&
+                           p.getTenantPaymentPlan().getRoomAllotment().getRoom().getHostel() != null &&
+                           p.getTenantPaymentPlan().getRoomAllotment().getRoom().getHostel().getOwner() != null &&
+                           ownerId.equals(p.getTenantPaymentPlan().getRoomAllotment().getRoom().getHostel().getOwner().getUserId());
                 })
                 .toList();
 
@@ -228,7 +297,59 @@ public class AdminReportService {
                 .daysOverdue(daysOverdue)
                 .build();
 
-        List<CollectionByOwner> byOwner = new ArrayList<>();
+        // Build byOwner list by grouping payments by owner
+        Map<UUID, List<PaymentRequestSchedule>> paymentsByOwner = payments.stream()
+                .filter(p -> p.getTenantPaymentPlan() != null &&
+                           p.getTenantPaymentPlan().getRoomAllotment() != null &&
+                           p.getTenantPaymentPlan().getRoomAllotment().getRoom() != null &&
+                           p.getTenantPaymentPlan().getRoomAllotment().getRoom().getHostel() != null &&
+                           p.getTenantPaymentPlan().getRoomAllotment().getRoom().getHostel().getOwner() != null)
+                .collect(Collectors.groupingBy(p -> 
+                        p.getTenantPaymentPlan().getRoomAllotment().getRoom().getHostel().getOwner().getUserId()));
+        
+        List<CollectionByOwner> byOwner = paymentsByOwner.entrySet().stream()
+                .map(entry -> {
+                    UUID ownerIdKey = entry.getKey();
+                    List<PaymentRequestSchedule> ownerPayments = entry.getValue();
+                    
+                    // Get owner name from first payment
+                    String ownerName = ownerPayments.stream()
+                            .filter(p -> p.getTenantPaymentPlan() != null &&
+                                       p.getTenantPaymentPlan().getRoomAllotment() != null &&
+                                       p.getTenantPaymentPlan().getRoomAllotment().getRoom() != null &&
+                                       p.getTenantPaymentPlan().getRoomAllotment().getRoom().getHostel() != null &&
+                                       p.getTenantPaymentPlan().getRoomAllotment().getRoom().getHostel().getOwner() != null)
+                            .map(p -> p.getTenantPaymentPlan().getRoomAllotment().getRoom().getHostel().getOwner().getDisplayName())
+                            .findFirst()
+                            .orElse("Unknown Owner");
+                    
+                    BigDecimal ownerTotalDue = ownerPayments.stream()
+                            .map(p -> p.getAmount() != null ? BigDecimal.valueOf(p.getAmount()) : BigDecimal.ZERO)
+                            .reduce(BigDecimal.ZERO, BigDecimal::add);
+                    
+                    BigDecimal ownerCollected = ownerPayments.stream()
+                            .filter(p -> p.getPaymentStatus() == TransactionStatus.COMPLETED)
+                            .map(p -> p.getAmount() != null ? BigDecimal.valueOf(p.getAmount()) : BigDecimal.ZERO)
+                            .reduce(BigDecimal.ZERO, BigDecimal::add);
+                    
+                    BigDecimal ownerPending = ownerTotalDue.subtract(ownerCollected);
+                    
+                    Double ownerCollectionRate = ownerTotalDue.compareTo(BigDecimal.ZERO) > 0
+                            ? ownerCollected.divide(ownerTotalDue, 4, RoundingMode.HALF_UP)
+                                    .multiply(BigDecimal.valueOf(100)).doubleValue()
+                            : 0.0;
+                    
+                    return CollectionByOwner.builder()
+                            .ownerId(ownerIdKey)
+                            .ownerName(ownerName)
+                            .totalDue(ownerTotalDue)
+                            .collected(ownerCollected)
+                            .pending(ownerPending)
+                            .collectionRate(ownerCollectionRate)
+                            .build();
+                })
+                .sorted(Comparator.comparing(CollectionByOwner::getTotalDue).reversed())
+                .toList();
 
         DateRange dateRange = DateRange.builder()
                 .from(dateFrom)
@@ -438,6 +559,10 @@ public class AdminReportService {
 
     public ExportReportResponse exportReport(ExportReportRequest request) {
         log.info("Exporting {} report in {} format", request.getReportType(), request.getFormat());
+        
+        // NOTE: This is a placeholder implementation.
+        // Actual file generation and storage should be implemented in a future iteration.
+        // For now, returning mock response to satisfy frontend integration.
 
         String fileName = String.format(
                 "report_%s_%s.%s",
