@@ -83,4 +83,44 @@ public interface UserRepository extends JpaRepository<User, UUID> {
         ORDER BY u.displayName ASC
         """)
     List<User> findActiveSupportAdministrators();
+    
+    // ─── Admin Report Queries (Optimized) ────────────────────────────────────
+    
+    /**
+     * Count users by role name excluding admins
+     */
+    @Query("SELECT COUNT(u) FROM User u WHERE u.role.name = :roleName AND u.isAdmin = false")
+    long countByRoleNameAndIsAdminFalse(@Param("roleName") String roleName);
+    
+    /**
+     * Count active users excluding admins
+     */
+    @Query("SELECT COUNT(u) FROM User u WHERE u.isActive = true AND u.isAdmin = false")
+    long countByIsActiveTrueAndIsAdminFalse();
+    
+    /**
+     * Count admin users
+     */
+    @Query("SELECT COUNT(u) FROM User u WHERE u.isAdmin = true")
+    long countByIsAdminTrue();
+    
+    /**
+     * Count new users by role within date range
+     */
+    @Query("SELECT COUNT(u) FROM User u WHERE u.role.name = :roleName " +
+           "AND u.createdAt >= :dateFrom AND u.createdAt <= :dateTo")
+    long countByRoleNameAndCreatedAtBetween(
+            @Param("roleName") String roleName,
+            @Param("dateFrom") LocalDateTime dateFrom,
+            @Param("dateTo") LocalDateTime dateTo);
+    
+    /**
+     * Get monthly user growth data
+     */
+    @Query("SELECT u FROM User u WHERE u.createdAt >= :dateFrom AND u.createdAt <= :dateTo " +
+           "AND u.isAdmin = false ORDER BY u.createdAt ASC")
+    List<User> findByCreatedAtBetween(
+            @Param("dateFrom") LocalDateTime dateFrom,
+            @Param("dateTo") LocalDateTime dateTo);
 }
+

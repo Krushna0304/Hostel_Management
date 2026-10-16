@@ -23,5 +23,7 @@ public interface SubscriptionPaymentRepository extends JpaRepository<Subscriptio
 
     Optional<SubscriptionPayment> findByTransitionIdAndStatus(UUID transitionId, PaymentStatus status);
 
+    Optional<SubscriptionPayment> findByPaymentReference(String paymentReference);
+
     Page<SubscriptionPayment> findByOwnerSubscription_Owner_UserIdOrderByCreatedAtDesc(UUID ownerId, Pageable pageable);
 }

@@ -39,5 +39,23 @@ public interface AgreementRepository extends MongoRepository<Agreement, String> 
         // This will be implemented through custom query in MongoDB
         return 0;
     }
+    
+    // ─── Admin Report Queries (Optimized) ────────────────────────────────────
+    
+    /**
+     * Find agreements created within date range for reporting
+     */
+    List<Agreement> findByCreatedAtBetween(Instant dateFrom, Instant dateTo);
+    
+    /**
+     * Count agreements by status within date range
+     */
+    long countByCreatedAtBetweenAndStatus(Instant dateFrom, Instant dateTo, AgreementStatus status);
+    
+    /**
+     * Find agreements by status
+     */
+    List<Agreement> findByStatus(AgreementStatus status);
 }
+
 

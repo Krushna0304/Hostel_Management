@@ -37,4 +37,27 @@ public interface SettlementRequestRepository extends JpaRepository<SettlementReq
     List<SettlementRequest> findByTenantOrderByCreatedAtDesc(@Param("tenantId") UUID tenantId);
     
     boolean existsByAgreementIdAndStatusNotIn(String agreementId, List<SettlementStatus> excludeStatuses);
+    
+    // ─── Admin Report Queries (Optimized) ────────────────────────────────────
+    
+    /**
+     * Find settlements within date range for reporting
+     */
+    @Query("SELECT sr FROM SettlementRequest sr " +
+           "WHERE sr.createdAt >= :dateFrom AND sr.createdAt <= :dateTo " +
+           "ORDER BY sr.createdAt DESC")
+    List<SettlementRequest> findByCreatedAtBetween(
+            @Param("dateFrom") java.time.LocalDateTime dateFrom,
+            @Param("dateTo") java.time.LocalDateTime dateTo);
+    
+    /**
+     * Count settlements by status within date range
+     */
+    @Query("SELECT COUNT(sr) FROM SettlementRequest sr " +
+           "WHERE sr.createdAt >= :dateFrom AND sr.createdAt <= :dateTo " +
+           "AND sr.status = :status")
+    long countByCreatedAtBetweenAndStatus(
+            @Param("dateFrom") java.time.LocalDateTime dateFrom,
+            @Param("dateTo") java.time.LocalDateTime dateTo,
+            @Param("status") SettlementStatus status);
 }

@@ -9,8 +9,8 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
-import java.util.UUID;
 import java.util.UUID;
 
 @Repository
@@ -51,4 +51,63 @@ public interface PaymentRequestScheduleRepository extends JpaRepository<PaymentR
     List<PaymentRequestSchedule> findByDueDateAndPaymentStatusIn(LocalDate dueDate, List<TransactionStatus> statuses);
     
     List<PaymentRequestSchedule> findByDueDateBeforeAndPaymentStatusIn(LocalDate dueDate, List<TransactionStatus> statuses);
+    
+    // ─── ADMIN REPORTS OPTIMIZED QUERIES ────────────────────────────────────────
+    
+    /**
+     * Find payments by paid date range for revenue reports
+     * More efficient than findAll() + stream filter
+     */
+    @Query("SELECT prs FROM PaymentRequestSchedule prs " +
+           "WHERE prs.paidAt IS NOT NULL " +
+           "AND CAST(prs.paidAt AS date) >= :dateFrom " +
+           "AND CAST(prs.paidAt AS date) <= :dateTo")
+    List<PaymentRequestSchedule> findByPaidAtBetween(
+            @Param("dateFrom") LocalDate dateFrom,
+            @Param("dateTo") LocalDate dateTo);
+    
+    /**
+     * Find payments by paid date range and owner for revenue reports
+     */
+    @Query("SELECT prs FROM PaymentRequestSchedule prs " +
+           "WHERE prs.paidAt IS NOT NULL " +
+           "AND CAST(prs.paidAt AS date) >= :dateFrom " +
+           "AND CAST(prs.paidAt AS date) <= :dateTo " +
+           "AND prs.tenantPaymentPlan.roomAllotment.room.hostel.owner.userId = :ownerId")
+    List<PaymentRequestSchedule> findByPaidAtBetweenAndOwner(
+            @Param("dateFrom") LocalDate dateFrom,
+            @Param("dateTo") LocalDate dateTo,
+            @Param("ownerId") UUID ownerId);
+    
+    /**
+     * Find payments by due date or paid date range for payment reports
+     */
+    @Query("SELECT prs FROM PaymentRequestSchedule prs " +
+           "WHERE (COALESCE(CAST(prs.paidAt AS date), prs.dueDate) >= :dateFrom) " +
+           "AND (COALESCE(CAST(prs.paidAt AS date), prs.dueDate) <= :dateTo)")
+    List<PaymentRequestSchedule> findByDateRange(
+            @Param("dateFrom") LocalDate dateFrom,
+            @Param("dateTo") LocalDate dateTo);
+    
+    /**
+     * Find payments by due date range for collection reports
+     */
+    @Query("SELECT prs FROM PaymentRequestSchedule prs " +
+           "WHERE prs.dueDate >= :dateFrom " +
+           "AND prs.dueDate <= :dateTo")
+    List<PaymentRequestSchedule> findByDueDateBetween(
+            @Param("dateFrom") LocalDate dateFrom,
+            @Param("dateTo") LocalDate dateTo);
+    
+    /**
+     * Find payments by due date range and owner for collection reports
+     */
+    @Query("SELECT prs FROM PaymentRequestSchedule prs " +
+           "WHERE prs.dueDate >= :dateFrom " +
+           "AND prs.dueDate <= :dateTo " +
+           "AND prs.tenantPaymentPlan.roomAllotment.room.hostel.owner.userId = :ownerId")
+    List<PaymentRequestSchedule> findByDueDateBetweenAndOwner(
+            @Param("dateFrom") LocalDate dateFrom,
+            @Param("dateTo") LocalDate dateTo,
+            @Param("ownerId") UUID ownerId);
 }
