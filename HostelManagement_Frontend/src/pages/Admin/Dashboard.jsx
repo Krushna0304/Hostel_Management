@@ -65,6 +65,14 @@ const AdminDashboard = () => {
   const charts = dashboard.data?.growthCharts || []
   const revenue = dashboard.data?.revenueChart || {}
 
+  const formatRevenue = (value) => {
+    const num = Number(value) || 0
+    if (num >= 100000) {
+      return `₹${(num / 100000).toFixed(1)}L`
+    }
+    return `₹${num.toLocaleString('en-IN')}`
+  }
+
   return (
     <div className="space-y-8">
       {/* Header */}
@@ -126,7 +134,7 @@ const AdminDashboard = () => {
         />
         <StatCard
           title="Monthly Revenue"
-          value={`₹${(metrics.monthlySubscriptionRevenue / 100000)?.toFixed(1)}L`}
+          value={formatRevenue(metrics.monthlySubscriptionRevenue)}
           description="This month"
           icon="💰"
           trend="up"

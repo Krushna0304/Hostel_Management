@@ -2,6 +2,7 @@ package com.krunity.HostelManagment.service;
 
 import com.krunity.HostelManagment.dto.AdminDashboardDto;
 import com.krunity.HostelManagment.dto.AdminDashboardDto.*;
+import com.krunity.HostelManagment.enums.PaymentStatus;
 import com.krunity.HostelManagment.enums.RoomAllotmentStatus;
 import com.krunity.HostelManagment.enums.SupportTicketStatus;
 import com.krunity.HostelManagment.enums.TransactionStatus;
@@ -26,6 +27,7 @@ public class AdminAnalyticsService {
     private final OwnerSubscriptionRepository ownerSubscriptionRepository;
     private final TransactionRepository transactionRepository;
     private final SupportTicketRepository supportTicketRepository;
+    private final SubscriptionPaymentRepository subscriptionPaymentRepository;
 
     public AdminAnalyticsService(
             UserRepository userRepository,
@@ -34,7 +36,8 @@ public class AdminAnalyticsService {
             RoomAllotmentRepository roomAllotmentRepository,
             OwnerSubscriptionRepository ownerSubscriptionRepository,
             TransactionRepository transactionRepository,
-            SupportTicketRepository supportTicketRepository) {
+            SupportTicketRepository supportTicketRepository,
+            SubscriptionPaymentRepository subscriptionPaymentRepository) {
         this.userRepository = userRepository;
         this.hostelRepository = hostelRepository;
         this.roomRepository = roomRepository;
@@ -42,6 +45,7 @@ public class AdminAnalyticsService {
         this.ownerSubscriptionRepository = ownerSubscriptionRepository;
         this.transactionRepository = transactionRepository;
         this.supportTicketRepository = supportTicketRepository;
+        this.subscriptionPaymentRepository = subscriptionPaymentRepository;
     }
 
     public AdminDashboardDto generateDashboard() {
@@ -104,14 +108,14 @@ public class AdminAnalyticsService {
                         sub.getEndDate().isAfter(LocalDateTime.now()))
                 .count();
 
-        // Monthly revenue
+        // Monthly revenue — from subscription_payments (subscription payments are never stored in transactions)
         LocalDateTime monthStart = LocalDateTime.now()
                 .withDayOfMonth(1)
                 .withHour(0).withMinute(0).withSecond(0);
-        BigDecimal monthlyRevenue = transactionRepository
-                .findByStatusAndCreatedAtAfter(TransactionStatus.COMPLETED, monthStart)
+        BigDecimal monthlyRevenue = subscriptionPaymentRepository
+                .findByStatusAndPaidAtAfter(PaymentStatus.COMPLETED, monthStart)
                 .stream()
-                .map(t -> BigDecimal.valueOf(t.getAmount()))
+                .map(SubscriptionPayment::getAmount)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
 
         return MetricsSnapshot.builder()
