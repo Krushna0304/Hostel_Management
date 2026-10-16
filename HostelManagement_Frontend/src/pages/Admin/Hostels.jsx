@@ -1,732 +1,588 @@
 import { useEffect, useState } from 'react'
-import { PageHeader, Button, Alert, EmptyState, Badge, InputField, SelectField } from '../../components/ui'
+import { Alert, Badge, Button, CenteredModal, EmptyState, InputField, PageHeader, SelectField, Skeleton } from '../../components/ui'
 import adminHostelService from '../../services/adminHostelService'
-import './Hostels.css'
 
-const AdminHostels = () => {
+// ─── helpers ────────────────────────────────────────────────────────────────
+
+const statusVariant = (status) =>
+  status === 'ACTIVE' ? 'success' : status === 'SUSPENDED' ? 'danger' : 'warning'
+
+const statusLabel = (status) =>
+  status === 'ACTIVE' ? 'ACTIVE' : status === 'SUSPENDED' ? 'SUSPENDED' : 'PENDING APPROVAL'
+
+function DetailItem({ label, value }) {
+  return (
+    <div>
+      <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{label}</p>
+      <div className="mt-1 text-sm font-medium text-slate-900">{value ?? 'Not available'}</div>
+    </div>
+  )
+}
+
+// ─── Hostel Detail Modal ─────────────────────────────────────────────────────
+
+function HostelDetailModal({ hostel, loading, error, onClose, onSuspend, onReactivate, onApprove }) {
+  return (
+    <CenteredModal open onClose={onClose} maxWidth="max-w-3xl">
+      <div className="rounded-3xl bg-white shadow-2xl">
+        {/* Header */}
+        <div className="flex items-start justify-between gap-4 border-b border-slate-100 px-6 py-5">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-[0.22em] text-sky-600">Hostel account</p>
+            <h2 className="mt-1 text-2xl font-bold text-slate-950">
+              {hostel?.hostelName || 'Hostel details'}
+            </h2>
+            {hostel?.hostelAddress && (
+              <p className="mt-0.5 text-sm text-slate-500">{hostel.hostelAddress}</p>
+            )}
+          </div>
+          <Button label="Close" size="sm" variant="ghost" onClick={onClose} />
+        </div>
+
+        {loading ? (
+          <div className="p-6"><Skeleton className="h-72" /></div>
+        ) : error ? (
+          <div className="p-6"><Alert type="error">{error}</Alert></div>
+        ) : hostel ? (
+          <div className="max-h-[72vh] space-y-6 overflow-y-auto p-6">
+            {/* Basic info grid */}
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              <DetailItem label="Owner" value={hostel.ownerName} />
+              <DetailItem label="Phone" value={hostel.ownerPhoneNumber} />
+              <DetailItem
+                label="Status"
+                value={<Badge variant={statusVariant(hostel.status)}>{statusLabel(hostel.status)}</Badge>}
+              />
+              <DetailItem
+                label="Created"
+                value={hostel.createdAt ? new Date(hostel.createdAt).toLocaleDateString() : undefined}
+              />
+            </div>
+
+            {/* Occupancy stats */}
+            <section className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
+              <h3 className="font-semibold text-slate-950">Occupancy statistics</h3>
+              <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                <div className="rounded-xl bg-blue-50 p-3">
+                  <p className="text-xs text-slate-600">Rooms</p>
+                  <p className="text-2xl font-bold text-blue-600">
+                    {hostel.occupiedRooms}/{hostel.totalRooms}
+                  </p>
+                  <p className="text-xs text-slate-500">
+                    {hostel.occupancyRate ? hostel.occupancyRate.toFixed(1) : 0}% occupied
+                  </p>
+                </div>
+                <div className="rounded-xl bg-green-50 p-3">
+                  <p className="text-xs text-slate-600">Beds</p>
+                  <p className="text-2xl font-bold text-green-600">
+                    {hostel.occupiedBeds}/{hostel.totalBeds}
+                  </p>
+                </div>
+                <div className="rounded-xl bg-purple-50 p-3">
+                  <p className="text-xs text-slate-600">Active tenants</p>
+                  <p className="text-2xl font-bold text-purple-600">{hostel.activeTenants}</p>
+                </div>
+                <div className="rounded-xl bg-orange-50 p-3">
+                  <p className="text-xs text-slate-600">Agreements</p>
+                  <p className="text-2xl font-bold text-orange-600">{hostel.activeAgreements}</p>
+                </div>
+              </div>
+            </section>
+
+            {/* Rooms list */}
+            {hostel.rooms?.length > 0 && (
+              <section>
+                <h3 className="font-semibold text-slate-950">Rooms ({hostel.rooms.length})</h3>
+                <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                  {hostel.rooms.map((room) => (
+                    <div
+                      key={room.roomId}
+                      className="flex items-center justify-between rounded-2xl border border-slate-200 p-3 text-sm"
+                    >
+                      <div>
+                        <p className="font-medium text-slate-900">Room {room.roomNumber}</p>
+                        <p className="text-xs text-slate-500">
+                          Floor {room.floor} · {room.roomType || 'N/A'}
+                        </p>
+                      </div>
+                      <div className="text-right">
+                        <p className="font-medium text-slate-900">{room.occupiedBeds}/{room.totalBeds}</p>
+                        <p className="text-xs text-slate-500">beds</p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )}
+
+            {/* Tenants list */}
+            {hostel.tenants?.length > 0 && (
+              <section>
+                <h3 className="font-semibold text-slate-950">Active tenants ({hostel.tenants.length})</h3>
+                <div className="mt-3 space-y-2">
+                  {hostel.tenants.map((tenant) => (
+                    <div
+                      key={tenant.tenantId}
+                      className="flex items-center justify-between rounded-2xl border border-slate-200 p-3 text-sm"
+                    >
+                      <div>
+                        <p className="font-medium text-slate-900">{tenant.tenantName}</p>
+                        <p className="text-xs text-slate-500">
+                          Room {tenant.roomNumber} · Check-in:{' '}
+                          {new Date(tenant.checkInDate).toLocaleDateString()}
+                        </p>
+                      </div>
+                      <Badge variant="success">{tenant.status}</Badge>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )}
+
+            {/* Suspension details */}
+            {hostel.isSuspended && hostel.suspendedAt && (
+              <section className="rounded-2xl border border-red-100 bg-red-50 p-4">
+                <h3 className="font-semibold text-slate-950">Suspension details</h3>
+                <div className="mt-3 grid gap-3 sm:grid-cols-2 text-sm">
+                  <DetailItem
+                    label="Suspended at"
+                    value={new Date(hostel.suspendedAt).toLocaleString()}
+                  />
+                  <DetailItem
+                    label="Reason"
+                    value={hostel.suspensionReason || 'No reason provided'}
+                  />
+                </div>
+              </section>
+            )}
+
+            {/* Action row */}
+            <div className="flex flex-wrap gap-3 border-t border-slate-100 pt-2">
+              {hostel.status === 'ACTIVE' && (
+                <Button label="Suspend hostel" variant="danger" onClick={onSuspend} />
+              )}
+              {hostel.status === 'SUSPENDED' && (
+                <Button label="Reactivate hostel" variant="success" onClick={onReactivate} />
+              )}
+              {hostel.status === 'PENDING_APPROVAL' && (
+                <Button label="Approve hostel" variant="success" onClick={onApprove} />
+              )}
+              <Button label="Close" variant="secondary" onClick={onClose} />
+            </div>
+          </div>
+        ) : null}
+      </div>
+    </CenteredModal>
+  )
+}
+
+// ─── Approve Modal ────────────────────────────────────────────────────────────
+
+function ApproveModal({ hostel, submitting, onClose, onConfirm }) {
+  if (!hostel) return null
+  return (
+    <CenteredModal open onClose={submitting ? undefined : onClose} maxWidth="max-w-lg">
+      <div className="rounded-3xl bg-white p-6 shadow-2xl">
+        <p className="text-xs font-bold uppercase tracking-[0.22em] text-sky-600">Hostel approval</p>
+        <h2 className="mt-1 text-2xl font-bold text-slate-950">Approve {hostel.hostelName}?</h2>
+        <p className="mt-3 text-sm leading-6 text-slate-600">
+          This will make the hostel visible and active on the platform.
+        </p>
+        <div className="mt-5 flex justify-end gap-3">
+          <Button label="Cancel" variant="secondary" onClick={onClose} disabled={submitting} />
+          <Button label="Approve" variant="success" onClick={onConfirm} loading={submitting} />
+        </div>
+      </div>
+    </CenteredModal>
+  )
+}
+
+// ─── Suspend / Reactivate Modal ───────────────────────────────────────────────
+
+function ActionModal({ mode, hostel, reason, setReason, submitting, onClose, onConfirm }) {
+  if (!hostel || !mode) return null
+  const isSuspend = mode === 'suspend'
+  const verb = isSuspend ? 'Suspend' : 'Reactivate'
+  const variant = isSuspend ? 'danger' : 'success'
+  return (
+    <CenteredModal open onClose={submitting ? undefined : onClose} maxWidth="max-w-lg">
+      <div className="rounded-3xl bg-white p-6 shadow-2xl">
+        <p className="text-xs font-bold uppercase tracking-[0.22em] text-sky-600">Hostel management</p>
+        <h2 className="mt-1 text-2xl font-bold text-slate-950">
+          {verb} {hostel.hostelName}?
+        </h2>
+        <p className="mt-3 text-sm leading-6 text-slate-600">
+          {isSuspend
+            ? 'Suspending this hostel will restrict its visibility. Active tenants will not be removed.'
+            : 'Reactivating this hostel will restore its visibility on the platform.'}
+        </p>
+        <label className="mt-5 block space-y-2">
+          <span className="text-sm font-medium text-slate-700">
+            Reason <span className="text-slate-400">(required)</span>
+          </span>
+          <textarea
+            value={reason}
+            maxLength={1000}
+            onChange={(e) => setReason(e.target.value)}
+            placeholder={isSuspend ? 'Why is this hostel being suspended?' : 'Why is this hostel being reactivated?'}
+            className="min-h-28 w-full rounded-2xl border border-slate-200 p-3 text-sm outline-none transition focus:border-sky-400 focus:ring-4 focus:ring-sky-100"
+          />
+        </label>
+        <div className="mt-5 flex justify-end gap-3">
+          <Button label="Cancel" variant="secondary" onClick={onClose} disabled={submitting} />
+          <Button
+            label={verb}
+            variant={variant}
+            onClick={onConfirm}
+            loading={submitting}
+            disabled={!reason.trim()}
+          />
+        </div>
+      </div>
+    </CenteredModal>
+  )
+}
+
+// ─── Main Page ────────────────────────────────────────────────────────────────
+
+export default function AdminHostels() {
   const [hostels, setHostels] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
-  const [successMessage, setSuccessMessage] = useState('')
-  const [selectedHostel, setSelectedHostel] = useState(null)
-  const [showDetailModal, setShowDetailModal] = useState(false)
-  const [showApproveModal, setShowApproveModal] = useState(false)
-  const [showSuspendModal, setShowSuspendModal] = useState(false)
-  const [showReactivateModal, setShowReactivateModal] = useState(false)
-  const [suspendReason, setSuspendReason] = useState('')
-  const [reactivateReason, setReactivateReason] = useState('')
-  const [detailLoading, setDetailLoading] = useState(false)
-  const [detailError, setDetailError] = useState('')
+  const [notice, setNotice] = useState('')
 
-  // Filter and search state
+  // filters
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('ACTIVE')
   const [sortBy, setSortBy] = useState('created_at')
   const [sortDir, setSortDir] = useState('DESC')
   const [currentPage, setCurrentPage] = useState(0)
-  const [pageSize, setPageSize] = useState(10)
+  const [pageSize] = useState(10)
   const [totalPages, setTotalPages] = useState(0)
   const [totalElements, setTotalElements] = useState(0)
 
-  // Fetch hostels list
+  // detail modal
+  const [detailHostel, setDetailHostel] = useState(null)
+  const [detailLoading, setDetailLoading] = useState(false)
+  const [detailError, setDetailError] = useState('')
+
+  // action modals
+  const [actionMode, setActionMode] = useState(null)   // 'suspend' | 'reactivate' | 'approve'
+  const [actionHostel, setActionHostel] = useState(null)
+  const [actionReason, setActionReason] = useState('')
+  const [submitting, setSubmitting] = useState(false)
+
+  // ── data fetching ──────────────────────────────────────────────────────────
+
   const fetchHostels = async (page = 0) => {
     try {
       setLoading(true)
       setError('')
-      
-      let response
-      if (statusFilter && statusFilter !== '') {
-        response = await adminHostelService.getHostelsByStatus(statusFilter, {
-          search: search || undefined,
-          page,
-          pageSize,
-          sortBy,
-          sortDir,
-        })
-      } else {
-        response = await adminHostelService.listHostels({
-          search: search || undefined,
-          page,
-          pageSize,
-          sortBy,
-          sortDir,
-        })
-      }
-      
-      if (response.data?.data) {
-        const data = response.data.data
-        setHostels(data.hostels || [])
-        setTotalPages(data.totalPages || 0)
-        setTotalElements(data.totalElements || 0)
-        setCurrentPage(data.currentPage || page)
+      const params = { search: search || undefined, page, pageSize, sortBy, sortDir }
+      const response = statusFilter
+        ? await adminHostelService.getHostelsByStatus(statusFilter, params)
+        : await adminHostelService.listHostels(params)
+
+      const payload = response.data?.data
+      if (payload) {
+        setHostels(payload.hostels || [])
+        setTotalPages(payload.totalPages || 0)
+        setTotalElements(payload.totalElements || 0)
+        setCurrentPage(payload.currentPage ?? page)
       }
     } catch (err) {
-      setError(err.response?.data?.message || 'Failed to load hostels')
-      console.error('Hostels list error:', err)
+      setError(err.response?.data?.message || 'Failed to load hostels.')
     } finally {
       setLoading(false)
     }
   }
 
-  // Fetch hostel details
-  const fetchHostelDetail = async (hostelId) => {
+  useEffect(() => { fetchHostels(0) }, [search, statusFilter, sortBy, sortDir, pageSize])
+
+  useEffect(() => {
+    if (!notice) return
+    const t = setTimeout(() => setNotice(''), 5000)
+    return () => clearTimeout(t)
+  }, [notice])
+
+  const openDetail = async (hostelId) => {
+    setDetailHostel(null)
+    setDetailError('')
+    setDetailLoading(true)
     try {
-      setDetailLoading(true)
-      setDetailError('')
       const response = await adminHostelService.getHostelDetail(hostelId)
-      setSelectedHostel(response.data?.data)
-      setShowDetailModal(true)
+      setDetailHostel(response.data?.data)
     } catch (err) {
-      setDetailError(err.response?.data?.message || 'Failed to load hostel details')
-      console.error('Hostel detail error:', err)
+      setDetailError(err.response?.data?.message || 'Failed to load hostel details.')
     } finally {
       setDetailLoading(false)
     }
   }
 
-  // Handle approve hostel
-  const handleApproveHostel = async () => {
-    if (!selectedHostel) return
+  // ── action handlers ────────────────────────────────────────────────────────
 
+  const startAction = (mode, hostel) => {
+    setActionMode(mode)
+    setActionHostel(hostel)
+    setActionReason('')
+    setDetailHostel(null)   // close detail modal if open
+  }
+
+  const handleApprove = async () => {
+    if (!actionHostel) return
     try {
-      setLoading(true)
-      await adminHostelService.approveHostel(selectedHostel.hostelId, '')
-      setSuccessMessage(`Hostel "${selectedHostel.hostelName}" has been approved successfully`)
-      setShowApproveModal(false)
+      setSubmitting(true)
+      await adminHostelService.approveHostel(actionHostel.hostelId, '')
+      setNotice(`Hostel "${actionHostel.hostelName}" approved successfully.`)
+      setActionMode(null)
       fetchHostels(currentPage)
     } catch (err) {
-      setError(err.response?.data?.message || 'Failed to approve hostel')
+      setError(err.response?.data?.message || 'Failed to approve hostel.')
     } finally {
-      setLoading(false)
+      setSubmitting(false)
     }
   }
 
-  // Handle suspend hostel
-  const handleSuspendHostel = async () => {
-    if (!selectedHostel || !suspendReason.trim()) {
-      setError('Please provide a reason for suspension')
-      return
-    }
-
+  const handleAction = async () => {
+    if (!actionHostel || !actionReason.trim()) return
     try {
-      setLoading(true)
-      await adminHostelService.suspendHostel(selectedHostel.hostelId, suspendReason)
-      setSuccessMessage(`Hostel "${selectedHostel.hostelName}" has been suspended successfully`)
-      setShowSuspendModal(false)
-      setSuspendReason('')
+      setSubmitting(true)
+      if (actionMode === 'suspend') {
+        await adminHostelService.suspendHostel(actionHostel.hostelId, actionReason)
+        setNotice(`Hostel "${actionHostel.hostelName}" suspended.`)
+      } else {
+        await adminHostelService.reactivateHostel(actionHostel.hostelId, actionReason)
+        setNotice(`Hostel "${actionHostel.hostelName}" reactivated.`)
+      }
+      setActionMode(null)
       fetchHostels(currentPage)
     } catch (err) {
-      setError(err.response?.data?.message || 'Failed to suspend hostel')
+      setError(err.response?.data?.message || `Failed to ${actionMode} hostel.`)
     } finally {
-      setLoading(false)
+      setSubmitting(false)
     }
   }
 
-  // Handle reactivate hostel
-  const handleReactivateHostel = async () => {
-    if (!selectedHostel || !reactivateReason.trim()) {
-      setError('Please provide a reason for reactivation')
-      return
-    }
+  const clearFilters = () => { setSearch(''); setStatusFilter('ACTIVE'); setSortBy('created_at'); setSortDir('DESC'); setCurrentPage(0) }
 
-    try {
-      setLoading(true)
-      await adminHostelService.reactivateHostel(selectedHostel.hostelId, reactivateReason)
-      setSuccessMessage(`Hostel "${selectedHostel.hostelName}" has been reactivated successfully`)
-      setShowReactivateModal(false)
-      setReactivateReason('')
-      fetchHostels(currentPage)
-    } catch (err) {
-      setError(err.response?.data?.message || 'Failed to reactivate hostel')
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  // Initial load and updates
-  useEffect(() => {
-    fetchHostels(0)
-  }, [search, statusFilter, sortBy, sortDir, pageSize])
-
-  // Clear success message after 5 seconds
-  useEffect(() => {
-    if (successMessage) {
-      const timer = setTimeout(() => setSuccessMessage(''), 5000)
-      return () => clearTimeout(timer)
-    }
-  }, [successMessage])
-
-  const statusOptions = [
-    { value: 'ACTIVE', label: 'Active' },
-    { value: 'SUSPENDED', label: 'Suspended' },
-    { value: 'PENDING_APPROVAL', label: 'Pending Approval' },
-  ]
-
-  const sortByOptions = [
-    { value: 'created_at', label: 'Date Created' },
-    { value: 'name', label: 'Hostel Name' },
-    { value: 'occupancy_rate', label: 'Occupancy Rate' },
-  ]
-
-  if (loading && hostels.length === 0) {
-    return (
-      <div className="space-y-6">
-        <PageHeader title="Hostels" subtitle="Monitor all hostels across the platform" />
-        <div className="space-y-3">
-          {[...Array(5)].map((_, i) => (
-            <div key={i} className="h-16 bg-slate-200 rounded-lg animate-pulse" />
-          ))}
-        </div>
-      </div>
-    )
-  }
-
-  const getStatusBadgeVariant = (status) => {
-    return status === 'ACTIVE' ? 'success' : status === 'SUSPENDED' ? 'danger' : 'warning'
-  }
-
-  const getStatusDisplay = (status) => {
-    return status === 'ACTIVE' ? 'ACTIVE' : status === 'SUSPENDED' ? 'SUSPENDED' : 'PENDING APPROVAL'
-  }
+  // ── render ─────────────────────────────────────────────────────────────────
 
   return (
     <div className="space-y-6">
-      {/* Header */}
       <PageHeader
+        eyebrow="Management"
         title="Hostels"
-        subtitle="Monitor all hostels across the platform"
+        description="Monitor all hostels across the platform, manage approvals, and take administrative action."
       />
 
-      {/* Messages */}
-      {error && <Alert tone="error">{error}</Alert>}
-      {successMessage && <Alert tone="success">{successMessage}</Alert>}
+      {error  && <Alert type="error"   onClose={() => setError('')}>{error}</Alert>}
+      {notice && <Alert type="success" onClose={() => setNotice('')}>{notice}</Alert>}
 
-      {/* Filters and Search */}
-      <div className="bg-white rounded-lg border border-slate-200 p-6 space-y-4">
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-5">
+      {/* Filters */}
+      <div className="rounded-3xl border border-slate-200 bg-white p-4 shadow-sm">
+        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
           <InputField
             label="Search"
             placeholder="Hostel name or owner"
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => { setSearch(e.target.value); setCurrentPage(0) }}
           />
           <SelectField
             label="Status"
-            options={statusOptions}
             value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
+            onChange={(e) => { setStatusFilter(e.target.value); setCurrentPage(0) }}
+            placeholder="All statuses"
+            options={[
+              { value: 'ACTIVE',           label: 'Active' },
+              { value: 'SUSPENDED',        label: 'Suspended' },
+              { value: 'PENDING_APPROVAL', label: 'Pending approval' },
+            ]}
           />
           <SelectField
-            label="Sort By"
-            options={sortByOptions}
+            label="Sort by"
             value={sortBy}
             onChange={(e) => setSortBy(e.target.value)}
+            options={[
+              { value: 'created_at',    label: 'Date created' },
+              { value: 'name',          label: 'Hostel name' },
+              { value: 'occupancy_rate',label: 'Occupancy rate' },
+            ]}
           />
           <SelectField
             label="Order"
-            options={[
-              { value: 'ASC', label: 'Ascending' },
-              { value: 'DESC', label: 'Descending' },
-            ]}
             value={sortDir}
             onChange={(e) => setSortDir(e.target.value)}
+            options={[
+              { value: 'DESC', label: 'Newest first' },
+              { value: 'ASC',  label: 'Oldest first' },
+            ]}
           />
         </div>
-        <div className="flex items-center justify-between">
-          <p className="text-sm text-slate-600">
-            Showing {hostels.length} of {totalElements} hostels
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-3">
+          <p className="text-xs text-slate-500">
+            Showing results filtered by status. Use "All statuses" to see every hostel regardless of state.
           </p>
-          <SelectField
-            label="Page Size"
-            options={[
-              { value: '5', label: '5' },
-              { value: '10', label: '10' },
-              { value: '25', label: '25' },
-              { value: '50', label: '50' },
-            ]}
-            value={pageSize.toString()}
-            onChange={(e) => setPageSize(parseInt(e.target.value))}
-          />
+          <Button label="Clear filters" size="sm" variant="ghost" onClick={clearFilters} />
         </div>
       </div>
 
-      {/* Hostels List */}
-      {hostels.length === 0 ? (
+      {/* Content */}
+      {loading ? (
+        <Skeleton className="h-96" />
+      ) : hostels.length === 0 ? (
         <EmptyState
           title="No hostels found"
-          description="Try adjusting your filters or search criteria"
+          description="Adjust the filters or search for another hostel."
         />
       ) : (
-        <div className="space-y-4">
-          {/* Table View for Desktop */}
-          <div className="hidden md:block overflow-x-auto rounded-lg border border-slate-200">
-            <table className="w-full">
-              <thead className="bg-slate-50 border-b border-slate-200">
-                <tr>
-                  <th className="px-6 py-3 text-left text-sm font-semibold text-slate-900">Hostel Name</th>
-                  <th className="px-6 py-3 text-left text-sm font-semibold text-slate-900">Owner</th>
-                  <th className="px-6 py-3 text-left text-sm font-semibold text-slate-900">Rooms/Beds</th>
-                  <th className="px-6 py-3 text-left text-sm font-semibold text-slate-900">Occupancy</th>
-                  <th className="px-6 py-3 text-left text-sm font-semibold text-slate-900">Tenants</th>
-                  <th className="px-6 py-3 text-left text-sm font-semibold text-slate-900">Status</th>
-                  <th className="px-6 py-3 text-left text-sm font-semibold text-slate-900">Created</th>
-                  <th className="px-6 py-3 text-right text-sm font-semibold text-slate-900">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-200">
-                {hostels.map((hostel) => (
-                  <tr key={hostel.hostelId} className="hover:bg-slate-50">
-                    <td className="px-6 py-4 text-sm font-medium text-slate-900">{hostel.hostelName}</td>
-                    <td className="px-6 py-4 text-sm text-slate-600">{hostel.ownerName}</td>
-                    <td className="px-6 py-4 text-sm text-slate-600">
-                      {hostel.occupiedRooms}/{hostel.totalRooms} rooms • {hostel.occupiedBeds}/{hostel.totalBeds} beds
-                    </td>
-                    <td className="px-6 py-4 text-sm text-slate-600">
-                      {hostel.occupancyRate ? hostel.occupancyRate.toFixed(1) : 0}%
-                    </td>
-                    <td className="px-6 py-4 text-sm text-slate-600">{hostel.activeTenants}</td>
-                    <td className="px-6 py-4">
-                      <Badge variant={getStatusBadgeVariant(hostel.status)}>
-                        {getStatusDisplay(hostel.status)}
-                      </Badge>
-                    </td>
-                    <td className="px-6 py-4 text-sm text-slate-600">
-                      {new Date(hostel.createdAt).toLocaleDateString()}
-                    </td>
-                    <td className="px-6 py-4 text-right">
-                      <div className="flex items-center justify-end gap-2">
-                        <Button
-                          label="View"
-                          size="sm"
-                          onClick={() => fetchHostelDetail(hostel.hostelId)}
-                        />
-                        {hostel.status === 'ACTIVE' && (
-                          <Button
-                            label="Suspend"
-                            size="sm"
-                            tone="danger"
-                            onClick={() => {
-                              setSelectedHostel(hostel)
-                              setShowSuspendModal(true)
-                            }}
-                          />
-                        )}
-                        {hostel.status === 'SUSPENDED' && (
-                          <Button
-                            label="Reactivate"
-                            size="sm"
-                            tone="success"
-                            onClick={() => {
-                              setSelectedHostel(hostel)
-                              setShowReactivateModal(true)
-                            }}
-                          />
-                        )}
-                        {hostel.status === 'PENDING_APPROVAL' && (
-                          <Button
-                            label="Approve"
-                            size="sm"
-                            tone="success"
-                            onClick={() => {
-                              setSelectedHostel(hostel)
-                              setShowApproveModal(true)
-                            }}
-                          />
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+        <div className="overflow-x-auto rounded-3xl border border-slate-200 bg-white shadow-sm">
+          {/* Table header row */}
+          <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
+            <p className="font-semibold text-slate-950">
+              {totalElements.toLocaleString('en-IN')} matching hostel{totalElements === 1 ? '' : 's'}
+            </p>
+            <p className="text-sm text-slate-500">
+              Page {currentPage + 1} of {Math.max(totalPages, 1)}
+            </p>
           </div>
 
-          {/* Card View for Mobile */}
-          <div className="md:hidden space-y-4">
-            {hostels.map((hostel) => (
-              <div key={hostel.hostelId} className="rounded-lg border border-slate-200 bg-white p-4 space-y-3">
-                <div className="flex items-start justify-between">
-                  <div>
-                    <h3 className="font-semibold text-slate-900">{hostel.hostelName}</h3>
-                    <p className="text-sm text-slate-600">{hostel.ownerName}</p>
-                  </div>
-                  <Badge variant={getStatusBadgeVariant(hostel.status)}>
-                    {getStatusDisplay(hostel.status)}
-                  </Badge>
-                </div>
-                <div className="grid grid-cols-2 gap-2 text-sm">
-                  <div>
-                    <p className="text-slate-600">Rooms/Beds</p>
-                    <p className="font-medium text-slate-900">
-                      {hostel.occupiedRooms}/{hostel.totalRooms} • {hostel.occupiedBeds}/{hostel.totalBeds}
-                    </p>
-                  </div>
-                  <div>
-                    <p className="text-slate-600">Occupancy</p>
-                    <p className="font-medium text-slate-900">{hostel.occupancyRate ? hostel.occupancyRate.toFixed(1) : 0}%</p>
-                  </div>
-                  <div>
-                    <p className="text-slate-600">Tenants</p>
-                    <p className="font-medium text-slate-900">{hostel.activeTenants}</p>
-                  </div>
-                  <div>
-                    <p className="text-slate-600">Created</p>
-                    <p className="font-medium text-slate-900">
-                      {new Date(hostel.createdAt).toLocaleDateString()}
-                    </p>
-                  </div>
-                </div>
-                <div className="flex gap-2">
-                  <Button
-                    label="View"
-                    size="sm"
-                    onClick={() => fetchHostelDetail(hostel.hostelId)}
-                  />
-                  {hostel.status === 'ACTIVE' && (
-                    <Button
-                      label="Suspend"
-                      size="sm"
-                      tone="danger"
-                      onClick={() => {
-                        setSelectedHostel(hostel)
-                        setShowSuspendModal(true)
-                      }}
-                    />
-                  )}
-                  {hostel.status === 'SUSPENDED' && (
-                    <Button
-                      label="Reactivate"
-                      size="sm"
-                      tone="success"
-                      onClick={() => {
-                        setSelectedHostel(hostel)
-                        setShowReactivateModal(true)
-                      }}
-                    />
-                  )}
-                  {hostel.status === 'PENDING_APPROVAL' && (
-                    <Button
-                      label="Approve"
-                      size="sm"
-                      tone="success"
-                      onClick={() => {
-                        setSelectedHostel(hostel)
-                        setShowApproveModal(true)
-                      }}
-                    />
-                  )}
-                </div>
-              </div>
-            ))}
-          </div>
+          {/* Desktop table */}
+          <table className="w-full min-w-[900px] text-left text-sm">
+            <thead className="border-b border-slate-200 bg-slate-50 text-slate-600">
+              <tr>
+                <th className="px-5 py-4 font-semibold">Hostel</th>
+                <th className="px-5 py-4 font-semibold">Owner</th>
+                <th className="px-5 py-4 font-semibold">Rooms / Beds</th>
+                <th className="px-5 py-4 font-semibold">Occupancy</th>
+                <th className="px-5 py-4 font-semibold">Tenants</th>
+                <th className="px-5 py-4 font-semibold">Status</th>
+                <th className="px-5 py-4 font-semibold">Created</th>
+                <th className="px-5 py-4 text-right font-semibold">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {hostels.map((hostel) => (
+                <tr key={hostel.hostelId} className="hover:bg-slate-50/70">
+                  <td className="px-5 py-4">
+                    <p className="font-semibold text-slate-950">{hostel.hostelName}</p>
+                  </td>
+                  <td className="px-5 py-4 text-slate-700">{hostel.ownerName}</td>
+                  <td className="px-5 py-4 text-slate-700">
+                    {hostel.occupiedRooms}/{hostel.totalRooms} rooms
+                    <span className="mx-1 text-slate-400">·</span>
+                    {hostel.occupiedBeds}/{hostel.totalBeds} beds
+                  </td>
+                  <td className="px-5 py-4 text-slate-700">
+                    {hostel.occupancyRate ? hostel.occupancyRate.toFixed(1) : 0}%
+                  </td>
+                  <td className="px-5 py-4 text-slate-700">{hostel.activeTenants}</td>
+                  <td className="px-5 py-4">
+                    <Badge variant={statusVariant(hostel.status)}>
+                      {statusLabel(hostel.status)}
+                    </Badge>
+                  </td>
+                  <td className="px-5 py-4 text-slate-700">
+                    {hostel.createdAt ? new Date(hostel.createdAt).toLocaleDateString() : '—'}
+                  </td>
+                  <td className="px-5 py-4">
+                    <div className="flex items-center justify-end gap-2">
+                      <Button
+                        label="View"
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => openDetail(hostel.hostelId)}
+                      />
+                      {hostel.status === 'ACTIVE' && (
+                        <Button
+                          label="Suspend"
+                          size="sm"
+                          variant="danger"
+                          onClick={() => startAction('suspend', hostel)}
+                        />
+                      )}
+                      {hostel.status === 'SUSPENDED' && (
+                        <Button
+                          label="Reactivate"
+                          size="sm"
+                          variant="success"
+                          onClick={() => startAction('reactivate', hostel)}
+                        />
+                      )}
+                      {hostel.status === 'PENDING_APPROVAL' && (
+                        <Button
+                          label="Approve"
+                          size="sm"
+                          variant="success"
+                          onClick={() => startAction('approve', hostel)}
+                        />
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       )}
 
       {/* Pagination */}
       {totalPages > 1 && (
-        <div className="flex items-center justify-center gap-2">
-          <Button
-            label="Previous"
-            onClick={() => fetchHostels(currentPage - 1)}
-            disabled={currentPage === 0}
-          />
-          <span className="text-sm text-slate-600">
+        <div className="flex items-center justify-end gap-3">
+          <span className="text-sm text-slate-500">
             Page {currentPage + 1} of {totalPages}
           </span>
           <Button
+            label="Previous"
+            size="sm"
+            variant="secondary"
+            disabled={currentPage === 0}
+            onClick={() => { fetchHostels(currentPage - 1) }}
+          />
+          <Button
             label="Next"
-            onClick={() => fetchHostels(currentPage + 1)}
+            size="sm"
+            variant="secondary"
             disabled={currentPage >= totalPages - 1}
+            onClick={() => { fetchHostels(currentPage + 1) }}
           />
         </div>
       )}
 
-      {/* Hostel Detail Modal */}
-      {showDetailModal && selectedHostel && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50">
-          <div className="w-full max-w-4xl rounded-lg bg-white p-6 space-y-6 max-h-[90vh] overflow-y-auto">
-            <div className="flex items-start justify-between">
-              <div>
-                <h2 className="text-2xl font-bold text-slate-900">{selectedHostel.hostelName}</h2>
-                <p className="text-slate-600">{selectedHostel.hostelAddress}</p>
-              </div>
-              <button
-                onClick={() => {
-                  setShowDetailModal(false)
-                  setSelectedHostel(null)
-                }}
-                className="text-2xl text-slate-400 hover:text-slate-600"
-              >
-                ✕
-              </button>
-            </div>
-
-            {detailError && <Alert tone="error">{detailError}</Alert>}
-
-            {detailLoading ? (
-              <div className="space-y-3">
-                {[...Array(5)].map((_, i) => (
-                  <div key={i} className="h-12 bg-slate-200 rounded-lg animate-pulse" />
-                ))}
-              </div>
-            ) : (
-              <>
-                {/* Basic Info */}
-                <section className="space-y-4 border-t border-slate-200 pt-6">
-                  <h3 className="font-semibold text-slate-900">Basic Information</h3>
-                  <div className="grid gap-4 md:grid-cols-2">
-                    <div>
-                      <p className="text-sm text-slate-600">Owner</p>
-                      <p className="font-medium text-slate-900">{selectedHostel.ownerName}</p>
-                      <p className="text-sm text-slate-600">{selectedHostel.ownerPhoneNumber}</p>
-                    </div>
-                    <div>
-                      <p className="text-sm text-slate-600">Status</p>
-                      <Badge variant={getStatusBadgeVariant(selectedHostel.status)}>
-                        {getStatusDisplay(selectedHostel.status)}
-                      </Badge>
-                    </div>
-                    <div>
-                      <p className="text-sm text-slate-600">Created</p>
-                      <p className="font-medium text-slate-900">
-                        {new Date(selectedHostel.createdAt).toLocaleString()}
-                      </p>
-                    </div>
-                  </div>
-                </section>
-
-                {/* Occupancy Stats */}
-                <section className="space-y-4 border-t border-slate-200 pt-6">
-                  <h3 className="font-semibold text-slate-900">Occupancy Statistics</h3>
-                  <div className="grid gap-4 md:grid-cols-4">
-                    <div className="bg-blue-50 rounded-lg p-4">
-                      <p className="text-sm text-slate-600">Rooms</p>
-                      <p className="text-2xl font-bold text-blue-600">
-                        {selectedHostel.occupiedRooms}/{selectedHostel.totalRooms}
-                      </p>
-                      <p className="text-xs text-slate-600">
-                        {selectedHostel.occupancyRate ? selectedHostel.occupancyRate.toFixed(1) : 0}%
-                      </p>
-                    </div>
-                    <div className="bg-green-50 rounded-lg p-4">
-                      <p className="text-sm text-slate-600">Beds</p>
-                      <p className="text-2xl font-bold text-green-600">
-                        {selectedHostel.occupiedBeds}/{selectedHostel.totalBeds}
-                      </p>
-                    </div>
-                    <div className="bg-purple-50 rounded-lg p-4">
-                      <p className="text-sm text-slate-600">Active Tenants</p>
-                      <p className="text-2xl font-bold text-purple-600">{selectedHostel.activeTenants}</p>
-                    </div>
-                    <div className="bg-orange-50 rounded-lg p-4">
-                      <p className="text-sm text-slate-600">Agreements</p>
-                      <p className="text-2xl font-bold text-orange-600">{selectedHostel.activeAgreements}</p>
-                    </div>
-                  </div>
-                </section>
-
-                {/* Rooms List */}
-                {selectedHostel.rooms && selectedHostel.rooms.length > 0 && (
-                  <section className="space-y-4 border-t border-slate-200 pt-6">
-                    <h3 className="font-semibold text-slate-900">Rooms ({selectedHostel.rooms.length})</h3>
-                    <div className="grid gap-2 md:grid-cols-2">
-                      {selectedHostel.rooms.map((room) => (
-                        <div key={room.roomId} className="flex items-center justify-between rounded-lg border border-slate-200 p-3">
-                          <div>
-                            <p className="font-medium text-slate-900">Room {room.roomNumber}</p>
-                            <p className="text-xs text-slate-600">
-                              Floor {room.floor} • {room.roomType || 'N/A'}
-                            </p>
-                          </div>
-                          <div className="text-right">
-                            <p className="font-medium text-slate-900">{room.occupiedBeds}/{room.totalBeds}</p>
-                            <p className="text-xs text-slate-600">beds</p>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </section>
-                )}
-
-                {/* Tenants List */}
-                {selectedHostel.tenants && selectedHostel.tenants.length > 0 && (
-                  <section className="space-y-4 border-t border-slate-200 pt-6">
-                    <h3 className="font-semibold text-slate-900">Active Tenants ({selectedHostel.tenants.length})</h3>
-                    <div className="space-y-2">
-                      {selectedHostel.tenants.map((tenant) => (
-                        <div key={tenant.tenantId} className="flex items-center justify-between rounded-lg border border-slate-200 p-3">
-                          <div>
-                            <p className="font-medium text-slate-900">{tenant.tenantName}</p>
-                            <p className="text-xs text-slate-600">
-                              Room {tenant.roomNumber} • Check-in: {new Date(tenant.checkInDate).toLocaleDateString()}
-                            </p>
-                          </div>
-                          <Badge variant="success">{tenant.status}</Badge>
-                        </div>
-                      ))}
-                    </div>
-                  </section>
-                )}
-
-                {/* Suspension Info */}
-                {selectedHostel.isSuspended && selectedHostel.suspendedAt && (
-                  <section className="space-y-4 border-t border-slate-200 pt-6">
-                    <h3 className="font-semibold text-slate-900">Suspension Details</h3>
-                    <div className="grid gap-4 md:grid-cols-2">
-                      <div>
-                        <p className="text-sm text-slate-600">Suspended At</p>
-                        <p className="font-medium text-slate-900">
-                          {new Date(selectedHostel.suspendedAt).toLocaleString()}
-                        </p>
-                      </div>
-                      <div>
-                        <p className="text-sm text-slate-600">Reason</p>
-                        <p className="font-medium text-slate-900">
-                          {selectedHostel.suspensionReason || 'No reason provided'}
-                        </p>
-                      </div>
-                    </div>
-                  </section>
-                )}
-
-                {/* Actions */}
-                <div className="flex gap-3 border-t border-slate-200 pt-6">
-                  {selectedHostel.status === 'ACTIVE' && (
-                    <Button
-                      label="Suspend Hostel"
-                      tone="danger"
-                      onClick={() => {
-                        setShowDetailModal(false)
-                        setShowSuspendModal(true)
-                      }}
-                    />
-                  )}
-                  {selectedHostel.status === 'SUSPENDED' && (
-                    <Button
-                      label="Reactivate Hostel"
-                      tone="success"
-                      onClick={() => {
-                        setShowDetailModal(false)
-                        setShowReactivateModal(true)
-                      }}
-                    />
-                  )}
-                  {selectedHostel.status === 'PENDING_APPROVAL' && (
-                    <Button
-                      label="Approve Hostel"
-                      tone="success"
-                      onClick={() => {
-                        setShowDetailModal(false)
-                        setShowApproveModal(true)
-                      }}
-                    />
-                  )}
-                  <Button
-                    label="Close"
-                    onClick={() => {
-                      setShowDetailModal(false)
-                      setSelectedHostel(null)
-                    }}
-                  />
-                </div>
-              </>
-            )}
-          </div>
-        </div>
+      {/* Detail modal */}
+      {(detailLoading || detailHostel || detailError) && (
+        <HostelDetailModal
+          hostel={detailHostel}
+          loading={detailLoading}
+          error={detailError}
+          onClose={() => { setDetailHostel(null); setDetailLoading(false); setDetailError('') }}
+          onSuspend={() => startAction('suspend', detailHostel)}
+          onReactivate={() => startAction('reactivate', detailHostel)}
+          onApprove={() => startAction('approve', detailHostel)}
+        />
       )}
 
-      {/* Approve Modal */}
-      {showApproveModal && selectedHostel && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50">
-          <div className="w-full max-w-md rounded-lg bg-white p-6 space-y-4">
-            <h2 className="text-xl font-bold text-slate-900">Approve Hostel</h2>
-            <p className="text-slate-600">
-              Are you sure you want to approve <strong>{selectedHostel.hostelName}</strong>?
-            </p>
-            <div className="flex gap-3 border-t border-slate-200 pt-4">
-              <Button
-                label="Approve"
-                tone="success"
-                onClick={handleApproveHostel}
-              />
-              <Button
-                label="Cancel"
-                onClick={() => {
-                  setShowApproveModal(false)
-                }}
-              />
-            </div>
-          </div>
-        </div>
+      {/* Approve modal */}
+      {actionMode === 'approve' && (
+        <ApproveModal
+          hostel={actionHostel}
+          submitting={submitting}
+          onClose={() => setActionMode(null)}
+          onConfirm={handleApprove}
+        />
       )}
 
-      {/* Suspend Modal */}
-      {showSuspendModal && selectedHostel && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50">
-          <div className="w-full max-w-md rounded-lg bg-white p-6 space-y-4">
-            <h2 className="text-xl font-bold text-slate-900">Suspend Hostel</h2>
-            <p className="text-slate-600">
-              Are you sure you want to suspend <strong>{selectedHostel.hostelName}</strong>?
-            </p>
-            <InputField
-              label="Reason for Suspension"
-              placeholder="Enter reason..."
-              value={suspendReason}
-              onChange={(e) => setSuspendReason(e.target.value)}
-            />
-            <div className="flex gap-3 border-t border-slate-200 pt-4">
-              <Button
-                label="Suspend"
-                tone="danger"
-                onClick={handleSuspendHostel}
-                disabled={!suspendReason.trim()}
-              />
-              <Button
-                label="Cancel"
-                onClick={() => {
-                  setShowSuspendModal(false)
-                  setSuspendReason('')
-                }}
-              />
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Reactivate Modal */}
-      {showReactivateModal && selectedHostel && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50">
-          <div className="w-full max-w-md rounded-lg bg-white p-6 space-y-4">
-            <h2 className="text-xl font-bold text-slate-900">Reactivate Hostel</h2>
-            <p className="text-slate-600">
-              Are you sure you want to reactivate <strong>{selectedHostel.hostelName}</strong>?
-            </p>
-            <InputField
-              label="Reason for Reactivation"
-              placeholder="Enter reason..."
-              value={reactivateReason}
-              onChange={(e) => setReactivateReason(e.target.value)}
-            />
-            <div className="flex gap-3 border-t border-slate-200 pt-4">
-              <Button
-                label="Reactivate"
-                tone="success"
-                onClick={handleReactivateHostel}
-                disabled={!reactivateReason.trim()}
-              />
-              <Button
-                label="Cancel"
-                onClick={() => {
-                  setShowReactivateModal(false)
-                  setReactivateReason('')
-                }}
-              />
-            </div>
-          </div>
-        </div>
+      {/* Suspend / Reactivate modal */}
+      {(actionMode === 'suspend' || actionMode === 'reactivate') && (
+        <ActionModal
+          mode={actionMode}
+          hostel={actionHostel}
+          reason={actionReason}
+          setReason={setActionReason}
+          submitting={submitting}
+          onClose={() => setActionMode(null)}
+          onConfirm={handleAction}
+        />
       )}
     </div>
   )
 }
-
-export default AdminHostels

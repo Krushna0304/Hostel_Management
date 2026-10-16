@@ -166,7 +166,7 @@ public class AdminAnalyticsService {
                     .message(expiringCount + " subscriptions expire within 30 days")
                     .severity("MEDIUM")
                     .createdAt(LocalDateTime.now())
-                    .actionUrl("/admin/subscriptions?filter=expiring")
+                    .actionUrl("/admin/owner-subscriptions?status=EXPIRING_SOON")
                     .build());
         }
 
@@ -180,7 +180,7 @@ public class AdminAnalyticsService {
                     .message(expiredCount + " subscriptions have expired")
                     .severity("HIGH")
                     .createdAt(LocalDateTime.now())
-                    .actionUrl("/admin/subscriptions?filter=expired")
+                    .actionUrl("/admin/owner-subscriptions?status=EXPIRED")
                     .build());
         }
 

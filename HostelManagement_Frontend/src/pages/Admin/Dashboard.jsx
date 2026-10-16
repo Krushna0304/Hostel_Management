@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { PageHeader, Button, Alert, EmptyState } from '../../components/ui'
 import StatCard from '../../components/StatCard'
 import adminDashboardService from '../../services/adminDashboardService'
 import './Dashboard.css'
 
 const AdminDashboard = () => {
+  const navigate = useNavigate()
   const [dashboard, setDashboard] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -179,7 +181,7 @@ const AdminDashboard = () => {
                       label="View"
                       size="sm"
                       className="ml-4"
-                      onClick={() => window.location.href = alert.actionUrl}
+                      onClick={() => navigate(alert.actionUrl)}
                     />
                   )}
                 </div>

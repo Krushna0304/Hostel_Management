@@ -80,9 +80,9 @@ app:
 payment:
   provider: ${PAYMENT_PROVIDER:razorpay}
   razorpay:
-    key-id: ${RAZORPAY_KEY_ID:rzp_test_placeholder}
-    key-secret: ${RAZORPAY_KEY_SECRET:placeholder_secret}
-    webhook-secret: ${RAZORPAY_WEBHOOK_SECRET:}
+    key-id: ${RAZORPAY_KEY_ID:rzp_test_S7mavZx4rKjEXU}
+    key-secret: ${RAZORPAY_KEY_SECRET:MXh52T3LvNSX3ISMOvfkhSec}
+    webhook-secret: ${RAZORPAY_WEBHOOK_SECRET:8s3Y_GaT2uU3S8b}
     currency: INR
     # Required in deployed environments. Rotate and supply it through the secret manager.
     encryption:

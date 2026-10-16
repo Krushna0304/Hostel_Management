@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import adminSubscriptionService from '../../services/adminSubscriptionService'
 import { Alert, Badge, Button, EmptyState, InputField, PageHeader, SelectField, Skeleton } from '../../components/ui'
 import { useAdminPreferences } from '../../contexts/AdminPreferencesContext'
@@ -9,6 +9,7 @@ const formatMoney = (amount) => `₹${Number(amount || 0).toLocaleString('en-IN'
 
 export default function OwnerSubscriptions() {
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
   const { preferences, formatDate } = useAdminPreferences()
   const [data, setData] = useState(null)
   const [search, setSearch] = useState('')
@@ -17,6 +18,19 @@ export default function OwnerSubscriptions() {
   const [page, setPage] = useState(0)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+
+  // Pre-populate status filter from URL query param (e.g. from dashboard alert links)
+  useEffect(() => {
+    const paramStatus = searchParams.get('status')
+    if (!paramStatus) return
+    // Map backend URL values to the filter enum values used by this page
+    const statusMap = {
+      EXPIRING_SOON: 'EXPIRING',
+      EXPIRED: 'EXPIRED',
+    }
+    const mapped = statusMap[paramStatus]
+    if (mapped) setStatus(mapped)
+  }, []) // intentionally empty — run only once on mount
 
   useEffect(() => {
     let cancelled = false
@@ -49,7 +63,6 @@ export default function OwnerSubscriptions() {
         eyebrow="Subscription Operations"
         title="Owner Subscriptions"
         description="View the plan, version, lifecycle state, billing dates, and outstanding change for every owner."
-        secondaryAction={<Button label="Subscription activity" variant="secondary" onClick={() => navigate('/admin/subscription-activity')} />}
       />
       {error && <Alert type="error">{error}</Alert>}
       <div className="grid gap-3 rounded-3xl border border-slate-200 bg-white p-4 md:grid-cols-3">

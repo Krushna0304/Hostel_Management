@@ -183,7 +183,7 @@ export const adminNavigation = [
   {
     label: 'Subscription Activity',
     to: '/admin/subscription-activity',
-    icon: 'history',
+    icon: 'credit-card',
     description: 'Review subscription lifecycle events',
   },
   {
