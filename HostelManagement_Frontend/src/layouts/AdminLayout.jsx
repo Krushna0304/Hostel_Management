@@ -3,11 +3,54 @@ import { useNavigate, Outlet, useLocation } from 'react-router-dom'
 import { adminNavigation } from '../constants/navigation'
 import { Button } from '../components/ui'
 import { AdminPreferencesProvider } from '../contexts/AdminPreferencesContext'
+import {
+  ActivityIcon,
+  BellIcon,
+  BuildingIcon,
+  ChartIcon,
+  CreditCardIcon,
+  DocumentIcon,
+  HeadsetIcon,
+  HistoryIcon,
+  HomeIcon,
+  ProfileIcon,
+  ReceiptIcon,
+  ServerIcon,
+  SettingsIcon,
+  ShieldCheckIcon,
+  SlidersHorizontalIcon,
+  UsersIcon,
+  WalletIcon,
+} from '../components/icons/AppIcons'
+
+const iconMap = {
+  home: HomeIcon,
+  users: UsersIcon,
+  building: BuildingIcon,
+  'credit-card': CreditCardIcon,
+  document: DocumentIcon,
+  bell: BellIcon,
+  settings: SettingsIcon,
+  profile: ProfileIcon,
+  activity: ActivityIcon,
+  wallet: WalletIcon,
+  'file-text': DocumentIcon,
+  headset: HeadsetIcon,
+  chart: ChartIcon,
+  'chart-no-axes-combined': ChartIcon,
+  'shield-check': ShieldCheckIcon,
+  server: ServerIcon,
+  'user-round': ProfileIcon,
+  'sliders-horizontal': SlidersHorizontalIcon,
+  history: HistoryIcon,
+  receipt: ReceiptIcon,
+}
 
 const AdminLayout = () => {
   const navigate = useNavigate()
   const location = useLocation()
   const [sidebarOpen, setSidebarOpen] = useState(true)
+  const [mobileOpen, setMobileOpen] = useState(false)
   const [adminUser, setAdminUser] = useState(null)
   const [profileMenuOpen, setProfileMenuOpen] = useState(false)
 
@@ -16,6 +59,11 @@ const AdminLayout = () => {
     const username = localStorage.getItem('username') || 'Admin'
     setAdminUser({ username })
   }, [])
+
+  // Close mobile drawer on route change
+  useEffect(() => {
+    setMobileOpen(false)
+  }, [location.pathname])
 
   const handleLogout = () => {
     localStorage.removeItem('authToken')
@@ -29,22 +77,39 @@ const AdminLayout = () => {
   return (
     <AdminPreferencesProvider>
     <div className="flex h-screen bg-slate-50">
+
+      {/* Mobile overlay backdrop */}
+      {mobileOpen && (
+        <div
+          className="fixed inset-0 z-40 bg-slate-950/40 md:hidden"
+          onClick={() => setMobileOpen(false)}
+          aria-hidden="true"
+        />
+      )}
+
       {/* Sidebar */}
       <div
-        className={`${
-          sidebarOpen ? 'w-64' : 'w-20'
-        } bg-slate-900 text-white transition-all duration-300 overflow-y-auto`}
+        className={[
+          // base styles
+          'fixed inset-y-0 left-0 z-50 h-full bg-slate-900 text-white transition-all duration-300 overflow-y-auto',
+          // mobile: full width, slide in/out
+          'w-64',
+          mobileOpen ? 'translate-x-0' : '-translate-x-full',
+          // desktop: always visible, width toggled by sidebarOpen
+          sidebarOpen ? 'md:translate-x-0 md:w-64' : 'md:translate-x-0 md:w-20',
+        ].join(' ')}
       >
         {/* Logo/Header */}
         <div className="p-6 border-b border-slate-800">
           <div className="flex items-center justify-between">
-            <div className={`${!sidebarOpen && 'hidden'}`}>
+            <div className={`${!sidebarOpen && 'hidden md:hidden'}`}>
               <h1 className="text-xl font-bold">Admin Panel</h1>
               <p className="text-xs text-slate-400">Platform Management</p>
             </div>
+            {/* Desktop collapse toggle */}
             <button
               onClick={() => setSidebarOpen(!sidebarOpen)}
-              className="p-1 hover:bg-slate-800 rounded"
+              className="p-1 hover:bg-slate-800 rounded hidden md:block"
               title={sidebarOpen ? 'Collapse' : 'Expand'}
             >
               <svg
@@ -59,6 +124,16 @@ const AdminLayout = () => {
                   strokeWidth={2}
                   d={sidebarOpen ? 'M15 19l-7-7 7-7' : 'M9 5l7 7-7 7'}
                 />
+              </svg>
+            </button>
+            {/* Mobile close button */}
+            <button
+              onClick={() => setMobileOpen(false)}
+              className="p-1 hover:bg-slate-800 rounded md:hidden"
+              aria-label="Close navigation"
+            >
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
               </svg>
             </button>
           </div>
@@ -81,17 +156,12 @@ const AdminLayout = () => {
               }`}
               title={!sidebarOpen ? item.label : ''}
             >
-              <span className="text-lg">
-                {item.icon === 'home' && '🏠'}
-                {item.icon === 'users' && '👥'}
-                {item.icon === 'building' && '🏢'}
-                {item.icon === 'credit-card' && '💳'}
-                {item.icon === 'document' && '📄'}
-                {item.icon === 'bell' && '🔔'}
-                {item.icon === 'lock' && '🔐'}
-                {item.icon === 'settings' && '⚙️'}
-                {item.icon === 'profile' && '👤'}
-              </span>
+              {(() => {
+                const IconComponent = iconMap[item.icon]
+                return IconComponent
+                  ? <IconComponent className="h-5 w-5 shrink-0" />
+                  : <span className="h-5 w-5 shrink-0" />
+              })()}
               {sidebarOpen && (
                 <div className="ml-3">
                   <p className="text-sm font-medium">{item.label}</p>
@@ -104,9 +174,22 @@ const AdminLayout = () => {
       </div>
 
       {/* Main Content */}
-      <div className="flex-1 flex flex-col overflow-hidden">
+      <div className={`flex-1 flex flex-col overflow-hidden transition-all duration-300 ${
+        sidebarOpen ? 'md:ml-64' : 'md:ml-20'
+      }`}>
         {/* Header */}
         <header className="bg-white border-b border-slate-200 px-6 py-4 flex items-center justify-between">
+          {/* Hamburger — mobile only */}
+          <button
+            onClick={() => setMobileOpen(true)}
+            className="p-2 rounded-lg hover:bg-slate-100 transition-colors md:hidden"
+            aria-label="Open navigation"
+          >
+            <svg className="w-6 h-6 text-slate-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
+            </svg>
+          </button>
+
           <div>
             <h1 className="text-2xl font-bold text-slate-900">Admin Dashboard</h1>
             <p className="text-sm text-slate-500">Platform Administration & Management</p>
