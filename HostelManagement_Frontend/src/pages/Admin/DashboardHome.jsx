@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { PageHeader, Button, Alert, EmptyState } from '../../components/ui'
 import StatCard from '../../components/StatCard'
 import adminDashboardService from '../../services/adminDashboardService'
+import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts'
 import './Dashboard.css'
 
 const DashboardHome = () => {
@@ -209,10 +210,25 @@ const DashboardHome = () => {
                     )}
                   </div>
                 </div>
-                <div className="mt-4">
-                  <div className="h-24 bg-slate-50 rounded-lg flex items-center justify-center text-sm text-slate-500">
-                    📊 Chart: {chart.data?.length} data points
-                  </div>
+                <div className="mt-4 h-24">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <AreaChart data={chart.data} margin={{top: 4, right: 4, left: -20, bottom: 0}}>
+                      <XAxis dataKey="date" hide />
+                      <YAxis hide />
+                      <Tooltip
+                        formatter={(val) => [val, 'Cumulative']}
+                        labelFormatter={(label) => label}
+                      />
+                      <Area
+                        type="monotone"
+                        dataKey="cumulative"
+                        stroke="#6366f1"
+                        fill="#eef2ff"
+                        strokeWidth={2}
+                        dot={false}
+                      />
+                    </AreaChart>
+                  </ResponsiveContainer>
                 </div>
               </div>
             ))}
