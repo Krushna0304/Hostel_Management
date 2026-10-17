@@ -249,6 +249,12 @@ export const adminNavigation = [
     icon: 'chart-no-axes-combined',
     description: 'Platform analytics and business reports',
   },
+  {
+    label: 'Revenue & Payments',
+    to: '/admin/revenue-payments',
+    icon: 'chart',
+    description: 'Subscription revenue analytics and growth trends',
+  },
 
   // 6. Security & System Administration
   {
