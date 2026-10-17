@@ -1,0 +1,7 @@
+Backend compile: SUCCESS
+Files created/modified:
+- src/main/java/com/krunity/HostelManagment/dto/AdminRevenueTrendDto.java: replaced with spec-compliant structure (PeriodInfo, RevenueTrendDataPoint with periodStart, RevenueTrendKpi with BigDecimal growthPct, RevenueTrendResponse)
+- src/main/java/com/krunity/HostelManagment/service/AdminRevenueTrendService.java: replaced with spec-compliant implementation (getRevenueTrend method, constructor injection via @RequiredArgsConstructor)
+- src/main/java/com/krunity/HostelManagment/controller/AdminRevenueTrendController.java: created new (GET /admin/revenue-trend/trend, @PreAuthorize ADMIN, LinkedHashMap response pattern matching other admin controllers)
+- src/main/java/com/krunity/HostelManagment/repository/projection/RevenueTrendProjection.java: no changes needed (already had getPeriodStart, getGross, getRefunds, getTxCount)
+- src/main/java/com/krunity/HostelManagment/repository/SubscriptionPaymentRepository.java: no changes needed (methods already present)

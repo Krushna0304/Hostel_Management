@@ -162,29 +162,20 @@ export const tenantNavigation = [
 
 
 export const adminNavigation = [
+  // 1. Overview
   {
     label: 'Dashboard',
     to: '/admin/dashboard',
     icon: 'home',
     description: 'System overview & KPIs',
   },
+
+  // 2. Core Management
   {
     label: 'Owners',
     to: '/admin/owners',
     icon: 'users',
-    description: 'Manage owner accounts & subscriptions',
-  },
-  {
-    label: 'Owner Subscriptions',
-    to: '/admin/owner-subscriptions',
-    icon: 'credit-card',
-    description: 'View owner plans and lifecycle status',
-  },
-  {
-    label: 'Subscription Activity',
-    to: '/admin/subscription-activity',
-    icon: 'credit-card',
-    description: 'Review subscription lifecycle events',
+    description: 'Manage owner accounts',
   },
   {
     label: 'Hostels',
@@ -198,34 +189,50 @@ export const adminNavigation = [
     icon: 'users',
     description: 'Manage tenant accounts',
   },
-    {
+
+  // 3. Subscription Management
+  {
+    label: 'Subscription Plans',
+    to: '/admin/subscription-plans',
+    icon: 'credit-card',
+    description: 'Create and manage subscription plans',
+  },
+  {
     label: 'Features',
     to: '/admin/features',
     icon: 'settings',
     description: 'Manage subscription plan features',
   },
   {
-    label: 'Subscriptions Plans',
-    to: '/admin/subscription-plans',
+    label: 'Owner Subscriptions',
+    to: '/admin/owner-subscriptions',
     icon: 'credit-card',
-    description: 'Subscription plan management',
+    description: 'View owner plans and lifecycle status',
   },
+  {
+    label: 'Subscription Activity',
+    to: '/admin/subscription-activity',
+    icon: 'activity',
+    description: 'Review subscription lifecycle events',
+  },
+
+  // 4. Financial & Operational Management
   {
     label: 'Payments',
     to: '/admin/payments',
-    icon: 'credit-card',
+    icon: 'wallet',
     description: 'Payment monitoring & reconciliation',
   },
   {
     label: 'Agreements',
     to: '/admin/agreements',
-    icon: 'document',
+    icon: 'file-text',
     description: 'Agreement workflow monitoring',
   },
   {
     label: 'Support',
     to: '/admin/support',
-    icon: 'users',
+    icon: 'headset',
     description: 'Support ticket management',
   },
   {
@@ -234,34 +241,40 @@ export const adminNavigation = [
     icon: 'bell',
     description: 'System notifications & alerts',
   },
+
+  // 5. Analytics
   {
     label: 'Reports',
     to: '/admin/reports',
-    icon: 'document',
-    description: 'Analytics & reports',
+    icon: 'chart-no-axes-combined',
+    description: 'Platform analytics and business reports',
   },
+
+  // 6. Security & System Administration
   {
     label: 'Audit & Security',
     to: '/admin/audit',
-    icon: 'lock',
-    description: 'Activity logs & security',
+    icon: 'shield-check',
+    description: 'Activity logs and security monitoring',
   },
   {
     label: 'System Management',
     to: '/admin/system',
-    icon: 'settings',
+    icon: 'server',
     description: 'Platform health & maintenance',
+  },
+
+  // 7. Personal Settings
+  {
+    label: 'My Profile',
+    to: '/admin/profile',
+    icon: 'user-round',
+    description: 'Account details & password',
   },
   {
     label: 'Settings',
     to: '/admin/settings',
-    icon: 'settings',
+    icon: 'sliders-horizontal',
     description: 'Admin preferences',
   },
-  {
-    label: 'My Profile',
-    to: '/admin/profile',
-    icon: 'profile',
-    description: 'Account details & password',
-  },
-]
+];

@@ -234,3 +234,91 @@ export function BedIcon(props) {
     </Icon>
   )
 }
+
+export function ActivityIcon(props) {
+  return (
+    <Icon {...props}>
+      <path d="M3 12h4l3-8 4 16 3-8h4" />
+    </Icon>
+  )
+}
+
+export function WalletIcon(props) {
+  return (
+    <Icon {...props}>
+      <rect x="3" y="5" width="18" height="15" rx="2" />
+      <path d="M3 9h18" />
+      <path d="M16 14h.01" />
+      <path d="M7 5V3h10v2" />
+    </Icon>
+  )
+}
+
+export function HeadsetIcon(props) {
+  return (
+    <Icon {...props}>
+      <path d="M3 13v-2a9 9 0 0 1 18 0v2" />
+      <rect x="3" y="12" width="4" height="7" rx="2" />
+      <rect x="17" y="12" width="4" height="7" rx="2" />
+      <path d="M17 19a5 5 0 0 1-5 3h-2" />
+    </Icon>
+  )
+}
+
+export function ChartIcon(props) {
+  return (
+    <Icon {...props}>
+      <path d="M3 3v18h18" />
+      <rect x="7" y="12" width="3" height="6" rx=".5" />
+      <rect x="13" y="8" width="3" height="10" rx=".5" />
+      <rect x="19" y="4" width="2" height="14" rx=".5" />
+    </Icon>
+  )
+}
+
+export function ShieldCheckIcon(props) {
+  return (
+    <Icon {...props}>
+      <path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z" />
+      <path d="m9 12 2 2 4-4" />
+    </Icon>
+  )
+}
+
+export function ServerIcon(props) {
+  return (
+    <Icon {...props}>
+      <rect x="3" y="3" width="18" height="8" rx="2" />
+      <rect x="3" y="13" width="18" height="8" rx="2" />
+      <path d="M7 7h.01" />
+      <path d="M7 17h.01" />
+      <path d="M11 7h6" />
+      <path d="M11 17h6" />
+    </Icon>
+  )
+}
+
+export function SlidersHorizontalIcon(props) {
+  return (
+    <Icon {...props}>
+      <path d="M4 21v-7" />
+      <path d="M4 10V3" />
+      <path d="M12 21v-9" />
+      <path d="M12 8V3" />
+      <path d="M20 21v-5" />
+      <path d="M20 12V3" />
+      <path d="M2 14h4" />
+      <path d="M10 8h4" />
+      <path d="M18 16h4" />
+    </Icon>
+  )
+}
+
+export function SettingsIcon(props) {
+  return (
+    <Icon {...props}>
+      <circle cx="12" cy="12" r="3" />
+      <path d="m19.4 15 .1.1 1.4 1.1-1.4 2.4-1.7-.6a8 8 0 0 1-1.7 1l-.3 1.8h-2.8l-.3-1.8a8 8 0 0 1-1.7-1l-1.7.6-1.4-2.4L7.3 15a8 8 0 0 1 0-2l-1.4-1.1 1.4-2.4 1.7.6a8 8 0 0 1 1.7-1L11 7.3h2.8l.3 1.8a8 8 0 0 1 1.7 1l1.7-.6 1.4 2.4-1.4 1.1a8 8 0 0 1-.1 2Z" />
+    </Icon>
+  )
+}
