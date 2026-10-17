@@ -12,9 +12,6 @@ import {
 import {
   Alert,
   Button,
-  Card,
-  CardContent,
-  CardHeader,
   EmptyState,
   PageHeader,
   SelectField,
@@ -47,12 +44,12 @@ const yAxisFormatter = (value) =>
 const CustomTooltip = ({ active, payload, label }) => {
   if (!active || !payload || !payload.length) return null
   return (
-    <div className="bg-white border border-gray-200 rounded-lg p-3 shadow-lg">
-      <p className="font-semibold text-gray-800 mb-2">{label}</p>
+    <div className="bg-white border border-slate-200 rounded-2xl p-3 shadow-lg">
+      <p className="font-semibold text-slate-900 mb-2">{label}</p>
       {payload.map((entry, idx) => (
         <div key={idx} className="flex items-center gap-2 text-sm">
           <span style={{ color: entry.color }}>●</span>
-          <span className="text-gray-600">{entry.name}:</span>
+          <span className="text-slate-600">{entry.name}:</span>
           <span className="font-medium">{formatINR(entry.value)}</span>
         </div>
       ))}
@@ -179,6 +176,17 @@ export default function RevenuePayments() {
     setFilters((prev) => ({ ...prev, [key]: e.target.value }))
   }
 
+  const handleClearFilters = () => {
+    const dates = getPresetDates('last30')
+    setFilters({
+      ...dates,
+      groupBy: 'DAILY',
+      comparisonType: 'PREVIOUS_PERIOD',
+      metric: 'net',
+    })
+    setActiveRange('last30')
+  }
+
   // ── Growth color ───────────────────────────────────────────────────────────
 
   const growthPct = data?.kpi?.growthPct
@@ -197,40 +205,50 @@ export default function RevenuePayments() {
   // ── Preset button classes ──────────────────────────────────────────────────
 
   const presetBtnCls = (key) =>
-    `px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ${
+    `px-3 py-1.5 rounded-2xl text-sm font-medium transition-colors ${
       activeRange === key
-        ? 'bg-blue-600 text-white'
+        ? 'bg-sky-600 text-white'
         : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'
     }`
 
   // ── Render ─────────────────────────────────────────────────────────────────
 
   return (
-    <div className="p-6 space-y-6">
+    <div className="space-y-6">
       <PageHeader
+        eyebrow="Analytics"
         title="Revenue & Payments"
-        subtitle="Platform subscription revenue analytics"
+        description="Platform subscription revenue analytics and trend charts."
       />
 
-      {/* Preset range buttons */}
-      <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200 bg-white p-4">
-        <span className="text-sm font-medium text-slate-600 mr-1">Date range:</span>
-        {[
-          { key: 'last7', label: 'Last 7 Days' },
-          { key: 'last30', label: 'Last 30 Days' },
-          { key: 'thisMonth', label: 'This Month' },
-          { key: 'last90', label: 'Last 90 Days' },
-          { key: 'thisYear', label: 'This Year' },
-          { key: 'custom', label: 'Custom' },
-        ].map(({ key, label }) => (
-          <button key={key} className={presetBtnCls(key)} onClick={() => applyPreset(key)}>
-            {label}
-          </button>
-        ))}
+      {error && (
+        <Alert type="error" onClose={() => setError(null)}>
+          {error}
+        </Alert>
+      )}
+
+      {/* Filter card */}
+      <div className="rounded-3xl border border-slate-200 bg-white p-4 shadow-sm">
+        {/* Preset buttons row */}
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-sm font-medium text-slate-600 mr-1">Date range:</span>
+          {[
+            { key: 'last7', label: 'Last 7 Days' },
+            { key: 'last30', label: 'Last 30 Days' },
+            { key: 'thisMonth', label: 'This Month' },
+            { key: 'last90', label: 'Last 90 Days' },
+            { key: 'thisYear', label: 'This Year' },
+            { key: 'custom', label: 'Custom' },
+          ].map(({ key, label }) => (
+            <button key={key} className={presetBtnCls(key)} onClick={() => applyPreset(key)}>
+              {label}
+            </button>
+          ))}
+        </div>
 
         {/* Custom date inputs — only shown when custom is active */}
         {activeRange === 'custom' && (
-          <div className="flex flex-wrap items-center gap-3 mt-2 w-full">
+          <div className="mt-3 flex flex-wrap items-center gap-3">
             <div className="flex items-center gap-2">
               <label className="text-sm text-slate-600 whitespace-nowrap">From</label>
               <input
@@ -239,7 +257,7 @@ export default function RevenuePayments() {
                 onChange={(e) =>
                   setFilters((prev) => ({ ...prev, dateFrom: e.target.value }))
                 }
-                className="rounded-lg border border-slate-200 px-3 py-1.5 text-sm text-slate-800 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100"
+                className="rounded-2xl border border-slate-200 px-3 py-1.5 text-sm text-slate-800 focus:border-sky-400 focus:outline-none focus:ring-4 focus:ring-sky-100"
               />
             </div>
             <div className="flex items-center gap-2">
@@ -250,66 +268,57 @@ export default function RevenuePayments() {
                 onChange={(e) =>
                   setFilters((prev) => ({ ...prev, dateTo: e.target.value }))
                 }
-                className="rounded-lg border border-slate-200 px-3 py-1.5 text-sm text-slate-800 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100"
+                className="rounded-2xl border border-slate-200 px-3 py-1.5 text-sm text-slate-800 focus:border-sky-400 focus:outline-none focus:ring-4 focus:ring-sky-100"
               />
             </div>
           </div>
         )}
-      </div>
 
-      {/* Selector controls */}
-      <div className="grid gap-3 sm:grid-cols-3 rounded-2xl border border-slate-200 bg-white p-4">
-        <SelectField
-          label="Grouping"
-          value={filters.groupBy}
-          onChange={updateFilter('groupBy')}
-          options={[
-            { value: 'DAILY', label: 'Daily' },
-            { value: 'WEEKLY', label: 'Weekly' },
-            { value: 'MONTHLY', label: 'Monthly' },
-          ]}
-        />
-        <SelectField
-          label="Comparison"
-          value={filters.comparisonType}
-          onChange={updateFilter('comparisonType')}
-          options={[
-            { value: 'PREVIOUS_PERIOD', label: 'Previous Period' },
-            { value: 'SAME_PERIOD_LAST_YEAR', label: 'Same Period Last Year' },
-            { value: 'NONE', label: 'No Comparison' },
-          ]}
-        />
-        <SelectField
-          label="Chart Metric"
-          value={filters.metric}
-          onChange={updateFilter('metric')}
-          options={[
-            { value: 'net', label: 'Net Revenue' },
-            { value: 'gross', label: 'Gross Revenue' },
-            { value: 'both', label: 'Both' },
-          ]}
-        />
-      </div>
+        {/* SelectField grid */}
+        <div className="mt-3 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+          <SelectField
+            label="Grouping"
+            value={filters.groupBy}
+            onChange={updateFilter('groupBy')}
+            options={[
+              { value: 'DAILY', label: 'Daily' },
+              { value: 'WEEKLY', label: 'Weekly' },
+              { value: 'MONTHLY', label: 'Monthly' },
+            ]}
+          />
+          <SelectField
+            label="Comparison"
+            value={filters.comparisonType}
+            onChange={updateFilter('comparisonType')}
+            options={[
+              { value: 'PREVIOUS_PERIOD', label: 'Previous Period' },
+              { value: 'SAME_PERIOD_LAST_YEAR', label: 'Same Period Last Year' },
+              { value: 'NONE', label: 'No Comparison' },
+            ]}
+          />
+          <SelectField
+            label="Chart Metric"
+            value={filters.metric}
+            onChange={updateFilter('metric')}
+            options={[
+              { value: 'net', label: 'Net Revenue' },
+              { value: 'gross', label: 'Gross Revenue' },
+              { value: 'both', label: 'Both' },
+            ]}
+          />
+        </div>
 
-      {/* Top-level error (outside chart) */}
-      {error && !loading && (
-        <Alert type="error" message={error}>
-          <div className="mt-2">
-            <Button
-              label="Retry"
-              size="sm"
-              variant="secondary"
-              onClick={() => {
-                setError(null)
-                setRetryCount((c) => c + 1)
-              }}
-            />
-          </div>
-        </Alert>
-      )}
+        {/* Footer row */}
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-3">
+          <p className="text-xs text-slate-500">
+            Select a date range and grouping to explore revenue trends and period-over-period comparisons.
+          </p>
+          <Button label="Clear filters" size="sm" variant="ghost" onClick={handleClearFilters} />
+        </div>
+      </div>
 
       {/* KPI Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
         {loading ? (
           Array.from({ length: 5 }).map((_, i) => (
             <Skeleton key={i} className="h-28 rounded-3xl" />
@@ -354,24 +363,32 @@ export default function RevenuePayments() {
       </div>
 
       {/* Revenue Trend Chart */}
-      <Card>
-        <CardHeader
-          title="Revenue Trend"
-          description={
-            data?.currentPeriod?.label
-              ? `${data.currentPeriod.label}${
-                  data?.comparisonPeriod?.label
-                    ? ` vs ${data.comparisonPeriod.label}`
-                    : ''
-                }`
-              : undefined
-          }
-        />
-        <CardContent>
+      <div className="rounded-3xl border border-slate-200 bg-white shadow-sm">
+        <div className="border-b border-slate-200 px-5 py-4">
+          <p className="font-semibold text-slate-950">Revenue Trend</p>
+          {data?.currentPeriod?.label && (
+            <p className="text-sm text-slate-500">
+              {data.currentPeriod.label}
+              {data?.comparisonPeriod?.label ? ` vs ${data.comparisonPeriod.label}` : ''}
+            </p>
+          )}
+        </div>
+        <div className="p-5">
           {loading ? (
             <Skeleton className="h-80 w-full" />
           ) : error ? (
-            <Alert type="error" message={error} />
+            <div className="space-y-3">
+              <Alert type="error">{error}</Alert>
+              <Button
+                label="Retry"
+                size="sm"
+                variant="secondary"
+                onClick={() => {
+                  setError(null)
+                  setRetryCount((c) => c + 1)
+                }}
+              />
+            </div>
           ) : !data || !data.currentSeries?.length ? (
             <EmptyState
               title="No revenue data"
@@ -435,13 +452,13 @@ export default function RevenuePayments() {
 
           {/* Best period insight */}
           {data?.kpi?.bestPeriodLabel && !loading && (
-            <div className="mt-4 p-3 bg-blue-50 border border-blue-100 rounded-lg text-sm text-blue-800">
+            <div className="mt-4 rounded-2xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-700">
               <span className="font-semibold">Best performing period:</span>{' '}
               {data.kpi.bestPeriodLabel} with {formatINR(data.kpi.bestPeriodAmount)}
             </div>
           )}
-        </CardContent>
-      </Card>
+        </div>
+      </div>
     </div>
   )
 }
