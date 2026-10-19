@@ -69,6 +69,7 @@ const TenantPlanExpiryNotifications = lazy(() => import('./pages/Tenant/PlanExpi
 const ExtensionRequestsPage = lazy(() => import('./pages/Owner/ExtensionRequests'))
 const Subscription = lazy(() => import('./pages/Owner/Subscription'))
 const SubscriptionRecovery = lazy(() => import('./pages/Owner/SubscriptionRecovery'))
+const MfaSecurity = lazy(() => import('./pages/Settings/MfaSecurity'))
 
 function App() {
   const { isAuthenticated, userRole, authenticate } = useAuthState()
@@ -119,6 +120,7 @@ function App() {
               <Route path="audit" element={<AdminOwners />} />
               <Route path="system" element={<AdminSystemManagement />} />
               <Route path="settings" element={<AdminSettings />} />
+              <Route path="security" element={<MfaSecurity />} />
             </Route>
 
             <Route
@@ -154,6 +156,7 @@ function App() {
               <Route path="support" element={<MySupport />} />
               <Route path="payment-history" element={<PaymentHistory />} />
               <Route path="profile" element={<Profile />} />
+              <Route path="security" element={<MfaSecurity />} />
             </Route>
 
             <Route
@@ -184,6 +187,7 @@ function App() {
               <Route path="support" element={<MySupport />} />
               <Route path="payment-history" element={<PaymentHistory />} />
               <Route path="profile" element={<Profile />} />
+              <Route path="security" element={<MfaSecurity />} />
             </Route>
 
             <Route
