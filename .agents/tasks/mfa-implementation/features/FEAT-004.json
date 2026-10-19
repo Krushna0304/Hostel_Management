@@ -1,0 +1,45 @@
+{
+  "id": "FEAT-004",
+  "type": "feat",
+  "description": "MFA React Frontend Integration: Create MFA verification page, enrollment modal, recovery codes display, security settings page, update login flow to handle challenge tokens, and add API client interceptor for mfaRequired responses. Ensure responsive design consistent with existing GetKrunity UI using Tailwind CSS.",
+  "status": "pending",
+  "steps": [
+    "1. Extend authService.js in src/services/: add functions getMfaStatus() GET /api/mfa/status, startTotpEnrollment() POST /api/mfa/totp/enroll/start, confirmTotpEnrollment(totpCode) POST /api/mfa/totp/enroll/confirm, disableMfa(password, totpCode, recoveryCode) POST /api/mfa/totp/disable, sendSmsOtp() POST /api/mfa/sms/send, verifyMfa(totpCode, recoveryCode) POST /api/mfa/verify, regenerateRecoveryCodes(password) POST /api/mfa/recovery-codes/regenerate. All use apiClient and return promises.",
+    "2. Create MfaVerify.jsx page in src/pages/Auth/: read challengeToken and mfaMethod from sessionStorage (set by Login.jsx after stage 1). UI: AuthLayout wrapper, title 'Two-Factor Authentication', tabs for 'Authenticator App' and 'Recovery Code' (conditionally show 'SMS Code' tab if mfaMethod=SMS). Authenticator tab: 6-digit input (use FormInput or custom masked input), 'Verify' button, loading state, error display. Recovery tab: single input for recovery code (format XXXX-XXXX-XXXX), 'Use Recovery Code' button. SMS tab (if applicable): 6-digit input, 'Verify' button, 'Resend Code' button with 60s countdown. On successful verify (authService.verifyMfa), store the real token in localStorage.setItem('authToken', response.token), remove challengeToken from sessionStorage, navigate to role-based dashboard (/admin/dashboard, /owner/dashboard, /tenant-portal/dashboard based on userRole from localStorage). On error, display error message below input. Styling: Tailwind CSS consistent with Login.jsx.",
+    "3. Create MfaSecurity.jsx page in src/pages/Settings/ (or appropriate settings directory): fetch MFA status on mount (authService.getMfaStatus). Display: 'Multi-Factor Authentication' section with status badge (Enabled/Disabled), current method (TOTP/SMS if enabled). If disabled: 'Enable MFA' button opens MfaEnrollmentModal. If enabled: 'Disable MFA' button opens confirmation modal requiring password + TOTP code or recovery code, 'Regenerate Recovery Codes' button opens modal requiring password, then displays new codes via MfaRecoveryCodesDisplay. Use existing UI components (Button, Alert, Modal pattern if available or create simple modal with Tailwind).",
+    "4. Create MfaEnrollmentModal.jsx component in src/components/: accepts isOpen, onClose, onSuccess props. Steps: (a) call authService.startTotpEnrollment(), receive {qrCodeUri, manualEntryKey}. (b) display QR code using qrcode.react library (already present in project, import QRCodeSVG or QRCodeCanvas from 'qrcode.react'), show manualEntryKey below QR with 'Copy' button. (c) user scans QR with authenticator app. (d) input field for 6-digit TOTP code. (e) 'Verify & Enable' button calls authService.confirmTotpEnrollment(code). (f) on success, receive {recoveryCodes, message}, show MfaRecoveryCodesDisplay component with codes, 'Done' button closes modal and calls onSuccess(). (g) on error, show error message, allow retry. Styling: modal overlay with centered card, Tailwind CSS.",
+    "5. Create MfaRecoveryCodesDisplay.jsx component in src/components/: accepts recoveryCodes (array of strings), message (warning string). UI: warning icon + message 'Save these codes now. They will not be shown again.', list of codes (each in monospace font, numbered), 'Copy All' button (copies all codes to clipboard with navigator.clipboard), 'Download' button (creates text file 'getkrunity-mfa-recovery-codes.txt' with codes and downloads via blob URL + anchor click). Checkbox 'I have saved my recovery codes' required before closing. Tailwind styling: bg-yellow-50 border-yellow-200 for warning box.",
+    "6. Modify Login.jsx in src/pages/Auth/: after successful POST /users/login, check response.mfaRequired. If true: store response.token in sessionStorage.setItem('mfaChallengeToken', response.token), store mfaMethod in sessionStorage (if provided, else default to 'TOTP'), do NOT store in localStorage yet, navigate to '/mfa-verify'. If false (existing flow): store token in localStorage, navigate to dashboard. Handle loading states, preserve existing subscription recovery redirect logic (if subscriptionStatus is not ALLOWED, redirect OWNER to subscription recovery page AFTER MFA verification - or block at MFA verify step if subscription expired).",
+    "7. Update App.jsx routing in src/: add route <Route path='/mfa-verify' element={<MfaVerify />} /> as a public route (not wrapped in ProtectedRoute). Ensure /mfa-verify is accessible without authentication but requires challengeToken in sessionStorage (component checks and redirects to /login if missing).",
+    "8. Update apiClient.js interceptor in src/services/: response error interceptor checks if error.response.status === 403 AND error.response.data.mfaRequired === true, redirect to '/mfa-verify' (preserve challengeToken in sessionStorage if present, else redirect to '/login'). Also handle 401 with mfaRequired similarly. Existing 401 logic (clear localStorage, redirect to /login) should NOT trigger if mfaRequired is true.",
+    "9. Add frontend tests (if test infrastructure exists): MfaVerify.test.jsx tests rendering, form submission, navigation on success; MfaEnrollmentModal.test.jsx tests QR display, code verification, recovery code display; authService MFA functions test (mock axios). Use Vitest + React Testing Library pattern from existing tests."
+  ],
+  "acceptance_criteria": [
+    "authService.js includes all MFA API functions",
+    "MfaVerify.jsx page renders with tabs for TOTP, SMS (conditional), and Recovery Code",
+    "MfaVerify.jsx successfully verifies TOTP/recovery code and stores real token in localStorage",
+    "MfaSecurity.jsx page displays MFA status and enable/disable controls",
+    "MfaEnrollmentModal.jsx displays QR code using qrcode.react, accepts TOTP verification, shows recovery codes",
+    "MfaRecoveryCodesDisplay.jsx shows codes with copy/download functionality and save confirmation",
+    "Login.jsx detects mfaRequired response and navigates to /mfa-verify with challengeToken in sessionStorage",
+    "App.jsx includes /mfa-verify route as public route",
+    "apiClient.js redirects to /mfa-verify on 403 with mfaRequired:true",
+    "All components use Tailwind CSS consistent with existing Auth pages",
+    "Responsive design works on mobile and desktop",
+    "No MFA secrets or recovery codes are stored in localStorage or logged to console",
+    "Frontend tests pass (npm test)"
+  ],
+  "verification": [
+    "Run npm install (if new dependencies needed - qrcode.react already present)",
+    "Run npm run dev - frontend starts without errors",
+    "Manual test: register new user, login, navigate to MFA settings (create menu link if needed or access via URL /settings/security), enable MFA, scan QR with Google Authenticator, verify code, see recovery codes, close modal, logout, login again, enter TOTP code on /mfa-verify, successfully access dashboard",
+    "Manual test: login with MFA-enabled user, try to access /admin/dashboard directly before MFA verify - blocked, redirected to /mfa-verify",
+    "Manual test: use recovery code on /mfa-verify - works, code cannot be reused",
+    "Manual test: disable MFA from settings - requires password + TOTP, MFA disabled, next login goes directly to dashboard",
+    "Manual test: regenerate recovery codes - requires password, shows new codes, old codes invalid",
+    "Manual test: responsive design on mobile viewport (375px width) - all modals and inputs usable",
+    "Run npm test (if tests exist) - all tests pass"
+  ],
+  "blocked_reason": null,
+  "findings": ""
+}

@@ -1,0 +1,39 @@
+{
+  "id": "FEAT-003",
+  "type": "feat",
+  "description": "MFA Backend Testing: Create comprehensive unit and integration tests for JWT challenge tokens, MFA services, controller endpoints, filter behavior, login flows with MFA enabled/disabled, recovery code usage, SMS OTP expiry, and role-based authorization after MFA verification",
+  "status": "pending",
+  "steps": [
+    "1. Create JwtUtilsTest in src/test/java/.../security/: test generateMfaChallengeToken() produces token with mfa_pending=true claim and 5-minute expiry, test getMfaPendingClaim() correctly extracts claim from challenge token, test getMfaPendingClaim() returns false for normal tokens without the claim, test normal generateToken() does NOT include mfa_pending claim",
+    "2. Create JwtFilterTest in src/test/java/.../security/: use @ExtendWith(MockitoExtension.class), mock JwtUtils and UserRepository. Test cases: (a) challenge token to /admin/dashboard → 403 with mfaRequired:true JSON, (b) challenge token to /api/mfa/status → SecurityContext set with User principal, (c) normal token to /admin/dashboard → SecurityContext set normally, (d) normal token to /api/mfa/verify → SecurityContext set (endpoint should reject but filter allows), (e) no token → no authentication set (existing behavior)",
+    "3. Create MfaTotpServiceTest in src/test/java/.../service/: mock repositories, EncryptionService, UserRepository, PasswordEncoder. Test: generateEnrollmentData() creates secret and QR URI with correct otpauth:// format, verifyAndEnableMfa() with valid code enables MFA and generates 10 recovery codes, verifyAndEnableMfa() with invalid code throws MfaVerificationFailedException, verifyTotp() with valid code returns true, verifyTotp() with expired code (test clock skew tolerance) returns false, disableMfa() with correct password+TOTP deletes data and sets mfaEnabled=false, disableMfa() with wrong password throws exception",
+    "4. Create MfaSmsOtpServiceTest in src/test/java/.../service/: mock repositories, NotificationService, UserRepository, PasswordEncoder. Test: generateAndSendSmsOtp() creates challenge with hashed OTP and 5-min expiry and calls notificationService.sendSms(), verifySmsOtp() with valid OTP within expiry returns true and deletes challenge, verifySmsOtp() with expired OTP throws exception, verifySmsOtp() after 3 failed attempts throws RateLimitExceededException (if implemented) or MfaVerificationFailedException, verifySmsOtp() with same OTP twice fails on second attempt (replay prevention)",
+    "5. Create MfaRecoveryCodeServiceTest in src/test/java/.../service/: mock repository, PasswordEncoder. Test: generateRecoveryCodes() returns 10 codes in XXXX-XXXX-XXXX format and stores BCrypt hashes, verifyRecoveryCode() with valid unused code marks it as used and returns true, verifyRecoveryCode() with already-used code returns false (replay prevention), verifyRecoveryCode() with wrong code returns false, regenerateRecoveryCodes() deletes old codes and creates new ones",
+    "6. Create MfaControllerTest in src/test/java/.../controller/: use MockMvc with @ExtendWith(MockitoExtension.class), mock services. Test: GET /api/mfa/status returns {mfaEnabled:true, mfaMethod:TOTP} when user has MFA, POST /api/mfa/totp/enroll/start returns QR URI, POST /api/mfa/totp/enroll/confirm with valid code returns 201 + recovery codes, POST /api/mfa/totp/enroll/confirm with invalid code returns 401, POST /api/mfa/sms/send returns 200 + confirmation message, POST /api/mfa/verify with valid TOTP returns 200 + LoginResponse with real token, POST /api/mfa/verify with valid recovery code returns 200 + token, POST /api/mfa/verify with invalid code returns 401, POST /api/mfa/totp/disable with valid password+TOTP returns 204, POST /api/mfa/recovery-codes/regenerate returns 10 new codes",
+    "7. Create UserServiceMfaIntegrationTest in src/test/java/.../service/: @SpringBootTest with H2 in-memory DB. Test: loginUser() with MFA-disabled user returns normal token (mfaRequired=false), loginUser() with MFA-enabled user (TOTP) returns challenge token (mfaRequired=true), verify challenge token has mfa_pending=true claim, loginUser() with MFA-enabled OWNER also returns challenge token (MFA takes precedence over subscription check), end-to-end flow: register user → enable TOTP → login → receive challenge token → verify TOTP → receive real token → access protected endpoint",
+    "8. Create MfaSecurityIntegrationTest in src/test/java/.../security/: @SpringBootTest + MockMvc. Test: challenge token cannot access /admin/dashboard (403), challenge token CAN access /api/mfa/verify (200 or 401 depending on payload), real token after MFA verification CAN access /admin/dashboard (200 or 403 based on role), ADMIN role can access /admin/**, OWNER role cannot access /admin/**, TENANT role can access /tenant/**, recovery code can only be used once across multiple login attempts",
+    "9. Update or create GlobalExceptionHandlerTest: test MfaRequiredException returns 401 + {message, mfaRequired:true}, MfaVerificationFailedException returns 401 + {message}, MfaNotEnabledException returns 400 + {message}"
+  ],
+  "acceptance_criteria": [
+    "JwtUtilsTest covers challenge token generation and claim extraction",
+    "JwtFilterTest verifies mfa_pending token behavior for MFA and non-MFA endpoints",
+    "MfaTotpServiceTest covers TOTP enrollment, verification, and disable flows",
+    "MfaSmsOtpServiceTest covers SMS OTP generation, verification, expiry, and attempt limits",
+    "MfaRecoveryCodeServiceTest covers code generation, verification, usage tracking, and regeneration",
+    "MfaControllerTest covers all MFA endpoints with valid/invalid inputs",
+    "UserServiceMfaIntegrationTest verifies login flow changes and MFA precedence over subscription checks",
+    "MfaSecurityIntegrationTest verifies challenge token access restrictions and role-based auth after MFA",
+    "GlobalExceptionHandlerTest covers new MFA exceptions",
+    "All tests use mock objects for external dependencies (NotificationService SMS sending)",
+    "Tests do not require real Twilio/email infrastructure",
+    "All new tests pass with mvn test"
+  ],
+  "verification": [
+    "Run mvn test - all tests pass including 9 new test classes",
+    "Check test coverage report (if available) - MFA services and controller have >80% line coverage",
+    "Run mvn clean install - full build succeeds with tests",
+    "Inspect test output for any warnings or ignored tests - none present"
+  ],
+  "blocked_reason": null,
+  "findings": ""
+}

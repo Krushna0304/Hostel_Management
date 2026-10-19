@@ -7,10 +7,8 @@ import com.krunity.HostelManagment.exception.MfaVerificationFailedException;
 import com.krunity.HostelManagment.exception.UnauthorizedException;
 import com.krunity.HostelManagment.model.User;
 import com.krunity.HostelManagment.security.JwtUtils;
-import com.krunity.HostelManagment.service.MfaRecoveryCodeService;
-import com.krunity.HostelManagment.service.MfaSmsOtpService;
-import com.krunity.HostelManagment.service.MfaTotpService;
-import com.krunity.HostelManagment.service.SubscriptionService;
+import com.krunity.HostelManagment.service.*;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
@@ -30,6 +28,7 @@ public class MfaController {
     private final MfaTotpService mfaTotpService;
     private final MfaSmsOtpService mfaSmsOtpService;
     private final MfaRecoveryCodeService mfaRecoveryCodeService;
+    private final MfaAuditService mfaAuditService;
     private final JwtUtils jwtUtils;
     private final PasswordEncoder passwordEncoder;
     private final SubscriptionService subscriptionService;
@@ -37,12 +36,14 @@ public class MfaController {
     public MfaController(MfaTotpService mfaTotpService,
                          MfaSmsOtpService mfaSmsOtpService,
                          MfaRecoveryCodeService mfaRecoveryCodeService,
+                         MfaAuditService mfaAuditService,
                          JwtUtils jwtUtils,
                          PasswordEncoder passwordEncoder,
                          SubscriptionService subscriptionService) {
         this.mfaTotpService = mfaTotpService;
         this.mfaSmsOtpService = mfaSmsOtpService;
         this.mfaRecoveryCodeService = mfaRecoveryCodeService;
+        this.mfaAuditService = mfaAuditService;
         this.jwtUtils = jwtUtils;
         this.passwordEncoder = passwordEncoder;
         this.subscriptionService = subscriptionService;
@@ -91,19 +92,28 @@ public class MfaController {
     @PostMapping("/totp/enroll/confirm")
     public ResponseEntity<MfaRecoveryCodesResponse> confirmTotpEnrollment(
             @RequestBody @Valid MfaVerifyTotpRequest request,
-            Authentication authentication) {
+            Authentication authentication,
+            HttpServletRequest httpRequest) {
         
         User user = getCurrentUser(authentication);
         
-        // Verify and enable MFA
-        mfaTotpService.verifyAndEnroll(user, request.getTotpCode());
-        
-        // Generate recovery codes
-        List<String> codes = mfaRecoveryCodeService.generateRecoveryCodes(user);
-        
-        return ResponseEntity.ok(MfaRecoveryCodesResponse.builder()
-                .recoveryCodes(codes)
-                .build());
+        try {
+            // Verify and enable MFA
+            mfaTotpService.verifyAndEnroll(user, request.getTotpCode());
+            
+            // Generate recovery codes
+            List<String> codes = mfaRecoveryCodeService.generateRecoveryCodes(user);
+            
+            // Audit log
+            mfaAuditService.logEvent(user, "TOTP_ENROLL", true, httpRequest);
+            
+            return ResponseEntity.ok(MfaRecoveryCodesResponse.builder()
+                    .recoveryCodes(codes)
+                    .build());
+        } catch (MfaVerificationFailedException e) {
+            mfaAuditService.logEvent(user, "TOTP_ENROLL", false, httpRequest);
+            throw e;
+        }
     }
 
     /**
@@ -112,43 +122,58 @@ public class MfaController {
     @PostMapping("/totp/disable")
     public ResponseEntity<Map<String, String>> disableTotpMfa(
             @RequestBody @Valid MfaDisableRequest request,
-            Authentication authentication) {
+            Authentication authentication,
+            HttpServletRequest httpRequest) {
         
         User user = getCurrentUser(authentication);
         
         // Verify password
         if (!passwordEncoder.matches(request.getPassword(), user.getPasswordHash())) {
+            mfaAuditService.logEvent(user, "MFA_DISABLE", false, httpRequest);
             throw new UnauthorizedException("Invalid password");
         }
         
-        // Verify TOTP or recovery code
-        if (request.getTotpCode() != null && !request.getTotpCode().isBlank()) {
-            if (!mfaTotpService.verifyTotp(user, request.getTotpCode())) {
-                throw new MfaVerificationFailedException("Invalid TOTP code");
+        try {
+            // Verify TOTP or recovery code
+            if (request.getTotpCode() != null && !request.getTotpCode().isBlank()) {
+                if (!mfaTotpService.verifyTotp(user, request.getTotpCode())) {
+                    throw new MfaVerificationFailedException("Invalid TOTP code");
+                }
+            } else if (request.getRecoveryCode() != null && !request.getRecoveryCode().isBlank()) {
+                mfaRecoveryCodeService.verifyRecoveryCode(user, request.getRecoveryCode());
+            } else {
+                throw new MfaVerificationFailedException("TOTP code or recovery code required");
             }
-        } else if (request.getRecoveryCode() != null && !request.getRecoveryCode().isBlank()) {
-            mfaRecoveryCodeService.verifyRecoveryCode(user, request.getRecoveryCode());
-        } else {
-            throw new MfaVerificationFailedException("TOTP code or recovery code required");
+            
+            // Disable MFA
+            mfaTotpService.disableMfaTotp(user);
+            mfaRecoveryCodeService.deleteRecoveryCodes(user);
+            
+            // Audit log
+            mfaAuditService.logEvent(user, "MFA_DISABLE", true, httpRequest);
+            
+            return ResponseEntity.ok(Map.of("message", "MFA disabled"));
+        } catch (MfaVerificationFailedException e) {
+            mfaAuditService.logEvent(user, "MFA_DISABLE", false, httpRequest);
+            throw e;
         }
-        
-        // Disable MFA
-        mfaTotpService.disableMfaTotp(user);
-        mfaRecoveryCodeService.regenerateRecoveryCodes(user); // Clears codes
-        
-        return ResponseEntity.ok(Map.of("message", "MFA disabled"));
     }
 
     /**
      * POST /api/mfa/sms/send - Send SMS OTP (accessible with challenge token)
      */
     @PostMapping("/sms/send")
-    public ResponseEntity<Map<String, String>> sendSmsOtp(Authentication authentication) {
+    public ResponseEntity<Map<String, String>> sendSmsOtp(Authentication authentication, HttpServletRequest httpRequest) {
         User user = getCurrentUser(authentication);
         
-        mfaSmsOtpService.generateAndSendSmsOtp(user);
-        
-        return ResponseEntity.ok(Map.of("message", "OTP sent to registered phone number"));
+        try {
+            mfaSmsOtpService.generateAndSendSmsOtp(user);
+            mfaAuditService.logEvent(user, "SMS_SEND", true, httpRequest);
+            return ResponseEntity.ok(Map.of("message", "OTP sent to registered phone number"));
+        } catch (Exception e) {
+            mfaAuditService.logEvent(user, "SMS_SEND", false, httpRequest);
+            throw e;
+        }
     }
 
     /**
@@ -157,23 +182,32 @@ public class MfaController {
     @PostMapping("/verify")
     public ResponseEntity<LoginResponse> verifyMfa(
             @RequestBody @Valid MfaCompleteVerifyRequest request,
-            Authentication authentication) {
+            Authentication authentication,
+            HttpServletRequest httpRequest) {
         
         User user = getCurrentUser(authentication);
         
-        // Verify TOTP or recovery code
-        if (request.getTotpCode() != null && !request.getTotpCode().isBlank()) {
-            if (!mfaTotpService.verifyTotp(user, request.getTotpCode())) {
-                throw new MfaVerificationFailedException("Invalid TOTP code");
+        try {
+            // Verify TOTP or recovery code
+            if (request.getTotpCode() != null && !request.getTotpCode().isBlank()) {
+                if (!mfaTotpService.verifyTotp(user, request.getTotpCode())) {
+                    throw new MfaVerificationFailedException("Invalid TOTP code");
+                }
+                mfaAuditService.logEvent(user, "TOTP_VERIFY", true, httpRequest);
+            } else if (request.getRecoveryCode() != null && !request.getRecoveryCode().isBlank()) {
+                mfaRecoveryCodeService.verifyRecoveryCode(user, request.getRecoveryCode());
+                mfaAuditService.logEvent(user, "RECOVERY_USE", true, httpRequest);
+            } else {
+                throw new MfaVerificationFailedException("TOTP code or recovery code required");
             }
-        } else if (request.getRecoveryCode() != null && !request.getRecoveryCode().isBlank()) {
-            mfaRecoveryCodeService.verifyRecoveryCode(user, request.getRecoveryCode());
-        } else {
-            throw new MfaVerificationFailedException("TOTP code or recovery code required");
+            
+            // Generate full access token
+            return ResponseEntity.ok(generateLoginResponse(user));
+        } catch (MfaVerificationFailedException e) {
+            String eventType = request.getTotpCode() != null ? "TOTP_VERIFY" : "RECOVERY_USE";
+            mfaAuditService.logEvent(user, eventType, false, httpRequest);
+            throw e;
         }
-        
-        // Generate full access token
-        return ResponseEntity.ok(generateLoginResponse(user));
     }
 
     /**
@@ -182,21 +216,30 @@ public class MfaController {
     @PostMapping("/sms/verify")
     public ResponseEntity<LoginResponse> verifySmsOtp(
             @RequestBody @Valid MfaVerifySmsRequest request,
-            Authentication authentication) {
+            Authentication authentication,
+            HttpServletRequest httpRequest) {
         
         User user = getCurrentUser(authentication);
         
-        mfaSmsOtpService.verifySmsOtp(user, request.getOtpCode());
-        
-        // Generate full access token
-        return ResponseEntity.ok(generateLoginResponse(user));
+        try {
+            mfaSmsOtpService.verifySmsOtp(user, request.getOtpCode());
+            mfaAuditService.logEvent(user, "SMS_VERIFY", true, httpRequest);
+            
+            // Generate full access token
+            return ResponseEntity.ok(generateLoginResponse(user));
+        } catch (MfaVerificationFailedException e) {
+            mfaAuditService.logEvent(user, "SMS_VERIFY", false, httpRequest);
+            throw e;
+        }
     }
 
     /**
      * POST /api/mfa/recovery-codes/generate - Generate new recovery codes
      */
     @PostMapping("/recovery-codes/generate")
-    public ResponseEntity<MfaRecoveryCodesResponse> generateRecoveryCodes(Authentication authentication) {
+    public ResponseEntity<MfaRecoveryCodesResponse> generateRecoveryCodes(
+            Authentication authentication,
+            HttpServletRequest httpRequest) {
         User user = getCurrentUser(authentication);
         
         if (!user.isMfaEnabled()) {
@@ -204,6 +247,9 @@ public class MfaController {
         }
         
         List<String> codes = mfaRecoveryCodeService.regenerateRecoveryCodes(user);
+        
+        // Audit log
+        mfaAuditService.logEvent(user, "RECOVERY_REGENERATE", true, httpRequest);
         
         return ResponseEntity.ok(MfaRecoveryCodesResponse.builder()
                 .recoveryCodes(codes)

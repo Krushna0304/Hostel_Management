@@ -1,0 +1,40 @@
+{
+  "id": "FEAT-001",
+  "type": "feat",
+  "description": "MFA Backend Core Infrastructure: Add TOTP library dependency, create database schema (Flyway migration V1_9 + new entities), implement JWT challenge token support, and update JwtFilter to enforce MFA-pending token restrictions",
+  "status": "pending",
+  "steps": [
+    "1. Add dev.samstevens.totp:totp:1.7.1 dependency to pom.xml",
+    "2. Create Flyway migration V1_9__add_mfa_support.sql: ALTER TABLE users ADD COLUMN mfa_enabled BOOLEAN DEFAULT FALSE, ADD COLUMN mfa_method VARCHAR(20); CREATE TABLE mfa_totp_secrets (id UUID PRIMARY KEY DEFAULT gen_random_uuid(), user_id UUID NOT NULL REFERENCES users(user_id) ON DELETE CASCADE, encrypted_secret TEXT NOT NULL, backup_codes_generated_at TIMESTAMP, created_at TIMESTAMP NOT NULL DEFAULT NOW()); CREATE TABLE mfa_recovery_codes (id UUID PRIMARY KEY DEFAULT gen_random_uuid(), user_id UUID NOT NULL REFERENCES users(user_id) ON DELETE CASCADE, code_hash VARCHAR(255) NOT NULL, used_at TIMESTAMP, created_at TIMESTAMP NOT NULL DEFAULT NOW()); CREATE TABLE mfa_sms_otp_challenges (id UUID PRIMARY KEY DEFAULT gen_random_uuid(), user_id UUID NOT NULL REFERENCES users(user_id) ON DELETE CASCADE, otp_hash VARCHAR(255) NOT NULL, phone_number VARCHAR(15) NOT NULL, expiry_time TIMESTAMP NOT NULL, attempts INT DEFAULT 0, created_at TIMESTAMP NOT NULL DEFAULT NOW()); CREATE INDEX idx_mfa_totp_secrets_user_id ON mfa_totp_secrets(user_id); CREATE INDEX idx_mfa_recovery_codes_user_id ON mfa_recovery_codes(user_id); CREATE INDEX idx_mfa_sms_otp_challenges_user_id ON mfa_sms_otp_challenges(user_id);",
+    "3. Create JPA entities: MfaTotpSecret (id UUID, userId UUID, encryptedSecret String, backupCodesGeneratedAt LocalDateTime, createdAt LocalDateTime), MfaRecoveryCode (id UUID, userId UUID, codeHash String, usedAt LocalDateTime, createdAt LocalDateTime), MfaSmsOtpChallenge (id UUID, userId UUID, otpHash String, phoneNumber String, expiryTime Instant, attempts Integer, createdAt LocalDateTime). Use @Entity, @Table, @Id @GeneratedValue(strategy=UUID), Lombok @Getter/@Setter/@Builder/@NoArgsConstructor/@AllArgsConstructor, @CreationTimestamp for createdAt.",
+    "4. Create Spring Data JPA repositories: MfaTotpSecretRepository extends JpaRepository<MfaTotpSecret, UUID> with findByUserId(UUID userId), MfaRecoveryCodeRepository extends JpaRepository<MfaRecoveryCode, UUID> with findByUserIdAndUsedAtIsNull(UUID userId), MfaSmsOtpChallengeRepository extends JpaRepository<MfaSmsOtpChallenge, UUID> with findByUserIdAndExpiryTimeAfterOrderByCreatedAtDesc(UUID userId, Instant now), deleteByExpiryTimeBefore(Instant cutoff)",
+    "5. Update User entity: add fields mfaEnabled (Boolean, default false), mfaMethod (String, 20 chars). Use @Column annotations. Hibernate ddl-auto=update will NOT add these because Flyway migration already did—just add Java fields for JPA mapping.",
+    "6. Extend JwtUtils: add generateMfaChallengeToken(String username) method that creates a JWT with subject=username, claim mfa_pending=true, expiry=5 minutes (300000ms). Add getMfaPendingClaim(String token) returning Boolean that parses the token and returns the mfa_pending claim value (or false if missing/invalid). Reuse existing getSigningKey() and @Value jwt.secret.",
+    "7. Modify JwtFilter.doFilterInternal(): after token validation and before setting SecurityContext authentication, check if token has mfa_pending=true (call jwtUtils.getMfaPendingClaim(token)). If true AND request URI does NOT start with /api/mfa/, reject the request: res.setStatus(403), res.setContentType(application/json), write {\"message\":\"MFA verification required\",\"mfaRequired\":true}, return (do not call chain.doFilter). If mfa_pending=true AND URI starts with /api/mfa/, allow (set SecurityContext with User principal). If mfa_pending=false or missing, proceed normally (existing logic).",
+    "8. Update SecurityConfig.filterChain(): add .requestMatchers(\"/api/mfa/**\").permitAll() before .requestMatchers(\"/admin/**\").authenticated(). This allows MFA endpoints to be reached, with auth logic handled by JwtFilter's mfa_pending check.",
+    "9. Add MFA config properties to application.yml under app.mfa: totp.issuer (default: GetKrunity), totp.encryption-key (default: ${MFA_TOTP_ENCRYPTION_KEY:}), sms.otp-length (default: 6), sms.expiry-minutes (default: 5), sms.max-attempts (default: 3), recovery-codes.count (default: 10), recovery-codes.format (default: XXXX-XXXX-XXXX)"
+  ],
+  "acceptance_criteria": [
+    "pom.xml includes dev.samstevens.totp:totp:1.7.1",
+    "Flyway migration V1_9__add_mfa_support.sql exists and creates mfa_totp_secrets, mfa_recovery_codes, mfa_sms_otp_challenges tables and alters users table",
+    "MfaTotpSecret, MfaRecoveryCode, MfaSmsOtpChallenge entities compile and map to database tables",
+    "MfaTotpSecretRepository, MfaRecoveryCodeRepository, MfaSmsOtpChallengeRepository beans are available",
+    "User entity has mfaEnabled and mfaMethod fields",
+    "JwtUtils.generateMfaChallengeToken() produces a token with mfa_pending=true claim and 5-minute expiry",
+    "JwtUtils.getMfaPendingClaim() correctly extracts the mfa_pending claim",
+    "JwtFilter rejects requests with mfa_pending=true tokens to non-MFA endpoints with 403 JSON response",
+    "JwtFilter allows requests with mfa_pending=true tokens to /api/mfa/** endpoints",
+    "SecurityConfig permits /api/mfa/** endpoints",
+    "application.yml contains app.mfa.* configuration keys"
+  ],
+  "verification": [
+    "Run mvn clean install - build succeeds",
+    "Start the application (mvn spring-boot:run) - Flyway migration V1_9 executes, tables created",
+    "Query PostgreSQL: SELECT * FROM mfa_totp_secrets; SELECT * FROM mfa_recovery_codes; SELECT * FROM mfa_sms_otp_challenges; - tables exist",
+    "Unit test JwtUtilsTest.testGenerateMfaChallengeToken() - token contains mfa_pending=true, expires in ~5 minutes",
+    "Unit test JwtFilterTest.testMfaPendingTokenBlocksNonMfaEndpoints() - request to /admin/dashboard with challenge token returns 403",
+    "Unit test JwtFilterTest.testMfaPendingTokenAllowsMfaEndpoints() - request to /api/mfa/status with challenge token sets SecurityContext"
+  ],
+  "blocked_reason": null,
+  "findings": ""
+}

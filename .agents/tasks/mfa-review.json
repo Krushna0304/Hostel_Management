@@ -1,0 +1,62 @@
+{
+  "verdict": "CHANGES_REQUESTED",
+  "findings": [
+    {
+      "severity": "BLOCKING",
+      "confidence": "CONFIRMED",
+      "title": "Challenge token authentication gap",
+      "description": "JwtFilter sets full authentication context for challenge tokens accessing /api/mfa/** without verifying the request path should accept challenge tokens. Management endpoints (/api/mfa/status, /api/mfa/totp/enroll/start, /api/mfa/totp/enroll/confirm, /api/mfa/totp/disable, /api/mfa/recovery-codes/generate) should require normal auth, but JwtFilter allows challenge tokens.",
+      "remediation": "Add path-based validation in JwtFilter to allow challenge tokens only for /api/mfa/verify, /api/mfa/sms/send, /api/mfa/sms/verify. For all other /api/mfa/** paths, check isMfaChallengeToken() and reject with 403. Alternatively, restructure endpoints into /api/mfa/verify/** (challenge token) and /api/mfa/manage/** (normal auth) and update the filter logic.",
+      "location": "JwtFilter.java lines 42-58, MfaController.java all management methods"
+    },
+    {
+      "severity": "ADVISORY",
+      "confidence": "LIKELY",
+      "title": "Frontend challengeToken stored indefinitely",
+      "description": "sessionStorage persists across tabs and is not cleared on page refresh. If the user abandons MFA verification, the challenge token remains valid for 5 minutes across all tabs.",
+      "remediation": "Clear sessionStorage on unmount or token expiry, and validate token freshness on mount in MfaVerify.jsx.",
+      "location": "MfaVerify.jsx mount logic"
+    },
+    {
+      "severity": "ADVISORY",
+      "confidence": "CONFIRMED",
+      "title": "No audit log for MFA events",
+      "description": "Enrollment, disable, failed verification attempts, and recovery code use are logged to application logs but not persisted in a dedicated audit table. For compliance and forensics, this gap limits incident investigation.",
+      "remediation": "Create mfa_audit_events table with (user_id, event_type, timestamp, ip_address, user_agent, success) and log all MFA events.",
+      "location": "All MFA services"
+    },
+    {
+      "severity": "ADVISORY",
+      "confidence": "CONFIRMED",
+      "title": "SMS OTP in message body",
+      "description": "MfaSmsOtpService.generateAndSendSmsOtp() includes the 6-digit OTP in the SMS message body via notificationService.sendSms(). SMS is unencrypted in transit and stored by carriers.",
+      "remediation": "Document that SMS OTP is less secure than TOTP and consider marking it as a fallback or requiring explicit user opt-in.",
+      "location": "MfaSmsOtpService.java line 94"
+    },
+    {
+      "severity": "ADVISORY",
+      "confidence": "CONFIRMED",
+      "title": "Recovery code disable clears codes silently",
+      "description": "MfaController.disableTotpMfa() calls mfaRecoveryCodeService.regenerateRecoveryCodes(user) which deletes all existing codes. The method name implies 'regenerate' but in this context it's used to clear codes.",
+      "remediation": "Rename to clearRecoveryCodes() or add a separate deleteRecoveryCodes() method for clarity.",
+      "location": "MfaController.java line 127, MfaRecoveryCodeService.java regenerateRecoveryCodes()"
+    },
+    {
+      "severity": "ADVISORY",
+      "confidence": "LIKELY",
+      "title": "Challenge token expiry not validated on frontend",
+      "description": "MfaVerify.jsx reads challengeToken from sessionStorage on mount but does not decode or validate the expiry timestamp. If the token expires during verification, the backend returns 401 but the frontend does not preemptively detect expiry.",
+      "remediation": "Decode JWT on mount and redirect to login if expired or invalid.",
+      "location": "MfaVerify.jsx useEffect mount hook"
+    },
+    {
+      "severity": "ADVISORY",
+      "confidence": "CONFIRMED",
+      "title": "Flyway migration rollback not provided",
+      "description": "V1_9__add_mfa_support.sql creates tables and adds columns but does not include a rollback script. For production safety, a rollback mechanism is needed.",
+      "remediation": "Create U1_9__rollback_mfa_support.sql with DROP TABLE, ALTER TABLE DROP COLUMN, and index cleanup.",
+      "location": "V1_9__add_mfa_support.sql"
+    }
+  ],
+  "reviewDoc": "d:\\Last Project\\.agents\\tasks\\mfa-review.md"
+}

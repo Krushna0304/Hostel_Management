@@ -33,6 +33,23 @@ const MfaVerify = () => {
       return
     }
 
+    // Validate token expiry (JWT format: header.payload.signature)
+    try {
+      const payload = JSON.parse(atob(token.split('.')[1]))
+      const expiryTime = payload.exp * 1000 // Convert to milliseconds
+      if (Date.now() >= expiryTime) {
+        // Token expired - clear and redirect
+        sessionStorage.clear()
+        navigate('/login', { replace: true, state: { message: 'MFA session expired. Please log in again.' } })
+        return
+      }
+    } catch (err) {
+      // Invalid token format - clear and redirect
+      sessionStorage.clear()
+      navigate('/login', { replace: true })
+      return
+    }
+
     setChallengeToken(token)
     setMfaMethod(method || 'TOTP')
     setPendingRole(role || 'OWNER')
@@ -40,6 +57,17 @@ const MfaVerify = () => {
     // Set initial tab based on method
     if (method === 'SMS') {
       setActiveTab('sms')
+    }
+
+    // Cleanup on unmount
+    return () => {
+      // Clear session storage if user navigates away without completing verification
+      const currentPath = window.location.pathname
+      if (!currentPath.includes('/dashboard') && !currentPath.includes('/subscription')) {
+        sessionStorage.removeItem('mfaChallengeToken')
+        sessionStorage.removeItem('mfaMethod')
+        sessionStorage.removeItem('pendingRole')
+      }
     }
   }, [navigate])
 

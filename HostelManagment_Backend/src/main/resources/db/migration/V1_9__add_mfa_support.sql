@@ -32,5 +32,17 @@ CREATE TABLE IF NOT EXISTS mfa_otp_challenges (
     created_at TIMESTAMP NOT NULL DEFAULT NOW()
 );
 
+-- Audit log for MFA events
+CREATE TABLE IF NOT EXISTS mfa_audit_events (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+    event_type VARCHAR(50) NOT NULL,
+    ip_address VARCHAR(45),
+    user_agent TEXT,
+    success BOOLEAN NOT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT NOW()
+);
+
 CREATE INDEX IF NOT EXISTS idx_mfa_recovery_codes_user_id ON mfa_recovery_codes(user_id);
 CREATE INDEX IF NOT EXISTS idx_mfa_otp_challenges_user_id_expiry ON mfa_otp_challenges(user_id, expiry_time);
+CREATE INDEX IF NOT EXISTS idx_mfa_audit_events_user_id_created ON mfa_audit_events(user_id, created_at DESC);

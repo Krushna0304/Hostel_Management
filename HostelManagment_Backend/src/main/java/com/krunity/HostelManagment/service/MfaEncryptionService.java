@@ -29,6 +29,8 @@ public class MfaEncryptionService {
     private final SecureRandom secureRandom;
 
     public MfaEncryptionService(@Value("${app.mfa.totp.encryption-key:}") String encryptionKey) {
+        this.secureRandom = new SecureRandom(); // Initialize first
+        
         if (encryptionKey == null || encryptionKey.isEmpty()) {
             log.warn("⚠️ No MFA encryption key configured. Using generated key. Set app.mfa.totp.encryption-key in production!");
             encryptionKey = generateRandomKey();
@@ -47,7 +49,6 @@ public class MfaEncryptionService {
         }
         
         this.secretKey = new SecretKeySpec(keyBytes, "AES");
-        this.secureRandom = new SecureRandom();
         
         log.info("✅ MfaEncryptionService initialized with AES-256-GCM");
     }

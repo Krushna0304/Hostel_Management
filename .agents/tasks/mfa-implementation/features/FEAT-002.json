@@ -1,0 +1,48 @@
+{
+  "id": "FEAT-002",
+  "type": "feat",
+  "description": "MFA Backend Services & APIs: Implement TOTP, SMS OTP, and recovery code services with encryption, OTP generation, verification, and expiry. Create MFA management controller with endpoints for enrollment, verification, status, and recovery code operations. Modify UserService.loginUser() to issue challenge tokens when MFA is enabled.",
+  "status": "pending",
+  "steps": [
+    "1. Create MfaTotpService in service/ package: constructor injects EncryptionService, MfaTotpSecretRepository, MfaRecoveryCodeRepository, UserRepository, PasswordEncoder. Methods: generateEnrollmentData(UUID userId) returns MfaEnrollmentData DTO (totpSecret plaintext, qrCodeUri otpauth://totp/GetKrunity:{username}?secret={secret}&issuer=GetKrunity, manualEntryKey formatted secret); this generates a TOTP secret using dev.samstevens.totp.code.DefaultCodeGenerator with SHA1 + 6 digits + 30s period, encrypts it with EncryptionService, stores in mfa_totp_secrets, returns plaintext secret + QR URI. verifyAndEnableMfa(UUID userId, String totpCode) validates the code against the stored encrypted secret (decrypt, verify with TOTP lib allowing 1-period discrepancy), sets user.mfaEnabled=true, user.mfaMethod=TOTP, generates 10 recovery codes (format XXXX-XXXX-XXXX using SecureRandom alphanumeric, BCrypt hash, store in mfa_recovery_codes with backupCodesGeneratedAt timestamp), returns recovery codes list. verifyTotp(UUID userId, String totpCode) decrypts secret, verifies code. disableMfa(UUID userId, String password, String totpCode) verifies password + TOTP, sets mfaEnabled=false, deletes mfa_totp_secrets and mfa_recovery_codes rows.",
+    "2. Create MfaSmsOtpService in service/ package: constructor injects MfaSmsOtpChallengeRepository, NotificationService (for SMS), PasswordEncoder, UserRepository, @Value app.mfa.sms.otp-length, expiry-minutes, max-attempts. Methods: generateAndSendSmsOtp(UUID userId) generates 6-digit numeric OTP with SecureRandom (never hardcoded dev bypass per security requirement), BCrypt hashes it, stores in mfa_sms_otp_challenges with expiryTime = now + 5 minutes and attempts=0, sends SMS via notificationService.sendSms(user.phoneNumber, 'Your GetKrunity MFA code: ' + otp), returns masked phone confirmation string. verifySmsOtp(UUID userId, String otp) finds the latest non-expired challenge for userId, increments attempts, checks attempts <= max (3), verifies otp with passwordEncoder.matches(), deletes challenge on success, throws MfaVerificationFailedException if invalid/expired/max attempts exceeded.",
+    "3. Create MfaRecoveryCodeService in service/ package: constructor injects MfaRecoveryCodeRepository, PasswordEncoder. Methods: generateRecoveryCodes(UUID userId) generates 10 codes (12 chars, format XXXX-XXXX-XXXX, alphanumeric uppercase), BCrypt hashes each, saves to mfa_recovery_codes, returns plaintext list. verifyRecoveryCode(UUID userId, String code) finds unused codes for userId, tries passwordEncoder.matches() on each hash, sets usedAt=now on match, returns true. Mark code as used after successful verification to prevent replay. regenerateRecoveryCodes(UUID userId) deletes all existing codes for user, calls generateRecoveryCodes().",
+    "4. Create exception classes in exception/ package: MfaRequiredException extends RuntimeException, MfaVerificationFailedException extends RuntimeException, MfaNotEnabledException extends RuntimeException. Update GlobalExceptionHandler: add @ExceptionHandler for MfaRequiredException returning 401 + {\"message\": \"MFA verification required\", \"mfaRequired\": true}, MfaVerificationFailedException returning 401 + {\"message\": ex.getMessage()}, MfaNotEnabledException returning 400 + {\"message\": ex.getMessage()}.",
+    "5. Create DTOs in dto/ package: MfaStatusResponse (mfaEnabled Boolean, mfaMethod String nullable), MfaEnrollmentData (totpSecret String, qrCodeUri String, manualEntryKey String), MfaEnrollmentResponse (qrCodeUri String, manualEntryKey String - no secret exposed), MfaVerifyTotpRequest (totpCode String @NotBlank), MfaVerifySmsRequest (otpCode String @NotBlank), MfaVerifyRequest (totpCode String nullable, recoveryCode String nullable - at least one required), MfaDisableRequest (password String @NotBlank, totpCode String nullable, recoveryCode String nullable), MfaRecoveryCodesResponse (recoveryCodes List<String>, message String). Use Lombok @Data/@Builder/@NoArgsConstructor/@AllArgsConstructor, Jakarta validation annotations.",
+    "6. Create MfaController in controller/ package with @RestController, @RequestMapping(\"/api/mfa\"). Constructor injects MfaTotpService, MfaSmsOtpService, MfaRecoveryCodeService, UserService, JwtUtils. Endpoints: GET /api/mfa/status (requires normal auth token, not challenge) reads userId from SecurityContext User principal, returns MfaStatusResponse(user.mfaEnabled, user.mfaMethod). POST /api/mfa/totp/enroll/start (normal auth) calls mfaTotpService.generateEnrollmentData(userId), returns MfaEnrollmentResponse (no secret in response). POST /api/mfa/totp/enroll/confirm (normal auth, body MfaVerifyTotpRequest) calls mfaTotpService.verifyAndEnableMfa(userId, totpCode), returns MfaRecoveryCodesResponse with codes + warning message. POST /api/mfa/totp/disable (normal auth, body MfaDisableRequest) calls mfaTotpService.disableMfa(userId, password, totpCode/recoveryCode), returns 204. POST /api/mfa/sms/send (challenge token auth) reads userId from SecurityContext, calls mfaSmsOtpService.generateAndSendSmsOtp(userId), returns {\"message\": \"OTP sent to ******1234\"}. POST /api/mfa/verify (challenge token auth, body MfaVerifyRequest) verifies totpCode OR recoveryCode, issues real JWT token via jwtUtils.generateToken(username), returns LoginResponse(token, null, null). POST /api/mfa/recovery-codes/regenerate (normal auth, requires recent re-authentication - check if password provided in body, verify it) calls mfaRecoveryCodeService.regenerateRecoveryCodes(userId), returns MfaRecoveryCodesResponse.",
+    "7. Modify UserService.loginUser() in existing service/UserService.java: after password + role validation and isActive check, before subscription check, add: if (user.isMfaEnabled()) { String challengeToken = jwtUtils.generateMfaChallengeToken(user.getUsername()); return LoginResponse.builder().token(challengeToken).subscriptionStatus(null).paymentRequired(null).mfaRequired(true).build(); }. Add mfaRequired Boolean field to LoginResponse DTO. The existing subscription check logic should only run if MFA is not enabled OR after MFA verification is complete (i.e., real token issued). MFA takes precedence over subscription checks.",
+    "8. Update UserController.login() return type from ResponseEntity<LoginResponse> to ResponseEntity<?> to accommodate both LoginResponse and challenge token response (same DTO, different token semantics)."
+  ],
+  "acceptance_criteria": [
+    "MfaTotpService.generateEnrollmentData() creates encrypted TOTP secret, stores in DB, returns QR URI + manual key",
+    "MfaTotpService.verifyAndEnableMfa() validates TOTP code, enables MFA, generates 10 recovery codes, stores BCrypt hashes",
+    "MfaTotpService.verifyTotp() correctly validates TOTP codes with 1-period tolerance",
+    "MfaTotpService.disableMfa() requires password + TOTP/recovery code, deletes MFA data",
+    "MfaSmsOtpService.generateAndSendSmsOtp() generates 6-digit OTP, hashes it, stores with 5-min expiry, sends SMS via NotificationService",
+    "MfaSmsOtpService.verifySmsOtp() enforces max 3 attempts, validates OTP, deletes challenge on success",
+    "MfaRecoveryCodeService.generateRecoveryCodes() generates 10 codes in XXXX-XXXX-XXXX format, stores BCrypt hashes",
+    "MfaRecoveryCodeService.verifyRecoveryCode() marks code as used after successful verification, prevents reuse",
+    "MfaController endpoints are mapped to /api/mfa/*, accept/return correct DTOs",
+    "GET /api/mfa/status returns user's MFA status",
+    "POST /api/mfa/totp/enroll/start returns QR code URI without exposing secret",
+    "POST /api/mfa/totp/enroll/confirm enables MFA and returns recovery codes once",
+    "POST /api/mfa/verify with valid TOTP/recovery code issues real JWT token",
+    "UserService.loginUser() returns challenge token with mfaRequired=true when user has MFA enabled",
+    "LoginResponse includes mfaRequired Boolean field",
+    "GlobalExceptionHandler catches MFA exceptions and returns appropriate HTTP status + JSON"
+  ],
+  "verification": [
+    "Run mvn test - all unit tests pass including MfaTotpServiceTest, MfaSmsOtpServiceTest, MfaRecoveryCodeServiceTest, MfaControllerTest",
+    "Integration test: POST /users/login with MFA-enabled user returns challenge token with mfaRequired=true",
+    "Integration test: POST /api/mfa/totp/enroll/start with normal token returns QR URI",
+    "Integration test: POST /api/mfa/totp/enroll/confirm with valid TOTP code returns 10 recovery codes",
+    "Integration test: POST /api/mfa/verify with challenge token + valid TOTP returns real JWT token",
+    "Integration test: POST /api/mfa/verify with challenge token + recovery code returns real token and marks code as used",
+    "Integration test: POST /api/mfa/verify with expired SMS OTP returns 401 MfaVerificationFailedException",
+    "Integration test: GET /admin/dashboard with challenge token returns 403 {mfaRequired:true}",
+    "Integration test: GET /api/mfa/status with challenge token returns 403 (requires real token)",
+    "Manual test: enroll TOTP via Google Authenticator, verify code works across time windows"
+  ],
+  "blocked_reason": null,
+  "findings": ""
+}
