@@ -1,7 +1,9 @@
 package com.krunity.HostelManagment.controller;
 
 import com.krunity.HostelManagment.dto.AdminDashboardDto;
+import com.krunity.HostelManagment.dto.UserResponse;
 import com.krunity.HostelManagment.service.AdminAnalyticsService;
+import com.krunity.HostelManagment.service.UserService;
 import com.krunity.HostelManagment.util.SecurityUtils;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
@@ -22,9 +24,11 @@ import java.util.LinkedHashMap;
 public class AdminDashboardController {
 
     private final AdminAnalyticsService analyticsService;
+    private final UserService userService;
 
-    public AdminDashboardController(AdminAnalyticsService analyticsService) {
+    public AdminDashboardController(AdminAnalyticsService analyticsService, UserService userService) {
         this.analyticsService = analyticsService;
+        this.userService = userService;
     }
 
     /**
@@ -81,16 +85,22 @@ public class AdminDashboardController {
     @GetMapping("/profile")
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<?> getAdminProfile() {
-        Map<String, Object> response = new LinkedHashMap<>();
-        response.put("success", true);
-        response.put("data", Map.of(
-            "userId", SecurityUtils.getCurrentUserId(),
-            "username", SecurityUtils.getCurrentUsername(),
-            "role", "ADMIN",
-            "displayName", "Admin User"
-        ));
-        response.put("timestamp", java.time.LocalDateTime.now());
-        return ResponseEntity.ok(response);
+        try {
+            String username = SecurityUtils.getCurrentUsername();
+            UserResponse user = userService.getUser(username);
+            
+            Map<String, Object> response = new LinkedHashMap<>();
+            response.put("success", true);
+            response.put("data", user);
+            response.put("timestamp", java.time.LocalDateTime.now());
+            return ResponseEntity.ok(response);
+        } catch (Exception e) {
+            log.error("Error fetching admin profile", e);
+            Map<String, Object> error = new LinkedHashMap<>();
+            error.put("success", false);
+            error.put("message", "Failed to fetch admin profile");
+            return ResponseEntity.status(500).body(error);
+        }
     }
 
     /**

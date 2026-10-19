@@ -1,11 +1,16 @@
 import { useEffect, useState } from 'react'
 import { PageHeader, Button } from '../../components/ui'
 import apiClient from '../../services/apiClient'
+import EditProfileModal from '../../components/Admin/EditProfileModal'
+import ChangePasswordModal from '../../components/Admin/ChangePasswordModal'
 
 const AdminProfile = () => {
   const [profile, setProfile] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [showEditModal, setShowEditModal] = useState(false)
+  const [showPasswordModal, setShowPasswordModal] = useState(false)
+  const [successMessage, setSuccessMessage] = useState('')
 
   useEffect(() => {
     fetchProfile()
@@ -26,6 +31,19 @@ const AdminProfile = () => {
     }
   }
 
+  const handleEditSuccess = () => {
+    fetchProfile()
+    setShowEditModal(false)
+    setSuccessMessage('Profile updated successfully')
+    setTimeout(() => setSuccessMessage(''), 5000)
+  }
+
+  const handlePasswordSuccess = () => {
+    setShowPasswordModal(false)
+    setSuccessMessage('Password changed successfully')
+    setTimeout(() => setSuccessMessage(''), 5000)
+  }
+
   return (
     <div className="space-y-6 max-w-2xl">
       <PageHeader
@@ -33,6 +51,12 @@ const AdminProfile = () => {
         title="Admin Profile"
         description="View and manage your admin account"
       />
+
+      {successMessage && (
+        <div className="bg-green-50 border border-green-200 rounded-lg p-4">
+          <p className="text-sm text-green-700">{successMessage}</p>
+        </div>
+      )}
 
       {error && (
         <div className="bg-red-50 border border-red-200 rounded-lg p-4">
@@ -104,10 +128,37 @@ const AdminProfile = () => {
 
           {/* Actions */}
           <div className="flex gap-3 border-t border-slate-200 pt-6">
-            <Button label="Edit Profile" variant="secondary" />
-            <Button label="Change Password" variant="secondary" />
+            <Button 
+              label="Edit Profile" 
+              variant="secondary" 
+              onClick={() => setShowEditModal(true)}
+            />
+            <Button 
+              label="Change Password" 
+              variant="secondary"
+              onClick={() => setShowPasswordModal(true)}
+            />
           </div>
         </div>
+      )}
+
+      {/* Modals */}
+      {showEditModal && (
+        <EditProfileModal
+          open={showEditModal}
+          onClose={() => setShowEditModal(false)}
+          profile={profile}
+          onSuccess={handleEditSuccess}
+        />
+      )}
+      
+      {showPasswordModal && (
+        <ChangePasswordModal
+          open={showPasswordModal}
+          onClose={() => setShowPasswordModal(false)}
+          profile={profile}
+          onSuccess={handlePasswordSuccess}
+        />
       )}
     </div>
   )
