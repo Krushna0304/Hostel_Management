@@ -60,6 +60,66 @@ export const authService = {
   deleteUser: (username) => {
     return apiClient.delete(`/users/${username}`)
   },
+
+  // ==================== MFA ENDPOINTS ====================
+
+  // Get MFA status (requires normal auth token)
+  getMfaStatus: () => {
+    return apiClient.get('/api/mfa/status')
+  },
+
+  // Start TOTP enrollment (requires normal auth token)
+  startTotpEnrollment: () => {
+    return apiClient.post('/api/mfa/totp/enroll/start')
+  },
+
+  // Confirm TOTP enrollment (requires normal auth token)
+  confirmTotpEnrollment: (totpCode) => {
+    return apiClient.post('/api/mfa/totp/enroll/confirm', { totpCode })
+  },
+
+  // Disable TOTP MFA (requires normal auth token)
+  disableTotpMfa: (password, totpCode, recoveryCode) => {
+    return apiClient.post('/api/mfa/totp/disable', {
+      password,
+      totpCode,
+      recoveryCode,
+    })
+  },
+
+  // Generate recovery codes (requires normal auth token)
+  generateRecoveryCodes: () => {
+    return apiClient.post('/api/mfa/recovery-codes/generate')
+  },
+
+  // Send SMS OTP (requires challenge token)
+  sendSmsOtp: (challengeToken) => {
+    return apiClient.post('/api/mfa/sms/send', {}, {
+      headers: {
+        Authorization: `Bearer ${challengeToken}`,
+      },
+    })
+  },
+
+  // Verify MFA with TOTP or recovery code (requires challenge token)
+  verifyMfa: (payload, challengeToken) => {
+    // payload: { totpCode } or { recoveryCode }
+    return apiClient.post('/api/mfa/verify', payload, {
+      headers: {
+        Authorization: `Bearer ${challengeToken}`,
+      },
+    })
+  },
+
+  // Verify SMS OTP (requires challenge token)
+  verifySmsOtp: (payload, challengeToken) => {
+    // payload: { otpCode }
+    return apiClient.post('/api/mfa/sms/verify', payload, {
+      headers: {
+        Authorization: `Bearer ${challengeToken}`,
+      },
+    })
+  },
 }
 
 export default authService

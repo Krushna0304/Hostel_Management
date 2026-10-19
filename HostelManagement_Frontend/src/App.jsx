@@ -10,6 +10,7 @@ import AdminReports from './pages/Admin/Reports'
 
 const Login = lazy(() => import('./pages/Auth/Login'))
 const Register = lazy(() => import('./pages/Auth/Register'))
+const MfaVerify = lazy(() => import('./pages/Auth/MfaVerify'))
 const OwnerRegistration = lazy(() => import('./pages/Auth/OwnerRegistration'))
 const Landing = lazy(() => import('./pages/Public/Landing'))
 const Maintenance = lazy(() => import('./pages/Public/Maintenance'))
@@ -79,6 +80,7 @@ function App() {
           <Routes>
             <Route path="/login" element={<Login onAuthenticated={authenticate} />} />
             <Route path="/register" element={<Register />} />
+            <Route path="/mfa-verify" element={<MfaVerify />} />
             <Route path="/register-owner" element={<OwnerRegistration />} />
             <Route path="/landing" element={<Landing />} />
             <Route path="/maintenance" element={<Maintenance />} />

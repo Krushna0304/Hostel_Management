@@ -49,6 +49,20 @@ const Login = ({ onAuthenticated }) => {
 
     try {
       const response = await authService.login(formData.username, formData.password, formData.role)
+      
+      // Check if MFA is required (challenge token response)
+      if (response.data.challengeToken) {
+        // MFA required - store challenge token in sessionStorage
+        sessionStorage.setItem('mfaChallengeToken', response.data.challengeToken)
+        sessionStorage.setItem('mfaMethod', response.data.mfaMethod || 'TOTP')
+        sessionStorage.setItem('pendingRole', formData.role)
+        
+        // Navigate to MFA verification
+        navigate('/mfa-verify', { replace: true })
+        return
+      }
+      
+      // Normal login flow (no MFA or already verified)
       const { token, subscriptionStatus } = response.data
       localStorage.setItem('authToken', token)
 
