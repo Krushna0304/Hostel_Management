@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import {
   Alert,
   Button,
@@ -10,6 +11,7 @@ import {
   Skeleton,
 } from '../../components/ui'
 import { profileService, getUsernameFromToken } from '../../services/profileService'
+import authService from '../../services/authService'
 
 // ── helpers ──────────────────────────────────────────────────────────────────
 
@@ -32,6 +34,7 @@ const EMPTY_FORM = {
 // ── component ─────────────────────────────────────────────────────────────────
 
 export default function Profile() {
+  const navigate = useNavigate()
   const [profile, setProfile] = useState(null)
   const [loading, setLoading] = useState(true)
   const [fetchError, setFetchError] = useState('')
@@ -40,6 +43,9 @@ export default function Profile() {
   const [errors, setErrors] = useState({})
   const [saving, setSaving] = useState(false)
   const [alert, setAlert] = useState(null) // { tone, message }
+
+  const [mfaStatus, setMfaStatus] = useState(null)
+  const [mfaLoading, setMfaLoading] = useState(false)
 
   const username = getUsernameFromToken()
 
@@ -53,6 +59,12 @@ export default function Profile() {
     fetchProfile()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [username])
+
+  useEffect(() => {
+    if (profile) {
+      fetchMfaStatus()
+    }
+  }, [profile])
 
   const fetchProfile = async () => {
     try {
@@ -72,6 +84,26 @@ export default function Profile() {
     } finally {
       setLoading(false)
     }
+  }
+
+  const fetchMfaStatus = async () => {
+    try {
+      setMfaLoading(true)
+      const response = await authService.getMfaStatus()
+      setMfaStatus(response.data)
+    } catch (err) {
+      console.error('Failed to fetch MFA status:', err)
+    } finally {
+      setMfaLoading(false)
+    }
+  }
+
+  // ── helper function for role-based routing ─────────────────────────────────
+  const getSecurityRoute = () => {
+    const role = profile?.role?.toUpperCase()
+    if (role === 'OWNER') return '/owner/security'
+    if (role === 'TENANT') return '/tenant-portal/security'
+    return '/security'
   }
 
   // ── form handling ──────────────────────────────────────────────────────────
@@ -241,6 +273,21 @@ export default function Profile() {
                       </span>
                     }
                   />
+                  <InfoRow
+                    label="MFA"
+                    value={
+                      mfaLoading ? (
+                        <span className="text-xs text-slate-400">Loading...</span>
+                      ) : mfaStatus?.mfaEnabled ? (
+                        <span className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold bg-emerald-100 text-emerald-800">
+                          <span className="w-1.5 h-1.5 bg-emerald-600 rounded-full"></span>
+                          Enabled
+                        </span>
+                      ) : (
+                        <span className="text-xs text-slate-500">Disabled</span>
+                      )
+                    }
+                  />
                 </div>
               </div>
             ) : null}
@@ -330,6 +377,14 @@ export default function Profile() {
                   disabled={saving}
                   fullWidth
                   className={saving ? 'cursor-not-allowed' : ''}
+                />
+
+                <Button
+                  type="button"
+                  label="Manage MFA Settings"
+                  variant="secondary"
+                  onClick={() => navigate(getSecurityRoute())}
+                  fullWidth
                 />
               </form>
             )}

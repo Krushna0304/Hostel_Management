@@ -1,0 +1,34 @@
+{
+  "id": "FEAT-005",
+  "type": "feat",
+  "description": "Update shared Profile.jsx (used by Owner and Tenant) to display real MFA status in account summary and add 'Manage MFA Settings' button that navigates to role-specific security route.",
+  "status": "completed",
+  "steps": [
+    "1. In d:\\Last Project\\HostelManagement_Frontend\\src\\pages\\Profile\\Profile.jsx, import authService and useNavigate: import { useNavigate } from 'react-router-dom'; import authService from '../../services/authService'",
+    "2. Add navigate hook and MFA state inside component: const navigate = useNavigate(); const [mfaStatus, setMfaStatus] = useState(null); const [mfaLoading, setMfaLoading] = useState(false)",
+    "3. Add useEffect to fetch MFA status: useEffect(() => { if (profile) { fetchMfaStatus() } }, [profile]); const fetchMfaStatus = async () => { try { setMfaLoading(true); const response = await authService.getMfaStatus(); setMfaStatus(response.data); } catch (err) { console.error('Failed to fetch MFA status:', err); } finally { setMfaLoading(false); } }",
+    "4. Add helper function to determine security route based on role: const getSecurityRoute = () => { const role = profile?.role?.toUpperCase(); if (role === 'OWNER') return '/owner/security'; if (role === 'TENANT') return '/tenant-portal/security'; return '/security'; }",
+    "5. In the Account summary card, after the Status InfoRow, add MFA status row: <InfoRow label='MFA' value={mfaLoading ? <span className='text-xs text-slate-400'>Loading...</span> : mfaStatus?.mfaEnabled ? <span className='inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold bg-emerald-100 text-emerald-800'><span className='w-1.5 h-1.5 bg-emerald-600 rounded-full'></span>Enabled</span> : <span className='text-xs text-slate-500'>Disabled</span>} />",
+    "6. In the edit form card, after the Save changes button, add Manage MFA button: <Button type='button' label='Manage MFA Settings' variant='secondary' onClick={() => navigate(getSecurityRoute())} fullWidth />"
+  ],
+  "acceptance_criteria": [
+    "authService and useNavigate imported in Profile.jsx",
+    "MFA status fetched from API when profile loads",
+    "MFA status displays in account summary card (Enabled/Disabled badge)",
+    "Manage MFA Settings button added below Save changes button",
+    "Button navigates to /owner/security for Owner role",
+    "Button navigates to /tenant-portal/security for Tenant role",
+    "npm run build completes successfully",
+    "Manual test: Owner profile shows MFA status and button works",
+    "Manual test: Tenant profile shows MFA status and button works",
+    "Manual test: After enabling MFA, profile shows Enabled status",
+    "Manual test: After disabling MFA, profile shows Disabled status"
+  ],
+  "verification": [
+    "cd d:\\Last Project\\HostelManagement_Frontend && npm run build",
+    "Expected: Build completes with no errors",
+    "Manual verification required: Start dev server, log in as Owner, navigate to /owner/profile, verify MFA status displays in account summary, click Manage MFA Settings button and verify navigation to /owner/security, enable MFA, return to profile and verify status shows Enabled. Repeat for Tenant role with /tenant-portal/profile and /tenant-portal/security."
+  ],
+  "blocked_reason": null,
+  "findings": "✅ All implementation steps completed successfully. Profile.jsx now displays real MFA status in account summary (Enabled/Disabled badge with loading state) and includes 'Manage MFA Settings' button that navigates to role-specific security routes (/owner/security for Owner, /tenant-portal/security for Tenant). Build completed with no errors. Manual testing required to verify: 1) MFA status displays correctly for both roles, 2) Button navigation works, 3) Status updates after enabling/disabling MFA."
+}
