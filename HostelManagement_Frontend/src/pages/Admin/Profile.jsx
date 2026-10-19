@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { PageHeader, Button } from '../../components/ui'
 import apiClient from '../../services/apiClient'
+import authService from '../../services/authService'
 import EditProfileModal from '../../components/Admin/EditProfileModal'
 import ChangePasswordModal from '../../components/Admin/ChangePasswordModal'
 
@@ -11,10 +13,19 @@ const AdminProfile = () => {
   const [showEditModal, setShowEditModal] = useState(false)
   const [showPasswordModal, setShowPasswordModal] = useState(false)
   const [successMessage, setSuccessMessage] = useState('')
+  const [mfaStatus, setMfaStatus] = useState(null)
+  const [mfaLoading, setMfaLoading] = useState(false)
+  const navigate = useNavigate()
 
   useEffect(() => {
     fetchProfile()
   }, [])
+
+  useEffect(() => {
+    if (profile) {
+      fetchMfaStatus()
+    }
+  }, [profile])
 
   const fetchProfile = async () => {
     try {
@@ -28,6 +39,19 @@ const AdminProfile = () => {
       setError(err?.response?.data?.message || 'Failed to load profile')
     } finally {
       setLoading(false)
+    }
+  }
+
+  const fetchMfaStatus = async () => {
+    try {
+      setMfaLoading(true)
+      const response = await authService.getMfaStatus()
+      setMfaStatus(response.data)
+    } catch (err) {
+      console.error('Failed to fetch MFA status:', err)
+      setMfaStatus(null)
+    } finally {
+      setMfaLoading(false)
     }
   }
 
@@ -117,7 +141,16 @@ const AdminProfile = () => {
               </div>
               <div className="flex items-center justify-between text-sm">
                 <span className="text-slate-600">MFA Enabled</span>
-                <span className="text-slate-600">No</span>
+                {mfaLoading ? (
+                  <span className="text-slate-400">Loading...</span>
+                ) : mfaStatus?.mfaEnabled ? (
+                  <span className="inline-flex items-center gap-2 font-medium text-green-600">
+                    <span className="w-2 h-2 bg-green-600 rounded-full"></span>
+                    Yes ({mfaStatus.mfaMethod})
+                  </span>
+                ) : (
+                  <span className="text-slate-600">No</span>
+                )}
               </div>
               <div className="flex items-center justify-between text-sm">
                 <span className="text-slate-600">Last Login</span>
@@ -137,6 +170,11 @@ const AdminProfile = () => {
               label="Change Password" 
               variant="secondary"
               onClick={() => setShowPasswordModal(true)}
+            />
+            <Button 
+              label="Manage MFA" 
+              variant="secondary"
+              onClick={() => navigate('/admin/security')}
             />
           </div>
         </div>
