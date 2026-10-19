@@ -1,0 +1,29 @@
+{
+  "id": "FEAT-002",
+  "type": "feat",
+  "description": "Add Security navigation item to Owner and Tenant navigation arrays in navigation.js, and ensure icon mapping exists in DashboardLayout.jsx. This enables both Owner and Tenant users to access the MFA settings page from the sidebar.",
+  "status": "completed",
+  "steps": [
+    "1. In d:\\Last Project\\HostelManagement_Frontend\\src\\constants\\navigation.js, add security navigation item to ownerNavigation array after 'My Profile': { label: 'Security', to: '/owner/security', icon: 'shield-check', description: 'MFA & account security' }",
+    "2. In the same file, add security navigation item to tenantNavigation array after 'My Profile': { label: 'Security', to: '/tenant-portal/security', icon: 'shield-check', description: 'MFA & account security' }",
+    "3. Open d:\\Last Project\\HostelManagement_Frontend\\src\\layouts\\DashboardLayout.jsx and verify 'shield-check' exists in iconMap. If ShieldCheckIcon is not imported, import it from '../components/icons/AppIcons' and add to iconMap: 'shield-check': ShieldCheckIcon. If ShieldCheckIcon does not exist in AppIcons, use SettingsIcon or LockIcon as fallback.",
+    "4. Verify the icon renders correctly by checking that iconMap['shield-check'] is defined"
+  ],
+  "acceptance_criteria": [
+    "ownerNavigation includes Security link to /owner/security",
+    "tenantNavigation includes Security link to /tenant-portal/security",
+    "DashboardLayout iconMap includes mapping for 'shield-check' icon",
+    "npm run build completes successfully",
+    "Manual test: Log in as Owner and see Security link in sidebar",
+    "Manual test: Click Security link navigates to /owner/security and MfaSecurity page renders",
+    "Manual test: Log in as Tenant and see Security link in sidebar",
+    "Manual test: Click Security link navigates to /tenant-portal/security and MfaSecurity page renders"
+  ],
+  "verification": [
+    "cd d:\\Last Project\\HostelManagement_Frontend && npm run build",
+    "Expected: Build completes with no errors",
+    "Manual verification required: Start dev server (npm run dev), log in as Owner, verify Security link appears in sidebar navigation, click it and verify MfaSecurity page renders. Repeat for Tenant role."
+  ],
+  "blocked_reason": null,
+  "findings": "Successfully added Security navigation items to both ownerNavigation and tenantNavigation arrays. Added ShieldCheckIcon import and 'shield-check' mapping to iconMap in DashboardLayout.jsx. All changes verified with successful build."
+}

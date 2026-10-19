@@ -19,6 +19,7 @@ import {
   MenuIcon,
   ProfileIcon,
   ReceiptIcon,
+  ShieldCheckIcon,
   SparkIcon,
   UsersIcon,
 } from '../components/icons/AppIcons'
@@ -36,6 +37,7 @@ const iconMap = {
   profile: ProfileIcon,
   history: HistoryIcon,
   bell: BellIcon,
+  'shield-check': ShieldCheckIcon,
 }
 
 const titleMap = {

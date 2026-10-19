@@ -101,6 +101,12 @@ export const ownerNavigation = [
     icon: 'profile',
     description: 'Account details & password',
   },
+  {
+    label: 'Security',
+    to: '/owner/security',
+    icon: 'shield-check',
+    description: 'MFA & account security',
+  },
 ]
 
 export const tenantNavigation = [
@@ -157,6 +163,12 @@ export const tenantNavigation = [
     to: '/tenant-portal/profile',
     icon: 'profile',
     description: 'Account details & password',
+  },
+  {
+    label: 'Security',
+    to: '/tenant-portal/security',
+    icon: 'shield-check',
+    description: 'MFA & account security',
   },
 ]
 
