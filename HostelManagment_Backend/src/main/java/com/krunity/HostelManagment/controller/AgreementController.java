@@ -24,6 +24,8 @@ import com.krunity.HostelManagment.repository.ExtendAllotmentRequestRepository;
 import com.krunity.HostelManagment.repository.UserRepository;
 import com.krunity.HostelManagment.repository.RoomRepository;
 import com.krunity.HostelManagment.util.QrCodeGenerator;
+
+import org.springframework.transaction.annotation.Transactional;
 import jakarta.validation.Valid;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -174,6 +176,7 @@ public class AgreementController {
     }
 
     @GetMapping("/cards")
+    @Transactional(readOnly = true) 
     public ResponseEntity<List<AgreementCardResponse>> getAgreementCards() {
         List<Agreement> agreements = agreementService.getAllAgreements();
         List<AgreementCardResponse> responses = agreements.stream()

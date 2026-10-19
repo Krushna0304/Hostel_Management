@@ -2,6 +2,9 @@ package com.krunity.HostelManagment.service;
 
 import com.krunity.HostelManagment.Mapper.HostelMapper;
 import com.krunity.HostelManagment.util.ApplicationContext;
+
+import org.springframework.transaction.annotation.Transactional;
+
 import com.krunity.HostelManagment.dto.*;
 import com.krunity.HostelManagment.exception.NotFoundException;
 import com.krunity.HostelManagment.model.Hostel;
@@ -81,7 +84,8 @@ public class HostelService {
         }
         return HostelMapper.toDto(hostel);
     }
-
+    
+    @Transactional(readOnly = true)
     public List<HostelResponse> getAllHostelsForCurrentUser() {
         UUID userId = ApplicationContext.getUser().getUserId();
 

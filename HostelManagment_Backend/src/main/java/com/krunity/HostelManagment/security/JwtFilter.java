@@ -41,6 +41,36 @@ public class JwtFilter extends OncePerRequestFilter {
             if (jwtUtil.validateToken(token)) {
                 String username = jwtUtil.getSubjectFromToken(token);
                 log.debug("Token valid for user: {}", username);
+                
+                // Check if this is an MFA challenge token
+                if (jwtUtil.isMfaChallengeToken(token)) {
+                    String requestPath = req.getRequestURI();
+                    log.debug("MFA challenge token detected for path: {}", requestPath);
+                    
+                    // Only allow access to MFA verification endpoints
+                    if (!requestPath.startsWith("/api/mfa/")) {
+                        res.setStatus(HttpServletResponse.SC_FORBIDDEN);
+                        res.setContentType("application/json");
+                        res.getWriter().write("{\"message\":\"MFA verification required\",\"mfaRequired\":true}");
+                        return;
+                    }
+                    
+                    // Set minimal auth context for MFA endpoints
+                    var userOpt = userRepository.findByUsername(username);
+                    if (userOpt.isPresent()) {
+                        User user = userOpt.get();
+                        UsernamePasswordAuthenticationToken authentication =
+                            new UsernamePasswordAuthenticationToken(
+                                user, null, List.of(new SimpleGrantedAuthority("ROLE_MFA_PENDING")));
+                        authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(req));
+                        SecurityContextHolder.getContext().setAuthentication(authentication);
+                        log.debug("MFA challenge authentication set for user: {}", username);
+                    }
+                    chain.doFilter(req, res);
+                    return;
+                }
+                
+                // Normal token processing
                 var userOpt = userRepository.findByUsername(username);
 
                 if (userOpt.isPresent()) {

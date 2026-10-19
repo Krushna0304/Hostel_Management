@@ -17,6 +17,9 @@ public class JwtUtils {
     @Value("${jwt.expiration-ms}")
     private long jwtExpirationMs;
 
+    @Value("${app.mfa.challenge-token.expiry-minutes:5}")
+    private int mfaChallengeExpiryMinutes;
+
     private Key getSigningKey() {
         return Keys.hmacShaKeyFor(jwtSecret.getBytes());
     }
@@ -30,6 +33,31 @@ public class JwtUtils {
                 .setExpiration(expiry)
                 .signWith(getSigningKey())
                 .compact();
+    }
+
+    public String generateMfaChallengeToken(String username) {
+        Date now = new Date();
+        Date expiry = new Date(now.getTime() + mfaChallengeExpiryMinutes * 60 * 1000L);
+        return Jwts.builder()
+                .setSubject(username)
+                .claim("mfa_pending", true)
+                .setIssuedAt(now)
+                .setExpiration(expiry)
+                .signWith(getSigningKey())
+                .compact();
+    }
+
+    public boolean isMfaChallengeToken(String token) {
+        try {
+            Claims claims = Jwts.parserBuilder()
+                    .setSigningKey(getSigningKey())
+                    .build()
+                    .parseClaimsJws(token)
+                    .getBody();
+            return Boolean.TRUE.equals(claims.get("mfa_pending", Boolean.class));
+        } catch (JwtException e) {
+            return false;
+        }
     }
 
     public String getSubjectFromToken(String token) {

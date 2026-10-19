@@ -43,6 +43,13 @@ public class User {
     @Column(name = "is_admin", columnDefinition = "BOOLEAN DEFAULT FALSE")
     private boolean isAdmin;
 
+    @Column(name = "mfa_enabled", columnDefinition = "BOOLEAN DEFAULT FALSE")
+    @Builder.Default
+    private boolean mfaEnabled = false;
+
+    @Column(name = "mfa_method", length = 20)
+    private String mfaMethod; // "TOTP" or "SMS" or null
+
     @Column(name = "created_at", nullable = false)
     @CreationTimestamp
     private LocalDateTime createdAt;

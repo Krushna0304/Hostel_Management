@@ -83,8 +83,8 @@ function HostelDetailModal({ hostel, loading, error, onClose, onSuspend, onReact
                   <p className="text-2xl font-bold text-purple-600">{hostel.activeTenants}</p>
                 </div>
                 <div className="rounded-xl bg-orange-50 p-3">
-                  <p className="text-xs text-slate-600">Agreements</p>
-                  <p className="text-2xl font-bold text-orange-600">{hostel.activeAgreements}</p>
+                  <p className="text-xs text-slate-600">Total agreements</p>
+                  <p className="text-2xl font-bold text-orange-600">{hostel.totalAgreements ?? 0}</p>
                 </div>
               </div>
             </section>

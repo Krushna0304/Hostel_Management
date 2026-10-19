@@ -40,9 +40,14 @@ apiClient.interceptors.response.use(
     }
     
     if (error.response?.status === 401) {
-      localStorage.removeItem('authToken')
-      localStorage.removeItem('userRole')
-      window.location.href = '/login'
+      // During login itself, let the error bubble up so the login page can display the message.
+      // Only redirect to /login when an already-authenticated request receives a 401 (expired/invalid token).
+      const isLoginRequest = error.config?.url?.includes('/users/login')
+      if (!isLoginRequest) {
+        localStorage.removeItem('authToken')
+        localStorage.removeItem('userRole')
+        window.location.href = '/login'
+      }
     }
 
     if (error.response?.status === 402 && error.response?.data?.subscriptionStatus) {

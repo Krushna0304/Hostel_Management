@@ -7,6 +7,7 @@ import com.krunity.HostelManagment.security.JwtUtils;
 import com.krunity.HostelManagment.dto.LoginRequest;
 import com.krunity.HostelManagment.dto.CreateUserRequest;
 import com.krunity.HostelManagment.dto.LoginResponse;
+import com.krunity.HostelManagment.dto.MfaChallengeTokenResponse;
 import com.krunity.HostelManagment.dto.UpdateProfileRequest;
 import com.krunity.HostelManagment.dto.UserResponse;
 import com.krunity.HostelManagment.exception.AlreadyExistException;
@@ -142,7 +143,7 @@ public class UserService {
     }
 
 
-    public LoginResponse loginUser(LoginRequest loginRequest) {
+    public Object loginUser(LoginRequest loginRequest) {
             User user = userRepository.findByUsername(loginRequest.getUsername()).orElseThrow(
                     () -> new NotFoundException("User not found")
             );
@@ -156,6 +157,15 @@ public class UserService {
 
             if (!user.isActive()) {
                 throw new UnauthorizedException("Not Active User");
+            }
+
+            // Check if MFA is enabled
+            if (user.isMfaEnabled()) {
+                String challengeToken = jwtUtils.generateMfaChallengeToken(user.getUsername());
+                return MfaChallengeTokenResponse.builder()
+                        .challengeToken(challengeToken)
+                        .mfaMethod(user.getMfaMethod())
+                        .build();
             }
 
             // Check subscription for OWNER role

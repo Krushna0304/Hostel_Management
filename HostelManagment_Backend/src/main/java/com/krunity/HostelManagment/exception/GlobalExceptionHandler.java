@@ -104,6 +104,30 @@ public class GlobalExceptionHandler {
                 .body(error);
     }
 
+    @ExceptionHandler(MfaRequiredException.class)
+    public ResponseEntity<Map<String, Object>> handleMfaRequired(MfaRequiredException ex) {
+        Map<String, Object> body = new HashMap<>();
+        body.put("message", "MFA verification required");
+        body.put("mfaRequired", true);
+        
+        log.warn("MFA verification required: {}", ex.getMessage());
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(body);
+    }
+
+    @ExceptionHandler(MfaVerificationFailedException.class)
+    public ResponseEntity<Map<String, String>> handleMfaFailed(MfaVerificationFailedException ex) {
+        log.warn("MFA verification failed: {}", ex.getMessage());
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+            .body(Map.of("message", "Invalid verification code"));
+    }
+
+    @ExceptionHandler(RateLimitExceededException.class)
+    public ResponseEntity<Map<String, String>> handleRateLimit(RateLimitExceededException ex) {
+        log.warn("Rate limit exceeded: {}", ex.getMessage());
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+            .body(Map.of("message", "Too many attempts. Try again later."));
+    }
+
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<Map<String, String>> handleDataIntegrityViolation(
             DataIntegrityViolationException ex) {

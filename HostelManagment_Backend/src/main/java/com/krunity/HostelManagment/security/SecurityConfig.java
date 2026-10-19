@@ -92,6 +92,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/agreements/*/reject").permitAll()
                         .requestMatchers("/api/support/external/**").permitAll()
                         .requestMatchers("/owner/subscription/plans").permitAll()
+                        .requestMatchers("/api/mfa/**").permitAll()
                         .requestMatchers("/admin/**").authenticated()
                         .requestMatchers("/tenant/**").authenticated()
                         .requestMatchers("/owner/reports/**").authenticated()

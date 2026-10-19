@@ -84,7 +84,7 @@ public class FeatureMaster {
     @Column(name = "is_active", nullable = false)
     @Builder.Default
     private Boolean isActive = true;
-
+    
     @CreationTimestamp
     @Column(
         name = "created_at",
@@ -92,23 +92,24 @@ public class FeatureMaster {
         nullable = false
     )
     private LocalDateTime createdAt;
-
+    
     @UpdateTimestamp
     @Column(
         name = "updated_at",
         nullable = false
     )
     private LocalDateTime updatedAt;
-
+    
     /**
      * One-to-many relationship with SubscriptionVersionFeature
      * A feature master can be referenced by multiple version features
-     */
-    @OneToMany(
-        mappedBy = "featureMaster",
-        cascade = CascadeType.DETACH,
-        fetch = FetchType.LAZY
+    */
+   @OneToMany(
+       mappedBy = "featureMaster",
+       cascade = CascadeType.DETACH,
+       fetch = FetchType.LAZY
     )
+    @Builder.Default
     private Set<SubscriptionVersionFeature> versionFeatures = new HashSet<>();
 
     /**

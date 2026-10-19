@@ -1,6 +1,7 @@
 package com.krunity.HostelManagment.service;
 
 import com.krunity.HostelManagment.dto.AdminHostelDto.*;
+import com.krunity.HostelManagment.enums.AgreementStatus;
 import com.krunity.HostelManagment.enums.RoomAllotmentStatus;
 import com.krunity.HostelManagment.exception.NotFoundException;
 import com.krunity.HostelManagment.exception.UnauthorizedException;
@@ -11,6 +12,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.*;
 
@@ -86,6 +88,7 @@ public class AdminHostelService {
                 .build();
     }
 
+    @Transactional(readOnly = true)
     public HostelListResponse getHostelsByStatus(
             String status,
             HostelFilter filter
@@ -104,7 +107,7 @@ public class AdminHostelService {
                 roomAllotmentRepository
                         .findByRoom_Hostel_HostelIdAndRoomAllotmentStatusIn(
                                 hostelId,
-                                ACTIVE_ALLOTMENT_STATUSES
+                                List.copyOf(RoomAllotmentStatus.occupyingStatuses())
                         );
 
         long activeTenants = activeAllotments.stream()
@@ -112,17 +115,18 @@ public class AdminHostelService {
                 .distinct()
                 .count();
 
-        long activeAgreements =
-                agreementRepository.countByHostelIdAndStatus(
-                        hostelId,
-                        "APPROVED"
-                );
+        // Agreements are linked to rooms, not directly to hostels.
+        // Resolve the set of room IDs for this hostel first.
+        List<UUID> hostelRoomIds = rooms.stream()
+                .map(Room::getRoomId)
+                .toList();
 
-        long settledAgreements =
-                agreementRepository.countByHostelIdAndStatus(
-                        hostelId,
-                        "SETTLED"
-                );
+        long activeAgreements = agreementRepository.countByHostelRoomIdsAndStatuses(
+                hostelRoomIds,
+                AgreementStatus.occupyingStatuses()
+        );
+
+        long totalAgreements = agreementRepository.countByHostelRoomIds(hostelRoomIds);
 
         List<RoomInfo> roomInfos = rooms.stream()
                 .map(this::toRoomInfo)
@@ -133,7 +137,7 @@ public class AdminHostelService {
                 .toList();
 
         List<AgreementSummaryInfo> agreementInfos =
-                agreementRepository.findByHostelId(hostelId)
+                agreementRepository.findByHostelRoomIds(hostelRoomIds)
                         .stream()
                         .map(this::toAgreementSummaryInfo)
                         .toList();
@@ -156,7 +160,7 @@ public class AdminHostelService {
                 .occupancyRate(occupancy.getRoomOccupancyRate())
                 .activeTenants((int) activeTenants)
                 .activeAgreements((int) activeAgreements)
-                .settledAgreements((int) settledAgreements)
+                .totalAgreements((int) totalAgreements)
                 .isSuspended("SUSPENDED".equals(hostel.getAdminStatus()))
                 .suspendedAt(hostel.getAdminSuspendedAt())
                 .suspensionReason(hostel.getAdminSuspensionReason())
@@ -311,10 +315,9 @@ public class AdminHostelService {
                                 : null
                 )
                 .totalBeds(room.getTotalBeds())
-                .occupiedBeds(
-                        room.getTotalBeds() - room.getAvailableBeds()
+                .occupiedBeds((int)
+                        roomRepository.countOccupiedBeds(room.getRoomId(), LocalDate.now(), LocalDate.now(), RoomAllotmentStatus.occupyingStatuses())
                 )
-                .availableBeds(room.getAvailableBeds())
                 .isActive(room.getIsActive())
                 .build();
     }
@@ -359,7 +362,7 @@ public class AdminHostelService {
                 : "N/A";
 
         return AgreementSummaryInfo.builder()
-                .agreementId(UUID.fromString(agreement.getId()))
+                .agreementId(agreement.getId())   // MongoDB ObjectId — keep as String
                 .tenantId(agreement.getUserId())
                 .tenantName(tenantName)
                 .roomNumber(roomNumber)
@@ -389,14 +392,20 @@ public class AdminHostelService {
         int totalBeds = 0;
         int occupiedBeds = 0;
 
+
+
         for (Room room : rooms) {
 
             totalBeds += room.getTotalBeds();
 
-            occupiedBeds +=
-                    room.getTotalBeds() - room.getAvailableBeds();
+            long occupiedBed = roomRepository.countOccupiedBeds(
+                    room.getRoomId(),
+                    LocalDate.now(),
+                    LocalDate.now(),
+                    RoomAllotmentStatus.occupyingStatuses());
+           occupiedBeds += occupiedBed;
 
-            if (room.getAvailableBeds() < room.getTotalBeds()) {
+            if (occupiedBed > 0) {
                 occupiedRooms++;
             }
         }

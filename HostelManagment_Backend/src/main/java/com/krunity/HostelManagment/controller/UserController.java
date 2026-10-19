@@ -35,7 +35,7 @@ public class UserController {
 
     @PostMapping("/login")
     public ResponseEntity<?> login(@RequestBody @Valid LoginRequest loginRequest) {
-            LoginResponse response = userService.loginUser(loginRequest);
+            Object response = userService.loginUser(loginRequest);
             return ResponseEntity.status(200).body(response);
     }
 

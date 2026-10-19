@@ -1,0 +1,136 @@
+package com.krunity.HostelManagment.service;
+
+import com.krunity.HostelManagment.exception.MfaVerificationFailedException;
+import com.krunity.HostelManagment.model.MfaRecoveryCode;
+import com.krunity.HostelManagment.model.MfaTotpSecret;
+import com.krunity.HostelManagment.model.User;
+import com.krunity.HostelManagment.repository.MfaRecoveryCodeRepository;
+import com.krunity.HostelManagment.repository.MfaTotpSecretRepository;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.security.SecureRandom;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
+
+@Slf4j
+@Service
+public class MfaRecoveryCodeService {
+
+    private final MfaRecoveryCodeRepository recoveryCodeRepository;
+    private final MfaTotpSecretRepository totpSecretRepository;
+    private final PasswordEncoder passwordEncoder;
+    private final SecureRandom secureRandom = new SecureRandom();
+    
+    @Value("${app.mfa.recovery-codes.count:10}")
+    private int recoveryCodeCount;
+    
+    private static final String ALPHANUMERIC = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+
+    public MfaRecoveryCodeService(MfaRecoveryCodeRepository recoveryCodeRepository,
+                                  MfaTotpSecretRepository totpSecretRepository,
+                                  PasswordEncoder passwordEncoder) {
+        this.recoveryCodeRepository = recoveryCodeRepository;
+        this.totpSecretRepository = totpSecretRepository;
+        this.passwordEncoder = passwordEncoder;
+    }
+
+    /**
+     * Generate recovery codes for user
+     */
+    @Transactional
+    public List<String> generateRecoveryCodes(User user) {
+        log.info("Generating recovery codes for user: {}", user.getUsername());
+        
+        // Delete all existing codes
+        recoveryCodeRepository.deleteByUserId(user.getUserId());
+        
+        // Generate new codes
+        List<String> plainCodes = new ArrayList<>();
+        for (int i = 0; i < recoveryCodeCount; i++) {
+            String code = generateRecoveryCode();
+            plainCodes.add(code);
+            
+            // Hash and save
+            String codeHash = passwordEncoder.encode(code);
+            MfaRecoveryCode recoveryCode = MfaRecoveryCode.builder()
+                    .userId(user.getUserId())
+                    .codeHash(codeHash)
+                    .build();
+            recoveryCodeRepository.save(recoveryCode);
+        }
+        
+        // Update backup codes generated timestamp
+        totpSecretRepository.findByUserId(user.getUserId()).ifPresent(secret -> {
+            secret.setBackupCodesGeneratedAt(LocalDateTime.now());
+            totpSecretRepository.save(secret);
+        });
+        
+        log.info("Generated {} recovery codes for user: {}", recoveryCodeCount, user.getUsername());
+        return plainCodes;
+    }
+
+    /**
+     * Verify recovery code
+     */
+    @Transactional
+    public void verifyRecoveryCode(User user, String rawCode) {
+        log.debug("Verifying recovery code for user: {}", user.getUsername());
+        
+        List<MfaRecoveryCode> unusedCodes = recoveryCodeRepository
+                .findByUserIdAndUsedAtIsNull(user.getUserId());
+        
+        for (MfaRecoveryCode code : unusedCodes) {
+            if (passwordEncoder.matches(rawCode, code.getCodeHash())) {
+                // Mark as used
+                code.setUsedAt(LocalDateTime.now());
+                recoveryCodeRepository.save(code);
+                log.info("Recovery code verified and marked as used for user: {}", user.getUsername());
+                return;
+            }
+        }
+        
+        log.warn("Invalid or already used recovery code for user: {}", user.getUsername());
+        throw new MfaVerificationFailedException("Invalid or already used recovery code");
+    }
+
+    /**
+     * Regenerate recovery codes (delete old, generate new)
+     */
+    @Transactional
+    public List<String> regenerateRecoveryCodes(User user) {
+        log.info("Regenerating recovery codes for user: {}", user.getUsername());
+        recoveryCodeRepository.deleteByUserId(user.getUserId());
+        return generateRecoveryCodes(user);
+    }
+
+    /**
+     * Check if user has recovery codes
+     */
+    public boolean hasRecoveryCodes(User user) {
+        List<MfaRecoveryCode> codes = recoveryCodeRepository
+                .findByUserIdAndUsedAtIsNull(user.getUserId());
+        return !codes.isEmpty();
+    }
+
+    /**
+     * Generate a single recovery code in format XXXX-XXXX-XXXX
+     */
+    private String generateRecoveryCode() {
+        StringBuilder code = new StringBuilder();
+        for (int segment = 0; segment < 3; segment++) {
+            if (segment > 0) {
+                code.append("-");
+            }
+            for (int i = 0; i < 4; i++) {
+                int index = secureRandom.nextInt(ALPHANUMERIC.length());
+                code.append(ALPHANUMERIC.charAt(index));
+            }
+        }
+        return code.toString();
+    }
+}

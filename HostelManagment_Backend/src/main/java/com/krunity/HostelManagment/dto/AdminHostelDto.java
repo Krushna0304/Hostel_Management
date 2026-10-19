@@ -61,7 +61,7 @@ public class AdminHostelDto {
         // Tenant & Agreement Info
         private Integer activeTenants;
         private Integer activeAgreements;
-        private Integer settledAgreements;
+        private Integer totalAgreements;
         
         // Suspension/Approval Info
         private boolean isSuspended;
@@ -112,7 +112,7 @@ public class AdminHostelDto {
     @NoArgsConstructor
     @AllArgsConstructor
     public static class AgreementSummaryInfo {
-        private UUID agreementId;
+        private String agreementId;   // MongoDB ObjectId string (24-char hex)
         private UUID tenantId;
         private String tenantName;
         private String roomNumber;

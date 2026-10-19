@@ -1,5 +1,8 @@
 package com.krunity.HostelManagment.enums;
 
+import java.util.EnumSet;
+import java.util.Set;
+
 public enum AgreementStatus {
     DRAFT,
     PENDING_TENANT_ACTION,
@@ -9,7 +12,13 @@ public enum AgreementStatus {
     REJECTED,
     CLOSED,
     SETTLEMENT_REQUESTED,
-    SETTLED
+    SETTLED;
+
+
+    public static Set<AgreementStatus> occupyingStatuses() {
+        return EnumSet.of(PENDING_PREVIOUS_SETTLEMENT, ACTIVE, SETTLEMENT_REQUESTED,SETTLED);
+    }
+
 }
 
 

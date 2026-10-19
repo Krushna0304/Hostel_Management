@@ -22,7 +22,7 @@ import java.util.UUID;
 
 /** Unverified public support intake. It becomes a visible ticket only after email verification. */
 @Entity
-@Table(name = "external_support_requests", indexes = @Index(name = "idx_external_support_email_created", columnList = "requester_email,created_at"))
+@Table(name = "external_support_requests", indexes = @Index(name = "idx_external_support_email_created", columnList = "email,created_at"))
 @Getter
 @Setter
 @Builder

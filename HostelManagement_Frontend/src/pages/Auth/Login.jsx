@@ -74,6 +74,7 @@ const Login = ({ onAuthenticated }) => {
       }
     } catch (error) {
       const errorData = error.response?.data
+      const status = error.response?.status
 
       if (errorData && typeof errorData === 'object' && !errorData.message) {
         const fieldErrors = {}
@@ -83,7 +84,17 @@ const Login = ({ onAuthenticated }) => {
         setErrors((prev) => ({ ...prev, ...fieldErrors }))
         setApiError('')
       } else {
-        setApiError(errorData?.message || 'Login failed. Please try again.')
+        // Suspended / inactive account returns 401 with "Not Active User"
+        const isInactive =
+          status === 401 &&
+          typeof errorData?.message === 'string' &&
+          errorData.message.toLowerCase().includes('not active')
+
+        setApiError(
+          isInactive
+            ? 'Inactive user. Please contact administration / support.'
+            : errorData?.message || 'Login failed. Please try again.'
+        )
         setErrors({})
       }
     } finally {
