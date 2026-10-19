@@ -1,0 +1,27 @@
+{
+  "id": "FEAT-003",
+  "type": "feat",
+  "description": "Add Security navigation item to Admin navigation in navigation.js and add Security link to AdminLayout profile dropdown menu. This enables Admin users to access MFA settings from the profile dropdown.",
+  "status": "completed",
+  "steps": [
+    "1. In d:\\Last Project\\HostelManagement_Frontend\\src\\constants\\navigation.js, add security navigation item to adminNavigation array after 'My Profile' entry and before 'Settings': { label: 'Security', to: '/admin/security', icon: 'shield-check', description: 'MFA & account security' }",
+    "2. In d:\\Last Project\\HostelManagement_Frontend\\src\\layouts\\AdminLayout.jsx, import ShieldCheckIcon from '../components/icons/AppIcons' (or use alternative if not available). Add to iconMap if needed: 'shield-check': ShieldCheckIcon",
+    "3. In AdminLayout.jsx, locate the profile dropdown menu section (search for links to /admin/settings or /admin/profile). Add Security link between Profile and Settings links: <a href='/admin/security' className='flex items-center gap-3 px-4 py-2.5 text-sm text-slate-300 hover:bg-slate-800 hover:text-white transition-colors' onClick={(e) => { e.preventDefault(); navigate('/admin/security'); setProfileMenuOpen(false); }}><ShieldCheckIcon className='w-4 h-4' /><span>Security</span></a>",
+    "4. Ensure navigate hook is available in AdminLayout component (const navigate = useNavigate())"
+  ],
+  "acceptance_criteria": [
+    "adminNavigation includes Security entry pointing to /admin/security",
+    "AdminLayout profile dropdown includes Security link with icon",
+    "ShieldCheckIcon imported and mapped in AdminLayout (or alternative icon used)",
+    "npm run build completes successfully",
+    "Manual test: Log in as Admin, click profile dropdown in top-right, see Security link",
+    "Manual test: Click Security link navigates to /admin/security and MfaSecurity page renders"
+  ],
+  "verification": [
+    "cd d:\\Last Project\\HostelManagement_Frontend && npm run build",
+    "Expected: Build completes with no errors",
+    "Manual verification required: Start dev server, log in as Admin, click profile dropdown, verify Security link appears between Profile and Settings, click it and verify MfaSecurity page renders"
+  ],
+  "blocked_reason": null,
+  "findings": "Successfully added Security navigation item to adminNavigation array in navigation.js between My Profile and Settings. Added Security link with ShieldCheckIcon to AdminLayout profile dropdown menu. ShieldCheckIcon was already imported and mapped. Also added icons to other dropdown items (ProfileIcon for My Profile, SettingsIcon for Settings) for visual consistency. Build completed successfully with no errors."
+}

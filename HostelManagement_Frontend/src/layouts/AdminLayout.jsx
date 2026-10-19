@@ -227,9 +227,22 @@ const AdminLayout = () => {
                     navigate('/admin/profile')
                     setProfileMenuOpen(false)
                   }}
-                  className="block px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 first:rounded-t-lg"
+                  className="flex items-center gap-3 px-4 py-2.5 text-sm text-slate-700 hover:bg-slate-50 first:rounded-t-lg"
                 >
-                  My Profile
+                  <ProfileIcon className="w-4 h-4" />
+                  <span>My Profile</span>
+                </a>
+                <a
+                  href="/admin/security"
+                  onClick={(e) => {
+                    e.preventDefault()
+                    navigate('/admin/security')
+                    setProfileMenuOpen(false)
+                  }}
+                  className="flex items-center gap-3 px-4 py-2.5 text-sm text-slate-700 hover:bg-slate-50"
+                >
+                  <ShieldCheckIcon className="w-4 h-4" />
+                  <span>Security</span>
                 </a>
                 <a
                   href="/admin/settings"
@@ -238,9 +251,10 @@ const AdminLayout = () => {
                     navigate('/admin/settings')
                     setProfileMenuOpen(false)
                   }}
-                  className="block px-4 py-2 text-sm text-slate-700 hover:bg-slate-50"
+                  className="flex items-center gap-3 px-4 py-2.5 text-sm text-slate-700 hover:bg-slate-50"
                 >
-                  Settings
+                  <SettingsIcon className="w-4 h-4" />
+                  <span>Settings</span>
                 </a>
                 <button
                   onClick={() => {

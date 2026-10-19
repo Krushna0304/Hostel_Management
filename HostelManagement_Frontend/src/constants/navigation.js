@@ -290,6 +290,12 @@ export const adminNavigation = [
     description: 'Account details & password',
   },
   {
+    label: 'Security',
+    to: '/admin/security',
+    icon: 'shield-check',
+    description: 'MFA & account security',
+  },
+  {
     label: 'Settings',
     to: '/admin/settings',
     icon: 'sliders-horizontal',
