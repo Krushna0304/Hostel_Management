@@ -29,6 +29,7 @@ const AdminSettings = lazy(() => import('./pages/Admin/Settings'))
 const AdminHostels = lazy(() => import('./pages/Admin/Hostels'))
 const AdminTenants = lazy(() => import('./pages/Admin/Tenants'))
 const AdminPayments = lazy(() => import('./pages/Admin/Payments'))
+const AdminAgreements = lazy(() => import('./pages/Admin/Agreements'))
 const AdminSubscriptions = lazy(() => import('./pages/Admin/SubscriptionPlans'))
 const AdminSubscriptionVersionCreate = lazy(() => import('./pages/Admin/SubscriptionPlanVersionCreate'))
 const AdminSubscriptionVersionManagement = lazy(() => import('./pages/Admin/SubscriptionPlanVersionManagement'))
@@ -112,7 +113,7 @@ function App() {
               <Route path="subscription-plans/:planId/versions/create" element={<AdminSubscriptionVersionCreate />} />
               <Route path="subscription-plans/:planId/versions/:versionId/edit" element={<AdminSubscriptionVersionEdit />} />
               <Route path="features" element={<AdminFeatureMaster />} />
-              <Route path="agreements" element={<AdminOwners />} />
+              <Route path="agreements" element={<AdminAgreements />} />
               <Route path="support" element={<AdminSupport />} />
               <Route path="notifications" element={<AdminOwners />} />
               <Route path="reports" element={<AdminReports/>} />

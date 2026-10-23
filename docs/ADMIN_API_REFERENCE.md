@@ -858,22 +858,14 @@ Response:
 
 ## 7. AGREEMENT MONITORING API
 
-### 7.1 List All Agreements
+### 7.1 List All Agreements (Admin Only)
 ```
 GET /admin/agreements
-
-Query Parameters:
-  - page: number (default: 1)
-  - pageSize: number (default: 20)
-  - status: "DRAFT" | "PENDING_TENANT_ACTION" | "ACTIVE" | "SETTLED" (optional)
-  - ownerId: UUID (optional)
-  - tenantId: UUID (optional)
-  - type: "PG_ROOM" | "FLAT" | "WORKER" (optional)
-  - dateFrom: ISO date (optional)
-  - dateTo: ISO date (optional)
-
-Response: PaginatedAdminResponse<AgreementResponseDto>
 ```
+
+Requires the `ADMIN` role. Returns a read-only array of monitoring records for agreements across all owners. QR tokens and mutation operations are not exposed. Pagination and server-side filters are not currently supported.
+
+Response fields include: `id`, `type`, `status`, `ownerId`, `ownerName`, `userId`, `tenantName`, `tenantMobileNumber`, `hostelName`, `roomNumber`, `startDate`, `endDate`, `rent`, `deposit`, `createdAt`, and `activatedAt`.
 
 ### 7.2 Get Agreement Details
 ```
