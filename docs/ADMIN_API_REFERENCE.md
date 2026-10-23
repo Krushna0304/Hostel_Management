@@ -1391,121 +1391,23 @@ Response:
 
 ## 11. AUDIT & SECURITY API
 
-### 11.1 Get Audit Logs
+### 11.1 Search Security Sign-in Events (Admin Only)
 ```
-GET /admin/audit/logs
+GET /admin/audit/security-events
 
 Query Parameters:
-  - page: number (default: 1)
-  - pageSize: number (default: 20)
-  - adminId: UUID (optional)
-  - entityType: string (optional - User, Hostel, Transaction, etc.)
-  - entityId: string (optional)
-  - action: string (optional - CREATE, UPDATE, DELETE, APPROVE, REJECT)
-  - status: "SUCCESS" | "FAILED" (optional)
-  - dateFrom: ISO date (optional)
-  - dateTo: ISO date (optional)
+  - query: username substring (optional)
+  - success: boolean (optional)
+  - eventType: string (optional; currently LOGIN)
+  - from: ISO local date-time, inclusive (optional)
+  - to: ISO local date-time, exclusive (optional)
+  - page: zero-based page number (default: 0)
+  - size: page size (default: 25, max: 100)
 
-Response: PaginatedAdminResponse<AdminAuditLogDto>
+Response: { events, currentPage, pageSize, totalElements, totalPages, hasNextPage, hasPreviousPage }
 ```
 
-### 11.2 Get Specific Audit Log
-```
-GET /admin/audit/logs/{auditId}
-
-Response: AdminAuditLogDto (with detailed old/new values)
-```
-
-### 11.3 Get Logs by Admin
-```
-GET /admin/audit/by-admin/{adminId}
-
-Query Parameters:
-  - page: number (default: 1)
-  - pageSize: number (default: 20)
-
-Response: PaginatedAdminResponse<AdminAuditLogDto>
-```
-
-### 11.4 Get Logs by Entity
-```
-GET /admin/audit/by-entity
-
-Query Parameters:
-  - entityType: string (required)
-  - entityId: string (required)
-
-Response: PaginatedAdminResponse<AdminAuditLogDto>
-```
-
-### 11.5 Get Logs in Date Range
-```
-GET /admin/audit/date-range
-
-Query Parameters:
-  - dateFrom: ISO date (required)
-  - dateTo: ISO date (required)
-
-Response: PaginatedAdminResponse<AdminAuditLogDto>
-```
-
-### 11.6 Get Login Logs
-```
-GET /admin/security/login-logs
-
-Query Parameters:
-  - page: number (default: 1)
-  - pageSize: number (default: 20)
-  - userId: UUID (optional)
-  - status: "SUCCESS" | "FAILED" (optional)
-  - dateFrom: ISO date (optional)
-  - dateTo: ISO date (optional)
-
-Response: PaginatedAdminResponse<LoginLogDto>
-```
-
-### 11.7 Get Locked Users
-```
-GET /admin/security/locked-users
-
-Response: PaginatedAdminResponse<UserDto>
-```
-
-### 11.8 Unlock User
-```
-POST /admin/security/unlock-user/{userId}
-
-Request Body:
-{
-  "reason": "Admin unlocking after password reset"
-}
-
-Response: { "success": true, "message": "User account unlocked" }
-```
-
-### 11.9 Get Suspicious Activity
-```
-GET /admin/security/suspicious-activity
-
-Query Parameters:
-  - days: number (default: 7 - last N days)
-
-Response:
-{
-  "alerts": [
-    {
-      "alertId": "uuid",
-      "type": "MULTIPLE_FAILED_LOGINS",
-      "userId": "uuid",
-      "description": "5 failed login attempts in 1 hour",
-      "severity": "HIGH",
-      "createdAt": "2026-09-15T10:00:00Z",
-      "resolved": false
-    },
-    ...
-  ]
-}
-```
+Requires the `ADMIN` role. Returned event fields include event/user IDs, username, event type, success flag, IP address, user agent, and timestamp. Credentials and authentication tokens are never included. General action logs, locked-account management, and suspicious-activity alerts are not currently exposed by this module.
 
 ---
 

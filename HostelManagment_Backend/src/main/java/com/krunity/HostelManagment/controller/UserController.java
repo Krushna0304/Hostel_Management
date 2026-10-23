@@ -8,7 +8,9 @@ import com.krunity.HostelManagment.dto.UserResponse;
 import com.krunity.HostelManagment.exception.AlreadyExistException;
 import com.krunity.HostelManagment.exception.NotFoundException;
 import com.krunity.HostelManagment.service.UserService;
+import com.krunity.HostelManagment.service.SecurityAuditService;
 import jakarta.validation.Valid;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -22,8 +24,10 @@ public class UserController {
     //CURD operations for User
 
     private final UserService userService;
-    public UserController(UserService userService) {
+    private final SecurityAuditService securityAuditService;
+    public UserController(UserService userService, SecurityAuditService securityAuditService) {
         this.userService = userService;
+        this.securityAuditService = securityAuditService;
     }
 
     //create User
@@ -34,9 +38,16 @@ public class UserController {
     }
 
     @PostMapping("/login")
-    public ResponseEntity<?> login(@RequestBody @Valid LoginRequest loginRequest) {
-            Object response = userService.loginUser(loginRequest);
+    public ResponseEntity<?> login(@RequestBody @Valid LoginRequest loginRequest, HttpServletRequest request) {
+        Object response;
+        try {
+            response = userService.loginUser(loginRequest);
+            securityAuditService.recordLogin(loginRequest.getUsername(), true, request);
             return ResponseEntity.status(200).body(response);
+        } catch (RuntimeException exception) {
+            securityAuditService.recordLogin(loginRequest.getUsername(), false, request);
+            throw exception;
+        }
     }
 
     //Get User
