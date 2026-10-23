@@ -54,12 +54,7 @@ Before running the backend, make sure:
 
 ## Optional Email Configuration
 
-If you want email features enabled, use the example file at [application-email.properties.example](d:/Last%20Project/HostelManagment_Backend/src/main/resources/application-email.properties.example) and copy the values you need into the backend application properties.
-
-Example values included in the project:
-
-- `app.frontend.url=http://localhost:3000`
-- `app.email.enabled=false`
+Email settings are defined in [application.properties](d:/Last%20Project/HostelManagment_Backend/src/main/resources/application.properties). To enable email, set `EMAIL_ENABLED=true` and provide `MAIL_USERNAME` and `MAIL_PASSWORD` as environment variables. `MAIL_HOST` and `MAIL_PORT` can also be overridden if you do not use Gmail's SMTP server.
 
 ## Frontend Requirements
 

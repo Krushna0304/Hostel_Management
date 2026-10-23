@@ -6,7 +6,7 @@ import { Alert, Button } from './ui'
 import electricityBillService from '../services/electricityBillService'
 
 export default function ElectricityPaymentModal({ bill, onSuccess, onClose }) {
-  const [paymentMode, setPaymentMode] = useState('ONLINE')
+  const [paymentMode, setPaymentMode] = useState('CASH')
   const paymentAmount = bill.remainingAmount.toString()
   const [otp, setOtp] = useState('')
   const [otpSent, setOtpSent] = useState(false)
@@ -80,16 +80,6 @@ export default function ElectricityPaymentModal({ bill, onSuccess, onClose }) {
       await confirmPayment({ 
         paymentMode: 'CASH', 
         otp,
-        amount,
-        notes: notes.trim() || null
-      })
-    } else {
-      // For now, simulate online payment
-      await confirmPayment({
-        paymentMode: 'ONLINE',
-        razorpayOrderId: 'mock_order_' + Date.now(),
-        razorpayPaymentId: 'mock_pay_' + Date.now(),
-        razorpaySignature: 'mock_signature',
         amount,
         notes: notes.trim() || null
       })
@@ -184,23 +174,7 @@ export default function ElectricityPaymentModal({ bill, onSuccess, onClose }) {
           </div>
 
           {/* Payment Mode Selection */}
-          <div className="grid gap-4 md:grid-cols-2">
-            <button
-              type="button"
-              onClick={() => {
-                setPaymentMode('ONLINE')
-                setOtpSent(false)
-                setOtp('')
-                setOtpMessage('')
-                setError('')
-              }}
-              className={`rounded-3xl border p-5 text-left transition ${
-                paymentMode === 'ONLINE' ? 'border-sky-300 bg-sky-50' : 'border-slate-200 bg-white'
-              }`}
-            >
-              <p className="text-lg font-semibold text-slate-950">Online payment</p>
-              <p className="mt-2 text-sm text-slate-500">Pay securely (Mock for demo)</p>
-            </button>
+          <div className="grid gap-4">
             <button
               type="button"
               onClick={() => {

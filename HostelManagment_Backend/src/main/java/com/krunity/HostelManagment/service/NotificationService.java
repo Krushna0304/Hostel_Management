@@ -39,12 +39,17 @@ public class NotificationService {
             log.info("{}", "Email notification disabled. Would send QR activation email to: " + tenant.getUsername());
             return;
         }
+        String recipientEmail = getRecipientEmail(tenant);
+        if (recipientEmail == null) {
+            log.warn("Cannot send QR activation email: tenant {} has no email address", tenant.getUsername());
+            return;
+        }
         
         try {
             String activationUrl = frontendUrl + "/tenant/activate?token=" + agreement.getQrToken();
             
             SimpleMailMessage message = new SimpleMailMessage();
-            message.setTo(tenant.getUsername() + "@example.com"); // Adjust based on your email field
+            message.setTo(recipientEmail);
             message.setSubject("Agreement Activation - Hostel Management");
             message.setText(String.format(
                 "Dear %s,\n\n" +
@@ -186,17 +191,22 @@ public class NotificationService {
 
         // Also send email if enabled
         if (emailEnabled && mailSender != null) {
-            try {
-                SimpleMailMessage message = new SimpleMailMessage();
-                message.setTo(owner.getUsername() + "@example.com");
-                message.setSubject("Agreement Accepted - Hostel Management");
-                message.setText(String.format(
-                    "Dear %s,\n\nThe agreement for tenant %s (Hostel: %s, Room: %s) has been accepted and is now ACTIVE.\n\nThank you,\nHostel Management System",
-                    owner.getDisplayName(), tenantName, hostelName, roomNumber
-                ));
-                mailSender.send(message);
-            } catch (Exception e) {
-                log.error("{}", "Failed to send agreement acceptance email: " + e.getMessage());
+            String ownerEmail = getRecipientEmail(owner);
+            if (ownerEmail == null) {
+                log.warn("Cannot send agreement acceptance email: owner {} has no email address", owner.getUsername());
+            } else {
+                try {
+                    SimpleMailMessage message = new SimpleMailMessage();
+                    message.setTo(ownerEmail);
+                    message.setSubject("Agreement Accepted - Hostel Management");
+                    message.setText(String.format(
+                        "Dear %s,\n\nThe agreement for tenant %s (Hostel: %s, Room: %s) has been accepted and is now ACTIVE.\n\nThank you,\nHostel Management System",
+                        owner.getDisplayName(), tenantName, hostelName, roomNumber
+                    ));
+                    mailSender.send(message);
+                } catch (Exception e) {
+                    log.error("{}", "Failed to send agreement acceptance email: " + e.getMessage());
+                }
             }
         }
     }
@@ -324,12 +334,17 @@ public class NotificationService {
             log.info("{}", "Email notification disabled. Would send settlement request notification to owner: " + owner.getUsername());
             return;
         }
+        String ownerEmail = getRecipientEmail(owner);
+        if (ownerEmail == null) {
+            log.warn("Cannot send settlement request notification: owner {} has no email address", owner.getUsername());
+            return;
+        }
         
         try {
             String reviewUrl = frontendUrl + "/owner/settlements";
             
             SimpleMailMessage message = new SimpleMailMessage();
-            message.setTo(owner.getUsername() + "@example.com");
+            message.setTo(ownerEmail);
             message.setSubject("New Settlement Request - Hostel Management");
             message.setText(String.format(
                 "Dear %s,\n\n" +
@@ -360,6 +375,11 @@ public class NotificationService {
             log.info("{}", "Email notification disabled. Would send settlement approval notification to tenant: " + tenant.getUsername());
             return;
         }
+        String tenantEmail = getRecipientEmail(tenant);
+        if (tenantEmail == null) {
+            log.warn("Cannot send settlement approval notification: tenant {} has no email address", tenant.getUsername());
+            return;
+        }
         
         try {
             String settlementUrl = frontendUrl + "/tenant-portal/settlements";
@@ -369,7 +389,7 @@ public class NotificationService {
                 "You will receive ₹" + settlement.getFinalSettlementAmount();
             
             SimpleMailMessage message = new SimpleMailMessage();
-            message.setTo(tenant.getUsername() + "@example.com");
+            message.setTo(tenantEmail);
             message.setSubject("Settlement Approved - Hostel Management");
             message.setText(String.format(
                 "Dear %s,\n\n" +
@@ -476,16 +496,9 @@ public class NotificationService {
      * Get recipient email address based on available fields
      */
     private String getRecipientEmail(User recipient) {
-        // Try username first (if it's an email)
         if (recipient.getUsername() != null && recipient.getUsername().contains("@")) {
             return recipient.getUsername();
         }
-
-        // For demo purposes, generate email from username
-        if (recipient.getUsername() != null) {
-            return recipient.getUsername() + "@example.com";
-        }
-
         return null;
     }
 
@@ -494,12 +507,17 @@ public class NotificationService {
             log.info("{}", "Email notification disabled. Would send settlement rejection notification to tenant: " + tenant.getUsername());
             return;
         }
+        String tenantEmail = getRecipientEmail(tenant);
+        if (tenantEmail == null) {
+            log.warn("Cannot send settlement rejection notification: tenant {} has no email address", tenant.getUsername());
+            return;
+        }
         
         try {
             String settlementUrl = frontendUrl + "/tenant-portal/settlements";
             
             SimpleMailMessage message = new SimpleMailMessage();
-            message.setTo(tenant.getUsername() + "@example.com");
+            message.setTo(tenantEmail);
             message.setSubject("Settlement Request Rejected - Hostel Management");
             message.setText(String.format(
                 "Dear %s,\n\n" +
@@ -600,52 +618,61 @@ public class NotificationService {
         }
         
         try {
-            // Notification to owner
-            SimpleMailMessage ownerMessage = new SimpleMailMessage();
-            ownerMessage.setTo(owner.getUsername() + "@example.com");
-            ownerMessage.setSubject("Settlement Completed - Hostel Management");
-            ownerMessage.setText(String.format(
-                "Dear %s,\n\n" +
-                "The settlement for tenant %s has been completed successfully.\n\n" +
-                "Agreement ID: %s\n" +
-                "Final Amount: ₹%s (%s)\n" +
-                "Payment Reference: %s\n" +
-                "Completed At: %s\n\n" +
-                "The agreement has been marked as settled.\n\n" +
-                "Best regards,\n" +
-                "Hostel Management System",
-                owner.getDisplayName(),
-                tenant.getDisplayName(),
-                settlement.getAgreementId(),
-                settlement.getFinalSettlementAmount(),
-                settlement.getSettlementType(),
-                settlement.getPaymentReference(),
-                DATE_FMT.format(settlement.getSettledAt())
-            ));
-            
-            // Notification to tenant
-            SimpleMailMessage tenantMessage = new SimpleMailMessage();
-            tenantMessage.setTo(tenant.getUsername() + "@example.com");
-            tenantMessage.setSubject("Settlement Completed - Hostel Management");
-            tenantMessage.setText(String.format(
-                "Dear %s,\n\n" +
-                "Your agreement settlement has been completed successfully.\n\n" +
-                "Final Amount: ₹%s (%s)\n" +
-                "Payment Reference: %s\n" +
-                "Completed At: %s\n\n" +
-                "Thank you for using our hostel management system.\n\n" +
-                "Best regards,\n" +
-                "Hostel Management System",
-                tenant.getDisplayName(),
-                settlement.getFinalSettlementAmount(),
-                settlement.getSettlementType(),
-                settlement.getPaymentReference(),
-                DATE_FMT.format(settlement.getSettledAt())
-            ));
-            
-            mailSender.send(ownerMessage);
-            mailSender.send(tenantMessage);
-            System.out.println("Settlement completion notifications sent to both parties");
+            String ownerEmail = getRecipientEmail(owner);
+            String tenantEmail = getRecipientEmail(tenant);
+
+            if (ownerEmail != null) {
+                SimpleMailMessage ownerMessage = new SimpleMailMessage();
+                ownerMessage.setTo(ownerEmail);
+                ownerMessage.setSubject("Settlement Completed - Hostel Management");
+                ownerMessage.setText(String.format(
+                    "Dear %s,\n\n" +
+                    "The settlement for tenant %s has been completed successfully.\n\n" +
+                    "Agreement ID: %s\n" +
+                    "Final Amount: ₹%s (%s)\n" +
+                    "Payment Reference: %s\n" +
+                    "Completed At: %s\n\n" +
+                    "The agreement has been marked as settled.\n\n" +
+                    "Best regards,\n" +
+                    "Hostel Management System",
+                    owner.getDisplayName(),
+                    tenant.getDisplayName(),
+                    settlement.getAgreementId(),
+                    settlement.getFinalSettlementAmount(),
+                    settlement.getSettlementType(),
+                    settlement.getPaymentReference(),
+                    DATE_FMT.format(settlement.getSettledAt())
+                ));
+                mailSender.send(ownerMessage);
+            } else {
+                log.warn("Cannot send settlement completion email: owner {} has no email address", owner.getUsername());
+            }
+
+            if (tenantEmail != null) {
+                SimpleMailMessage tenantMessage = new SimpleMailMessage();
+                tenantMessage.setTo(tenantEmail);
+                tenantMessage.setSubject("Settlement Completed - Hostel Management");
+                tenantMessage.setText(String.format(
+                    "Dear %s,\n\n" +
+                    "Your agreement settlement has been completed successfully.\n\n" +
+                    "Final Amount: ₹%s (%s)\n" +
+                    "Payment Reference: %s\n" +
+                    "Completed At: %s\n\n" +
+                    "Thank you for using our hostel management system.\n\n" +
+                    "Best regards,\n" +
+                    "Hostel Management System",
+                    tenant.getDisplayName(),
+                    settlement.getFinalSettlementAmount(),
+                    settlement.getSettlementType(),
+                    settlement.getPaymentReference(),
+                    DATE_FMT.format(settlement.getSettledAt())
+                ));
+                mailSender.send(tenantMessage);
+            } else {
+                log.warn("Cannot send settlement completion email: tenant {} has no email address", tenant.getUsername());
+            }
+
+            log.info("Settlement completion notifications processed");
         } catch (Exception e) {
             log.error("{}", "Failed to send settlement completion notifications: " + e.getMessage());
         }

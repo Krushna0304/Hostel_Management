@@ -21,15 +21,15 @@ The Admin role has been added to the login and registration forms. You can now:
    - Phone Number: `9876543210` (or any 10-digit number)
    - Username: `admin` (or any username)
    - Role: **Select "Admin"** (newly added option)
-   - Password: `admin123`
-   - Confirm Password: `admin123`
+   - Password: choose a unique, strong password
+   - Confirm Password: enter the same password
 
 3. **Click "Create account"**
 
 4. **Login as Admin**
    - Go to: `http://localhost:5173/login`
    - Username: `admin`
-   - Password: `admin123`
+   - Password: the password chosen during registration
    - Role: **Select "Admin"**
    - Click "Sign in"
 
@@ -54,39 +54,10 @@ SELECT user_id, username, is_admin, role_id FROM users WHERE username = 'your_ex
 
 ---
 
-## Method 3: Insert New Admin User (Direct SQL)
+## Method 3: Create an Admin User
 
-If you prefer to create an admin user directly via SQL:
-
-```sql
--- Insert a new admin user
-INSERT INTO users (
-    user_id,
-    display_name,
-    username,
-    password_hash,
-    phone_number,
-    role_id,
-    is_active,
-    is_admin,
-    created_at
-) VALUES (
-    UUID(),
-    'Platform Admin',
-    'admin',
-    '$2a$10$QbvT0WDYX8zJ8S5L2MKV9.7NqZ3X5F8G7H1I2J3K4L5M6N7O8P9Q0',
-    '+919876543210',
-    '11111111-1111-1111-1111-111111111111',  -- ADMIN role UUID
-    true,
-    true,
-    NOW()
-);
-
--- Verify the insertion
-SELECT user_id, username, is_admin, is_active FROM users WHERE username = 'admin';
-```
-
-**Note**: The password hash provided is bcrypt-encoded for password: `admin123`
+Use the registration flow in Method 1 to create an admin account. Do not use a
+shared password or insert a preconfigured admin account directly into the database.
 
 ---
 
@@ -136,7 +107,7 @@ navigate(resolvedRole === 'OWNER' ? '/owner/dashboard'
 ```bash
 # URL: http://localhost:5173/login
 - Username: admin
-- Password: admin123
+- Password: the password chosen during registration
 - Role: Admin
 - Click "Sign in"
 ```
@@ -180,7 +151,7 @@ curl -X GET http://localhost:8080/admin/health \
   ```sql
   SELECT * FROM roles WHERE name = 'ADMIN';
   ```
-- Ensure password is correct: `admin123`
+- Ensure you are using the password chosen during registration
 - Check user's role_id matches ADMIN role UUID
 
 ### Issue: Cannot access admin dashboard after login

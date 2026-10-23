@@ -71,19 +71,3 @@ COMMENT ON TABLE settlement_requests IS 'Stores agreement settlement requests an
 COMMENT ON COLUMN settlement_requests.settlement_type IS 'Indicates who needs to pay: TENANT_PAYABLE (tenant owes money) or OWNER_PAYABLE (owner refunds money)';
 COMMENT ON COLUMN settlement_requests.final_settlement_amount IS 'Absolute amount to be paid, regardless of direction';
 COMMENT ON COLUMN settlement_requests.status IS 'Current status of the settlement process';
-
--- Insert sample data for testing (optional - remove in production)
--- This is commented out by default
-/*
-INSERT INTO settlement_requests (
-    agreement_id, tenant_id, owner_id, security_deposit, 
-    tenant_notes, status
-) VALUES (
-    'sample-agreement-id', 
-    (SELECT user_id FROM users WHERE role = 'TENANT' LIMIT 1),
-    (SELECT user_id FROM users WHERE role = 'OWNER' LIMIT 1),
-    5000.00,
-    'Requesting settlement due to job relocation',
-    'PENDING_OWNER_REVIEW'
-);
-*/

@@ -211,7 +211,7 @@ StatCard.jsx location verified:
 ```
 URL: http://localhost:5173/login
 Username: admin
-Password: admin123
+Password: the password chosen during admin registration
 Role: Admin
 ```
 
@@ -303,4 +303,3 @@ For any issues:
 
 **Issue Resolved**: ✅ September 2026  
 **Status**: **PRODUCTION READY**
-

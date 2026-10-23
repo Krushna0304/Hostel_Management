@@ -4,6 +4,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
+import jakarta.annotation.PostConstruct;
 import javax.crypto.Cipher;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.GCMParameterSpec;
@@ -25,11 +26,16 @@ public class MfaEncryptionService {
     private static final int GCM_IV_LENGTH = 12; // 96 bits
     private static final int GCM_TAG_LENGTH = 128; // 128 bits
 
+    @Value("${spring.profiles.active:dev}")
+    private String activeProfile;
+
     private final SecretKey secretKey;
     private final SecureRandom secureRandom;
+    private final String configuredKey;
 
     public MfaEncryptionService(@Value("${app.mfa.totp.encryption-key:}") String encryptionKey) {
         this.secureRandom = new SecureRandom(); // Initialize first
+        this.configuredKey = encryptionKey;
         
         if (encryptionKey == null || encryptionKey.isEmpty()) {
             log.warn("⚠️ No MFA encryption key configured. Using generated key. Set app.mfa.totp.encryption-key in production!");
@@ -51,6 +57,20 @@ public class MfaEncryptionService {
         this.secretKey = new SecretKeySpec(keyBytes, "AES");
         
         log.info("✅ MfaEncryptionService initialized with AES-256-GCM");
+    }
+
+    @PostConstruct
+    public void init() {
+        // Validate encryption key in production
+        if ("prod".equals(activeProfile)) {
+            if (configuredKey == null || configuredKey.isBlank()) {
+                throw new IllegalStateException("MFA_TOTP_ENCRYPTION_KEY must be configured in production");
+            }
+        } else {
+            if (configuredKey == null || configuredKey.isBlank()) {
+                log.warn("⚠️ MFA encryption key not configured in {} environment. This is acceptable for non-production.", activeProfile);
+            }
+        }
     }
 
     /**

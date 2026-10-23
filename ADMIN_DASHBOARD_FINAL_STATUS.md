@@ -254,7 +254,7 @@ Authorization: Bearer {JWT_TOKEN}
 ```
 http://localhost:5173/login
 Username: admin
-Password: admin123
+Password: the password chosen during admin registration
 Role: Admin
 ```
 
@@ -279,4 +279,3 @@ The Admin Dashboard Homepage is complete, tested, and ready for deployment.
 All imports are resolved. All components compile. Dashboard will display real platform-level metrics when accessed.
 
 **Next: Deploy to production and monitor data accuracy**
-

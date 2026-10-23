@@ -5,15 +5,13 @@ import { Alert, Button } from './ui'
 import electricityBillService from '../services/electricityBillService'
 
 /**
- * Pays every outstanding electricity bill for the tenant. Supports online (mock) or
- * cash via a single shared OTP — one OTP authorises all the bills, and each bill is
- * settled with that same OTP.
+ * Pays every outstanding electricity bill for the tenant using a shared cash OTP.
  */
 export default function ElectricityPayAllModal({ bills, onSuccess, onClose }) {
   const outstanding = bills.filter((b) => Number(b.remainingAmount) > 0)
   const total = outstanding.reduce((sum, b) => sum + Number(b.remainingAmount), 0)
 
-  const [paymentMode, setPaymentMode] = useState('ONLINE')
+  const [paymentMode, setPaymentMode] = useState('CASH')
   const [otp, setOtp] = useState('')
   const [otpSent, setOtpSent] = useState(false)
   const [otpMessage, setOtpMessage] = useState('')
@@ -56,7 +54,7 @@ export default function ElectricityPayAllModal({ bills, onSuccess, onClose }) {
         <div style="text-align:left;font-size:15px;">
           <p style="margin-bottom:8px;">You are about to pay <strong>${outstanding.length}</strong> outstanding electricity bill(s).</p>
           <p style="margin-bottom:8px;">Total amount: <strong>${electricityBillService.formatCurrency(total)}</strong></p>
-          <p>Mode: <strong>${paymentMode === 'CASH' ? '💵 Cash' : '💳 Online (mock for demo)'}</strong></p>
+          <p>Mode: <strong>💵 Cash</strong></p>
         </div>
       `,
       icon: 'question',
@@ -79,10 +77,6 @@ export default function ElectricityPayAllModal({ bills, onSuccess, onClose }) {
         }
         if (paymentMode === 'CASH') {
           payload.otp = otp.trim() // same OTP for every bill
-        } else {
-          payload.razorpayOrderId = 'mock_order_' + Date.now()
-          payload.razorpayPaymentId = 'mock_pay_' + Date.now()
-          payload.razorpaySignature = 'mock_signature'
         }
         await electricityBillService.recordPayment(payload)
       }
@@ -147,17 +141,7 @@ export default function ElectricityPayAllModal({ bills, onSuccess, onClose }) {
           </div>
 
           {/* Payment mode */}
-          <div className="grid gap-4 md:grid-cols-2">
-            <button
-              type="button"
-              onClick={() => { setPaymentMode('ONLINE'); setOtpSent(false); setOtp(''); setOtpMessage(''); setError('') }}
-              className={`rounded-3xl border p-5 text-left transition ${
-                paymentMode === 'ONLINE' ? 'border-sky-300 bg-sky-50' : 'border-slate-200 bg-white'
-              }`}
-            >
-              <p className="text-lg font-semibold text-slate-950">Online payment</p>
-              <p className="mt-2 text-sm text-slate-500">Pay securely (Mock for demo)</p>
-            </button>
+          <div className="grid gap-4">
             <button
               type="button"
               onClick={() => { setPaymentMode('CASH'); setError('') }}

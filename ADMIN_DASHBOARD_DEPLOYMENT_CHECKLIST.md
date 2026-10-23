@@ -85,20 +85,8 @@
 
 ### Admin User Setup
 
-- [ ] Create admin user (one of these methods):
-
-  **Method 1 - SQL Insert:**
-  ```sql
-  INSERT INTO users (user_id, display_name, username, password_hash, phone_number, role_id, is_active, is_admin, created_at)
-  VALUES (UUID(), 'Admin User', 'admin', '$2a$10$...bcrypt_hash...', '+919876543210', '11111111-1111-1111-1111-111111111111', true, true, NOW());
-  ```
-
-  **Method 2 - Registration Form:**
-  - Go to register page
-  - Select "Admin" role
-  - Complete registration
-
-  **Method 3 - Update Existing:**
+- [ ] Create an admin user through the registration form using unique credentials
+- [ ] If promoting an existing user, update their role through an approved admin process:
   ```sql
   UPDATE users SET is_admin = TRUE WHERE username = 'your_username';
   ```
@@ -174,7 +162,7 @@ Execute one of the SQL commands in Database Preparation section above.
 
 - [ ] Admin user created
 - [ ] Username: "admin"
-- [ ] Password: "admin123" (bcrypt encoded)
+- [ ] Admin chose a unique password during account creation
 - [ ] Role: ADMIN
 - [ ] is_admin: TRUE
 - [ ] is_active: TRUE
@@ -364,4 +352,3 @@ All items verified. Dashboard is production-ready and can be deployed immediatel
 **Document Version**: 1.0  
 **Last Updated**: September 2026  
 **Status**: Production Ready ✅
-

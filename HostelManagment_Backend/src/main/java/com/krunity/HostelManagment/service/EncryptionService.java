@@ -26,7 +26,7 @@ public class EncryptionService {
     private static final int GCM_TAG_LENGTH = 128; // 128 bits
 
     private final SecretKey secretKey;
-    private final SecureRandom secureRandom;
+    private final SecureRandom secureRandom = new SecureRandom();
 
     public EncryptionService(@Value("${payment.razorpay.encryption.key:${app.encryption.key:}}") String encryptionKey) {
         // In production, use a proper key management system (AWS KMS, HashiCorp Vault, etc.)
@@ -52,7 +52,7 @@ public class EncryptionService {
         }
         
         this.secretKey = new SecretKeySpec(keyBytes, "AES");
-        this.secureRandom = new SecureRandom();
+        // this.secureRandom = new SecureRandom();
         
         log.info("✅ EncryptionService initialized with AES-256-GCM");
     }

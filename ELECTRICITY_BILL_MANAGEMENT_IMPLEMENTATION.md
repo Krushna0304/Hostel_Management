@@ -153,7 +153,7 @@ electricity_payments (payment_id, bill_id, tenant_id, amount, payment_mode, stat
 - Razorpay integration for online payments
 - OTP system for cash payments
 - Payment reference tracking
-- Mock payment provider support
+- Cash payments verified through an owner-approved OTP
 
 ### Existing System Integration
 - Uses existing Room and User entities

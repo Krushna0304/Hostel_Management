@@ -468,6 +468,12 @@ body {
     transition: all 0.3s;
 }
 
+.pricing-status {
+    grid-column: 1 / -1;
+    padding: 2rem;
+    text-align: center;
+}
+
 .pricing-card:hover {
     transform: translateY(-4px);
     box-shadow: var(--shadow-xl);

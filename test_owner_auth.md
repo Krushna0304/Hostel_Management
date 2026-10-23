@@ -65,9 +65,7 @@ console.log('Payload:', payload);
 - Key ID starts with: `rzp_test_`
 - These are safe to use for development
 - No real money is processed
-- You already have test credentials in `application.yml`:
-  - Key ID: `rzp_test_S7mavZx4rKjEXU`
-  - Key Secret: `MXh52T3LvNSX3ISMOvfkhSec`
+- Set `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` in your local environment.
 
 **For Production:**
 - Use Razorpay **Live Mode** credentials
@@ -80,20 +78,11 @@ console.log('Payload:', payload);
 **No, you don't need to use original/production credentials for testing!**
 
 You can use:
-1. **The test credentials already in application.yml** (recommended for testing)
-2. **Your own Razorpay test account credentials** (if you want to test with your account)
-3. **Dummy/fake credentials** (will fail verification, but good for UI testing)
+1. **Your own Razorpay test account credentials** (recommended for testing)
 
 ### Testing the Feature
 
-**Option 1: Use Existing Test Credentials**
-```
-Key ID: rzp_test_S7mavZx4rKjEXU
-Key Secret: MXh52T3LvNSX3ISMOvfkhSec
-```
-These should work for testing the connection.
-
-**Option 2: Get Your Own Test Credentials**
+**Get Test Credentials**
 1. Go to https://dashboard.razorpay.com/
 2. Sign up for a free account
 3. Navigate to Settings → API Keys

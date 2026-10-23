@@ -92,33 +92,6 @@ CREATE TRIGGER trigger_electricity_bills_updated_at
     FOR EACH ROW
     EXECUTE FUNCTION update_electricity_updated_at();
 
--- Insert sample data (optional)
--- This can be uncommented to add test data
-
-/*
--- Sample electricity accounts
-INSERT INTO electricity_accounts (room_id, account_number, owner_id) 
-SELECT r.room_id, 'ELE' || LPAD(ROW_NUMBER() OVER (ORDER BY r.room_id)::text, 6, '0'), h.owner_id
-FROM rooms r 
-JOIN hostels h ON r.hostel_id = h.hostel_id 
-LIMIT 10;
-
--- Sample electricity bills
-INSERT INTO electricity_bills (account_id, room_id, owner_id, tenant_id, bill_month, bill_year, total_amount, remaining_amount)
-SELECT 
-    ea.account_id,
-    ea.room_id,
-    ea.owner_id,
-    a.user_id as tenant_id,
-    EXTRACT(MONTH FROM CURRENT_DATE)::INTEGER,
-    EXTRACT(YEAR FROM CURRENT_DATE)::INTEGER,
-    (RANDOM() * 2000 + 500)::DECIMAL(10,2),
-    (RANDOM() * 2000 + 500)::DECIMAL(10,2)
-FROM electricity_accounts ea
-JOIN agreements a ON ea.room_id = a.room_id AND a.status = 'ACTIVE'
-LIMIT 5;
-*/
-
 -- Verify the migration
 SELECT 'Electricity accounts table created' as status, COUNT(*) as count FROM electricity_accounts
 UNION ALL

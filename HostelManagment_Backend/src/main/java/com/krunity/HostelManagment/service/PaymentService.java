@@ -253,7 +253,7 @@ public class PaymentService {
     }
 
     /**
-     * Verifies payment after frontend completes the Razorpay/Stripe checkout.
+     * Verifies payment after frontend completes the Razorpay checkout.
      * Uses owner-specific credentials for verification.
      */
     public VerifyPaymentResponse verifyAgreementPayment(VerifyPaymentRequest request) {

@@ -14,8 +14,6 @@ import org.springframework.transaction.annotation.Transactional;
 import java.security.SecureRandom;
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicInteger;
 
 @Slf4j
 @Service
@@ -25,9 +23,6 @@ public class MfaSmsOtpService {
     private final PasswordEncoder passwordEncoder;
     private final NotificationService notificationService;
     private final SecureRandom secureRandom = new SecureRandom();
-    
-    // In-memory rate limiting
-    private final ConcurrentHashMap<String, AtomicInteger> ipAttempts = new ConcurrentHashMap<>();
     
     @Value("${app.mfa.otp.length:6}")
     private int otpLength;

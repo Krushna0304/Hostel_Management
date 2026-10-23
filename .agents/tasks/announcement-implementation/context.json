@@ -1,0 +1,25 @@
+{
+  "project_type": "Spring Boot 3 monolith with JPA (PostgreSQL) and MongoDB",
+  "language": "Java 17",
+  "build_system": "Maven 3.9+ with Maven wrapper (./mvnw or .\\mvnw.cmd on Windows)",
+  "test_framework": "JUnit 5 with MockMvc for controller tests, Mockito for service tests",
+  "build_command": "./mvnw clean package (or .\\mvnw.cmd clean package on Windows)",
+  "test_command": "./mvnw test (or .\\mvnw.cmd test on Windows)",
+  "verification_instructions": "1. Run ./mvnw clean compile to ensure no compilation errors. 2. Run ./mvnw test to run all tests. 3. Start PostgreSQL and MongoDB. 4. Run ./mvnw spring-boot:run to start the backend. 5. Test endpoints via REST client or frontend.",
+  "snapshot_or_generated_files": "None - no generated code or snapshots for this feature",
+  "environment_constraints": "PostgreSQL must be running on localhost:5432 with hostel_management database. MongoDB must be running on localhost:27017. Backend runs on port 8080.",
+  "contribution_requirements": "Use constructor injection (not field injection). Follow existing patterns: ApplicationContext.getUser() for current user, exceptions in com.krunity.HostelManagment.exception (NotFoundException, UnauthorizedException), Mapper pattern uses static utility class in com.krunity.HostelManagment.Mapper package with no Spring annotations.",
+  "key_patterns": "Controllers: Use ApplicationContext.getUser() to get current User object. Services: Constructor injection (see TenantDashboardService). Exception classes: NotFoundException and UnauthorizedException in com.krunity.HostelManagment.exception. Mapper: Static utility class in Mapper package (capital M), static methods, no Spring annotations (see AgreementMapper). Repository queries: Use Spring Data JPA method naming or @Query. Ownership checks: HostelRepository.findByHostelIdAndOwner_UserId for owner verification. Tenant hostel lookup: RoomAllotmentRepository.findByTenant_UserIdAndRoomAllotmentStatusIn with ACTIVE/UPCOMING statuses, then traverse allotment.room.hostel to get tenant's current hostel.",
+  "relevant_files": [
+    "d:\\Last Project\\HostelManagment_Backend\\src\\main\\java\\com\\krunity\\HostelManagment\\model\\Announcement.java",
+    "d:\\Last Project\\HostelManagment_Backend\\src\\main\\java\\com\\krunity\\HostelManagment\\service\\TenantDashboardService.java",
+    "d:\\Last Project\\HostelManagment_Backend\\src\\main\\java\\com\\krunity\\HostelManagment\\repository\\RoomAllotmentRepository.java",
+    "d:\\Last Project\\HostelManagment_Backend\\src\\main\\java\\com\\krunity\\HostelManagment\\Mapper\\AgreementMapper.java",
+    "d:\\Last Project\\HostelManagment_Backend\\src\\main\\java\\com\\krunity\\HostelManagment\\controller\\AdminHostelController.java",
+    "d:\\Last Project\\HostelManagment_Backend\\src\\main\\java\\com\\krunity\\HostelManagment\\controller\\TenantController.java",
+    "d:\\Last Project\\HostelManagment_Backend\\src\\main\\java\\com\\krunity\\HostelManagment\\exception\\NotFoundException.java",
+    "d:\\Last Project\\HostelManagment_Backend\\src\\main\\java\\com\\krunity\\HostelManagment\\exception\\UnauthorizedException.java",
+    "d:\\Last Project\\HostelManagment_Backend\\src\\main\\java\\com\\krunity\\HostelManagment\\util\\ApplicationContext.java"
+  ],
+  "directory_structure": "Backend source: d:\\Last Project\\HostelManagment_Backend\\src\\main\\java\\com\\krunity\\HostelManagment\\. Key packages: controller/ (REST endpoints), service/ (business logic), repository/ (JPA/MongoDB data access), model/ (entities), dto/ (data transfer objects), Mapper/ (static mappers), exception/ (custom exceptions), util/ (utilities like ApplicationContext). Tests: d:\\Last Project\\HostelManagment_Backend\\src\\test\\java\\com\\krunity\\HostelManagment\\."
+}

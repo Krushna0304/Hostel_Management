@@ -48,14 +48,10 @@ public class JwtFilter extends OncePerRequestFilter {
                     log.debug("MFA challenge token detected for path: {}", requestPath);
                     
                     // Only allow access to MFA verification endpoints
-                    boolean isVerificationEndpoint = requestPath.equals("/api/mfa/verify") ||
-                                                   requestPath.equals("/api/mfa/sms/send") ||
-                                                   requestPath.equals("/api/mfa/sms/verify");
-                    
-                    if (!isVerificationEndpoint) {
+                    if (!isVerificationEndpoint(requestPath)) {
                         res.setStatus(HttpServletResponse.SC_FORBIDDEN);
                         res.setContentType("application/json");
-                        res.getWriter().write("{\"message\":\"MFA verification required\",\"mfaRequired\":true}");
+                        res.getWriter().write("{\"error\":\"Full authentication required for MFA management operations\"}");
                         log.warn("Challenge token blocked from management endpoint: {}", requestPath);
                         return;
                     }
@@ -109,6 +105,15 @@ public class JwtFilter extends OncePerRequestFilter {
 
         // Continue with the filter chain
         chain.doFilter(req, res);
+    }
+
+    /**
+     * Check if the request path is one of the allowed verification endpoints
+     */
+    private boolean isVerificationEndpoint(String path) {
+        return path.equals("/api/mfa/verify") ||
+               path.equals("/api/mfa/sms/send") ||
+               path.equals("/api/mfa/sms/verify");
     }
 
 }

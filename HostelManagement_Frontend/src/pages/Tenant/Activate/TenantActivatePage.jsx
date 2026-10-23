@@ -152,20 +152,9 @@ export default function TenantActivatePage() {
         currency: 'INR',
       })
 
-      const { orderId, providerKey, amount, currency, provider } = orderRes.data
+      const { orderId, providerKey, amount, currency } = orderRes.data
 
-      // Step 3: If mock provider, skip checkout UI and confirm directly
-      if (provider === 'mock') {
-        await confirmAgreement({
-          paymentMode: 'ONLINE',
-          razorpayOrderId: orderId,
-          razorpayPaymentId: 'mock_pay_' + Date.now(),
-          razorpaySignature: 'mock_signature',
-        })
-        return
-      }
-
-      // Step 4: Open Razorpay checkout
+      // Step 3: Open Razorpay checkout
       const options = {
         key: providerKey,
         amount,

@@ -118,6 +118,15 @@ public class MfaRecoveryCodeService {
     }
 
     /**
+     * Delete all recovery codes without regenerating (used when disabling MFA)
+     */
+    @Transactional
+    public void deleteAllRecoveryCodes(User user) {
+        log.info("Deleting all recovery codes for user: {}", user.getUsername());
+        recoveryCodeRepository.deleteByUserId(user.getUserId());
+    }
+
+    /**
      * Check if user has recovery codes
      */
     public boolean hasRecoveryCodes(User user) {

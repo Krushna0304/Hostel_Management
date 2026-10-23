@@ -1,0 +1,25 @@
+{
+  "id": "FEAT-002",
+  "type": "feat",
+  "description": "Implement AnnouncementService with business logic for creating and retrieving announcements. Service uses constructor injection, validates hostel ownership for owner operations, and retrieves tenant's hostel via RoomAllotment chain for tenant operations. Methods: createAnnouncement (owner creates for their hostel after ownership check), getAnnouncementsForOwner (owner retrieves for their hostel), getAnnouncementsForTenant (tenant retrieves for their current active hostel via allotment).",
+  "status": "pending",
+  "steps": [
+    "1. Create AnnouncementService in d:\\Last Project\\HostelManagment_Backend\\src\\main\\java\\com\\krunity\\HostelManagment\\service\\AnnouncementService.java. Annotate with @Service. Use constructor injection for dependencies: AnnouncementRepository, HostelRepository, RoomAllotmentRepository. Follow TenantDashboardService constructor injection pattern.",
+    "2. Implement createAnnouncement(CreateAnnouncementRequest request, UUID ownerId) method. First verify hostel ownership using hostelRepository.findByHostelIdAndOwner_UserId(request.getHostelId(), ownerId) - throw NotFoundException if hostel not found or not owned by this owner. Build Announcement entity: set hostel (fetch from repository), title, message, createdBy (set to owner's displayName by fetching User or use ownerId.toString() for simplicity). Save via announcementRepository.save(). Return AnnouncementMapper.toResponse().",
+    "3. Implement getAnnouncementsForOwner(UUID hostelId, UUID ownerId) method. Verify ownership using hostelRepository.findByHostelIdAndOwner_UserId(hostelId, ownerId) - throw UnauthorizedException if verification fails. Fetch announcements using announcementRepository.findByHostel_HostelIdAndHostel_Owner_UserIdOrderByCreatedAtDesc(hostelId, ownerId). Map to list of AnnouncementResponse using AnnouncementMapper.toResponse().",
+    "4. Implement getAnnouncementsForTenant(UUID tenantId) method. Find tenant's active allotment using roomAllotmentRepository.findByTenant_UserIdAndRoomAllotmentStatusIn(tenantId, List.of(RoomAllotmentStatus.ACTIVE, RoomAllotmentStatus.UPCOMING)). If empty list, return empty list (tenant has no active allotment). Otherwise take first allotment, traverse allotment.getRoom().getHostel() to get the hostel, extract hostelId. Fetch announcements using announcementRepository.findByHostel_HostelIdOrderByCreatedAtDesc(hostelId). Map to list of AnnouncementResponse."
+  ],
+  "acceptance_criteria": [
+    "createAnnouncement verifies hostel ownership and throws NotFoundException if hostel not found or not owned",
+    "getAnnouncementsForOwner verifies ownership and throws UnauthorizedException if owner doesn't own the hostel",
+    "getAnnouncementsForTenant returns empty list when tenant has no active allotment, otherwise returns announcements for tenant's current hostel",
+    "Service uses constructor injection with all three repository dependencies"
+  ],
+  "verification": [
+    "Run ./mvnw clean compile and confirm AnnouncementService compiles without errors",
+    "Verify service follows constructor injection pattern like TenantDashboardService",
+    "Verify exception handling follows patterns from existing services (NotFoundException, UnauthorizedException)"
+  ],
+  "blocked_reason": null,
+  "findings": ""
+}

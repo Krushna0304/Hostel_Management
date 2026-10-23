@@ -107,23 +107,6 @@ CREATE TRIGGER update_other_charge_installments_updated_at
     BEFORE UPDATE ON other_charge_installments 
     FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
 
--- Insert sample data (optional - remove in production)
--- This is just for testing purposes
-/*
-INSERT INTO other_charges (
-    charge_name, description, amount, category, owner_id, tenant_id, hostel_id, due_date
-) VALUES (
-    'Electricity Bill - January', 
-    'Monthly electricity charges for January 2024', 
-    1500.00, 
-    'OTHER_CHARGE_TENANT', 
-    (SELECT user_id FROM users WHERE role = 'OWNER' LIMIT 1),
-    (SELECT user_id FROM users WHERE role = 'TENANT' LIMIT 1),
-    (SELECT hostel_id FROM hostels LIMIT 1),
-    CURRENT_TIMESTAMP + INTERVAL '7 days'
-);
-*/
-
 -- Verify tables were created successfully
 SELECT 
     table_name, 

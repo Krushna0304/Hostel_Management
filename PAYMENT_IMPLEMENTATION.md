@@ -124,7 +124,7 @@ ALTER TABLE cash_payment_otps
 - [ ] Cash payment with invalid OTP
 - [ ] Cash payment with expired OTP
 - [ ] Online payment with Razorpay
-- [ ] Online payment with mock provider
+- [ ] Online payment through the configured Razorpay provider
 - [ ] Payment amount validation
 - [ ] Partial payment handling
 - [ ] Full payment completion

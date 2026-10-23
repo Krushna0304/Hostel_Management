@@ -15,5 +15,5 @@ public class CreateOrderResponse {
     private long amount;          // Amount in smallest unit
     private String currency;
     private String receiptId;
-    private String provider;      // "razorpay" | "stripe" | "mock"
+    private String provider;      // "razorpay"
 }

@@ -49,17 +49,8 @@ export default function CreateOtherChargeModal({ onClose, onSuccess }) {
     } catch (err) {
       console.error('Error fetching hostels:', err)
       setError('Failed to load hostels')
-      
-      // Use mock data as fallback
-      const mockHostels = [
-        {
-          hostelId: 'mock-hostel-1',
-          hostelName: 'Sample Hostel',
-          hostelAddress: '123 Main St'
-        }
-      ]
-      setHostels(mockHostels)
-      setFormData(prev => ({ ...prev, hostelId: mockHostels[0].hostelId }))
+      setHostels([])
+      setFormData(prev => ({ ...prev, hostelId: '' }))
     }
   }
 
@@ -79,38 +70,8 @@ export default function CreateOtherChargeModal({ onClose, onSuccess }) {
     } catch (err) {
       console.error('Error fetching rooms and tenants:', err)
       setError('Failed to load rooms and tenants')
-      
-      // Use mock data as fallback
-      const mockRooms = [
-        {
-          roomId: 'mock-room-1',
-          roomNumber: '101',
-          totalBeds: 4,
-          availableBeds: 2
-        },
-        {
-          roomId: 'mock-room-2',
-          roomNumber: '102',
-          totalBeds: 3,
-          availableBeds: 1
-        }
-      ]
-      
-      const mockTenants = [
-        {
-          userId: 'mock-tenant-1',
-          displayName: 'John Doe',
-          username: 'john.doe@example.com'
-        },
-        {
-          userId: 'mock-tenant-2',
-          displayName: 'Jane Smith',
-          username: 'jane.smith@example.com'
-        }
-      ]
-      
-      setRooms(mockRooms)
-      setTenants(mockTenants)
+      setRooms([])
+      setTenants([])
     }
   }
 

@@ -127,20 +127,9 @@ export default function OtherChargePaymentModal({ charge, installment, onClose, 
         })
       }
 
-      const { orderId, providerKey, amount: orderAmount, currency, provider } = orderResponse.data
+      const { orderId, providerKey, amount: orderAmount, currency } = orderResponse.data
 
-      // Step 3: If mock provider, skip checkout UI and confirm directly
-      if (provider === 'mock') {
-        await confirmPayment({
-          paymentMode: 'ONLINE',
-          razorpayOrderId: orderId,
-          razorpayPaymentId: 'mock_pay_' + Date.now(),
-          razorpaySignature: 'mock_signature',
-        })
-        return
-      }
-
-      // Step 4: Open Razorpay checkout
+      // Step 3: Open Razorpay checkout
       const options = {
         key: providerKey,
         amount: orderAmount,

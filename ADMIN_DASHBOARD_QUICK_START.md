@@ -34,11 +34,7 @@ http://localhost:5173/admin/dashboard
 - Complete registration
 - Login at `http://localhost:5173/login`
 
-**Option B: Via SQL**
-```sql
-INSERT INTO users (user_id, display_name, username, password_hash, phone_number, role_id, is_active, is_admin, created_at)
-VALUES (UUID(), 'Admin User', 'admin', '$2a$10$...bcrypt_hash...', '+919876543210', '11111111-1111-1111-1111-111111111111', true, true, NOW());
-```
+Create admin accounts through the registration flow so each account uses its own credentials.
 
 ### 2. Start Backend
 ```bash
@@ -56,7 +52,7 @@ npm run dev
 ```
 URL: http://localhost:5173/login
 Username: admin
-Password: admin123
+Password: the password chosen during admin registration
 Role: Admin
 ```
 
@@ -291,4 +287,3 @@ These are ready to implement:
 ---
 
 **Status**: ✅ **PRODUCTION READY**
-

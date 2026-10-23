@@ -13,6 +13,7 @@ import com.krunity.HostelManagment.repository.PaymentRequestScheduleRepository;
 import com.krunity.HostelManagment.repository.RoomAllotmentRepository;
 import org.springframework.stereotype.Service;
 
+import org.springframework.transaction.annotation.Transactional;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -35,6 +36,7 @@ public class TenantDashboardService {
         this.tenantAgreementSelectionService = tenantAgreementSelectionService;
     }
 
+    @Transactional(readOnly = true)
     public TenantDashboardResponse getTenantDashboard(UUID tenantId) {
 
         Agreement agreement =

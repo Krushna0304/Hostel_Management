@@ -1,0 +1,27 @@
+{
+  "id": "FEAT-003",
+  "type": "feat",
+  "description": "Create REST controllers for Announcement operations - OwnerAnnouncementController for hostel owners to create and view announcements, and add tenant endpoint to TenantController for tenants to view announcements. Both controllers use ApplicationContext.getUser() to get current authenticated user, follow existing controller patterns for error handling and response wrapping.",
+  "status": "pending",
+  "steps": [
+    "1. Create OwnerAnnouncementController in d:\\Last Project\\HostelManagment_Backend\\src\\main\\java\\com\\krunity\\HostelManagment\\controller\\OwnerAnnouncementController.java. Annotate with @RestController, @RequestMapping(\"/owner/announcements\"), @CrossOrigin(origins = \"${app.cors.allowed-origins}\", allowCredentials = \"true\"), @Slf4j. Use constructor injection for AnnouncementService. Follow AdminHostelController pattern for structure.",
+    "2. Add POST /owner/announcements endpoint in OwnerAnnouncementController. Method: createAnnouncement(@Valid @RequestBody CreateAnnouncementRequest request). Get current user: User owner = ApplicationContext.getUser(). Call announcementService.createAnnouncement(request, owner.getUserId()). Wrap response in Map with success=true, data=response, timestamp. Handle NotFoundException with 404, other exceptions with 500. Follow AdminHostelController approve/suspend methods for error handling pattern.",
+    "3. Add GET /owner/announcements endpoint in OwnerAnnouncementController with @RequestParam UUID hostelId. Method: getAnnouncementsForHostel(@RequestParam UUID hostelId). Get current user: User owner = ApplicationContext.getUser(). Call announcementService.getAnnouncementsForOwner(hostelId, owner.getUserId()). Wrap response in Map with success=true, data=list, timestamp. Handle UnauthorizedException with 403, NotFoundException with 404, other exceptions with 500.",
+    "4. Add GET /tenant/announcements endpoint to existing TenantController at d:\\Last Project\\HostelManagment_Backend\\src\\main\\java\\com\\krunity\\HostelManagment\\controller\\TenantController.java. Inject AnnouncementService via constructor (add to existing constructor parameters). Method: getAnnouncements(). Get current user: User tenant = ApplicationContext.getUser(). Call announcementService.getAnnouncementsForTenant(tenant.getUserId()). Return ResponseEntity.ok(response) directly following existing TenantController getDashboard pattern. Handle exceptions consistently with other tenant endpoints."
+  ],
+  "acceptance_criteria": [
+    "OwnerAnnouncementController has POST and GET endpoints with proper validation and authentication",
+    "TenantController has GET /tenant/announcements endpoint integrated without breaking existing functionality",
+    "All endpoints use ApplicationContext.getUser() to get authenticated user",
+    "Error handling follows existing patterns: 404 for NotFoundException, 403 for UnauthorizedException, 500 for generic exceptions",
+    "Response wrapping follows existing controller patterns (Map wrapper for owner endpoints, direct ResponseEntity for tenant endpoints)"
+  ],
+  "verification": [
+    "Run ./mvnw clean compile and confirm both controllers compile without errors",
+    "Run ./mvnw test to ensure no existing tests are broken by TenantController modifications",
+    "Start the application with ./mvnw spring-boot:run and verify endpoints are accessible (GET /owner/announcements?hostelId=<uuid>, POST /owner/announcements, GET /tenant/announcements)",
+    "Test authentication: all endpoints should require valid JWT token (401 if not authenticated)"
+  ],
+  "blocked_reason": null,
+  "findings": ""
+}

@@ -22,14 +22,15 @@ export default function Landing() {
 
         // Sort by price
         const sortedPlans = data.sort((a, b) => {
-          const priceA = a.priceMonthly ? parseFloat(a.priceMonthly) : 999999
-          const priceB = b.priceMonthly ? parseFloat(b.priceMonthly) : 999999
+          const priceA = a.priceMonthly == null ? Number.POSITIVE_INFINITY : Number(a.priceMonthly)
+          const priceB = b.priceMonthly == null ? Number.POSITIVE_INFINITY : Number(b.priceMonthly)
           return priceA - priceB
         })
 
         setPlans(sortedPlans)
       } catch (error) {
         console.error('Error fetching plans:', error)
+        setPlans([])
       } finally {
         setLoading(false)
       }
@@ -190,20 +191,6 @@ export default function Landing() {
                   </svg>
                 </a>
               </div>
-              <div className="hero-stats">
-                <div className="stat">
-                  <div className="stat-value">500+</div>
-                  <div className="stat-label">Hostels Managed</div>
-                </div>
-                <div className="stat">
-                  <div className="stat-value">10K+</div>
-                  <div className="stat-label">Active Tenants</div>
-                </div>
-                <div className="stat">
-                  <div className="stat-value">99.9%</div>
-                  <div className="stat-label">Uptime</div>
-                </div>
-              </div>
             </div>
             <div className="hero-image">
               <div className="dashboard-mockup">
@@ -224,12 +211,12 @@ export default function Landing() {
                   <div className="mockup-main">
                     <div className="mockup-card">
                       <div className="mockup-card-title">Monthly Revenue</div>
-                      <div className="mockup-card-value">₹2,45,000</div>
+                      <div className="mockup-card-value">—</div>
                       <div className="mockup-chart"></div>
                     </div>
                     <div className="mockup-card">
                       <div className="mockup-card-title">Pending Payments</div>
-                      <div className="mockup-card-value">₹34,000</div>
+                      <div className="mockup-card-value">—</div>
                       <div className="mockup-list">
                         <div className="mockup-list-item"></div>
                         <div className="mockup-list-item"></div>
@@ -391,14 +378,20 @@ export default function Landing() {
                       <div className="pricing-badge-top">Most Popular</div>
                     )}
                     <div className="pricing-price">
-                      <span className="currency">₹</span>
-                      <span className="amount">{Math.floor(plan.priceMonthly || 0)}</span>
-                      <span className="period">/month</span>
+                      {plan.priceMonthly == null || !Number.isFinite(Number(plan.priceMonthly)) ? (
+                        <span className="amount">Price unavailable</span>
+                      ) : (
+                        <>
+                          <span className="currency">₹</span>
+                          <span className="amount">{Math.floor(Number(plan.priceMonthly))}</span>
+                          <span className="period">/month</span>
+                        </>
+                      )}
                     </div>
                     {plan.priceAnnually > 0 && (
                       <div className="pricing-annual">₹{Math.floor(plan.priceAnnually)}/year</div>
                     )}
-                    <p className="pricing-description">{plan.description || 'Manage your hostels efficiently'}</p>
+                    {plan.description && <p className="pricing-description">{plan.description}</p>}
                   </div>
                   <ul className="pricing-features">
                     {plan.features && plan.features.length > 0 ? (
@@ -407,9 +400,7 @@ export default function Landing() {
                           {feature.isIncluded ? '✅' : '❌'} {feature.featureName}
                         </li>
                       ))
-                    ) : (
-                      <li>✅ Basic features included</li>
-                    )}
+                    ) : null}
                   </ul>
                   <button 
                     onClick={() => navigate(`/register-owner?planId=${encodeURIComponent(plan.planId)}`, { state: { selectedPlan: plan } })}

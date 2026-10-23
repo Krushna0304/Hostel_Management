@@ -226,7 +226,7 @@ TESTING INSTRUCTIONS
 4. ACCESS DASHBOARD:
    • Go to http://localhost:5173/login
    • Username: admin
-   • Password: admin123
+   • Password: the password chosen during admin registration
    • Role: Admin
    • Click "Sign in"
    • Redirected to http://localhost:5173/admin/dashboard

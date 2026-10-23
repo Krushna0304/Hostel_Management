@@ -181,18 +181,16 @@ public class ReminderService {
                 success = true;
             }
             
-            if (emailEnabled && tenant.getUsername() != null) {
-                // Assuming username is email or construct email
-                String email = tenant.getUsername().contains("@") ? 
-                              tenant.getUsername() : 
-                              tenant.getUsername() + "@example.com";
+            if (emailEnabled && tenant.getUsername() != null && tenant.getUsername().contains("@")) {
                 notificationService.sendEmail(
-                    email,
+                    tenant.getUsername(),
                     "Payment Reminder - " + reminderType.name().replace("_", " "),
                     message
                 );
                 sentVia = sentVia.isEmpty() ? "EMAIL" : "BOTH";
                 success = true;
+            } else if (emailEnabled) {
+                log.warn("Cannot send payment reminder email: tenant {} has no email address", tenant.getUsername());
             }
         } catch (Exception e) {
             errorMessage = e.getMessage();

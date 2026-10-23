@@ -1,0 +1,24 @@
+{
+  "id": "FEAT-001",
+  "type": "feat",
+  "description": "Create Announcement repository, DTOs, and mapper following existing patterns. AnnouncementRepository extends JpaRepository with query methods for finding announcements by hostel and by hostel+owner. DTOs include CreateAnnouncementRequest (title, message, hostelId validation), AnnouncementResponse (all fields plus hostelName). AnnouncementMapper is a static utility class in Mapper package converting entity to response DTO.",
+  "status": "pending",
+  "steps": [
+    "1. Create AnnouncementRepository in d:\\Last Project\\HostelManagment_Backend\\src\\main\\java\\com\\krunity\\HostelManagment\\repository\\AnnouncementRepository.java. Extend JpaRepository<Announcement, UUID>. Add query methods: List<Announcement> findByHostel_HostelIdOrderByCreatedAtDesc(UUID hostelId) for fetching all announcements for a hostel sorted by newest first. List<Announcement> findByHostel_HostelIdAndHostel_Owner_UserIdOrderByCreatedAtDesc(UUID hostelId, UUID ownerId) for owner verification. Annotate with @Repository.",
+    "2. Create CreateAnnouncementRequest DTO in d:\\Last Project\\HostelManagment_Backend\\src\\main\\java\\com\\krunity\\HostelManagment\\dto\\CreateAnnouncementRequest.java. Fields: UUID hostelId (@NotNull), String title (@NotBlank, @Size(max=100)), String message (@NotBlank, @Size(max=500)). Use Lombok @Data and Jakarta validation annotations.",
+    "3. Create AnnouncementResponse DTO in d:\\Last Project\\HostelManagment_Backend\\src\\main\\java\\com\\krunity\\HostelManagment\\dto\\AnnouncementResponse.java. Fields: UUID announcementId, UUID hostelId, String hostelName, String title, String message, String createdBy, LocalDateTime createdAt. Use Lombok @Data, @Builder, @NoArgsConstructor, @AllArgsConstructor.",
+    "4. Create AnnouncementMapper in d:\\Last Project\\HostelManagment_Backend\\src\\main\\java\\com\\krunity\\HostelManagment\\Mapper\\AnnouncementMapper.java. Static utility class with NO Spring annotations following AgreementMapper pattern. Add static method: AnnouncementResponse toResponse(Announcement announcement) that maps all fields and extracts hostelName from announcement.getHostel().getHostelName()."
+  ],
+  "acceptance_criteria": [
+    "AnnouncementRepository has both query methods declared",
+    "CreateAnnouncementRequest has all validation annotations applied",
+    "AnnouncementResponse has all fields from Announcement model plus hostelName",
+    "AnnouncementMapper is a plain class (no @Component or @Service) with static methods only"
+  ],
+  "verification": [
+    "Run ./mvnw clean compile and confirm no compilation errors in new files",
+    "Verify AnnouncementRepository, DTOs, and Mapper follow the exact patterns from RoomRepository, AgreementMapper, and existing DTOs"
+  ],
+  "blocked_reason": null,
+  "findings": ""
+}

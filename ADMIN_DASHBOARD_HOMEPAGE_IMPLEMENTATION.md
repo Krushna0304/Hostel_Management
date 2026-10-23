@@ -400,15 +400,7 @@ http://localhost:5173/admin/dashboard
 
 ### 3. Admin User Setup
 
-```sql
--- Create admin user if not exists
-INSERT INTO users (user_id, display_name, username, password_hash, phone_number, role_id, is_active, is_admin, created_at)
-VALUES (UUID(), 'Admin User', 'admin', '$2a$10$...bcrypt_hash...', '+919876543210', '11111111-1111-1111-1111-111111111111', true, true, NOW());
-
--- Login with credentials
-Username: admin
-Password: admin123
-```
+Create the admin user through the registration flow and use its chosen credentials to sign in.
 
 ---
 
@@ -545,4 +537,3 @@ The Admin Dashboard homepage is **complete and production-ready**. It displays:
 ✅ No breaking changes to existing functionality
 
 **Status**: ✅ **READY FOR DEPLOYMENT**
-

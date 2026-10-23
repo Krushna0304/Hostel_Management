@@ -5,6 +5,11 @@ const API_BASE_URL = window.location.hostname === 'localhost'
 
 // Fetch and display subscription plans
 async function loadSubscriptionPlans() {
+    const pricingGrid = document.querySelector('.pricing-grid');
+    if (pricingGrid) {
+        pricingGrid.innerHTML = '<p class="pricing-status">Loading subscription plans...</p>';
+    }
+
     try {
         console.log('Fetching subscription plans from:', `${API_BASE_URL}/owner/subscription/plans`);
         const response = await fetch(`${API_BASE_URL}/owner/subscription/plans`, {
@@ -17,20 +22,28 @@ async function loadSubscriptionPlans() {
         
         if (!response.ok) {
             console.error('Failed to fetch plans:', response.status, response.statusText);
+            showPricingMessage('Subscription plans are currently unavailable.');
             return;
         }
         
         const plans = await response.json();
         console.log('Successfully fetched plans:', plans);
         
-        if (Array.isArray(plans) && plans.length > 0) {
-            renderPricingPlans(plans);
-        } else {
-            console.warn('No plans returned from API');
-        }
+        renderPricingPlans(Array.isArray(plans) ? plans : []);
     } catch (error) {
         console.error('Error loading subscription plans:', error);
-        // Show error in console but don't break the page
+        showPricingMessage('Subscription plans are currently unavailable.');
+    }
+}
+
+function showPricingMessage(message) {
+    const pricingGrid = document.querySelector('.pricing-grid');
+    if (pricingGrid) {
+        pricingGrid.innerHTML = '';
+        const status = document.createElement('p');
+        status.className = 'pricing-status';
+        status.textContent = message;
+        pricingGrid.appendChild(status);
     }
 }
 
@@ -42,13 +55,17 @@ function renderPricingPlans(plans) {
         return;
     }
     
-    // Clear existing dummy cards
     pricingGrid.innerHTML = '';
+
+    if (plans.length === 0) {
+        showPricingMessage('No subscription plans are currently available.');
+        return;
+    }
     
     // Sort plans by monthly price
     const sortedPlans = [...plans].sort((a, b) => {
-        const priceA = a.priceMonthly ? parseFloat(a.priceMonthly) : 999999;
-        const priceB = b.priceMonthly ? parseFloat(b.priceMonthly) : 999999;
+        const priceA = a.priceMonthly == null ? Number.POSITIVE_INFINITY : Number(a.priceMonthly);
+        const priceB = b.priceMonthly == null ? Number.POSITIVE_INFINITY : Number(b.priceMonthly);
         return priceA - priceB;
     });
     
@@ -65,38 +82,34 @@ function createPricingCard(plan, index) {
     card.className = 'pricing-card';
     
     // Mark the most popular plan (usually the middle one or Pro tier)
-    if (plan.name.toLowerCase().includes('pro') || index === 1) {
+    const planName = plan.planName || plan.name || '';
+    if (planName.toLowerCase().includes('pro') || index === 1) {
         card.classList.add('featured');
     }
-    
-    // Format price
-    const monthlyPrice = plan.priceMonthly ? parseFloat(plan.priceMonthly) : 0;
+
+    const monthlyPrice = plan.priceMonthly == null ? null : Number(plan.priceMonthly);
     const annualPrice = plan.priceAnnual ? parseFloat(plan.priceAnnual) : 0;
-    
+    const planSlug = plan.slug || plan.planSlug || planName.toLowerCase().replace(/\s+/g, '-');
+
     // Build features list from plan features
     const featuresList = (plan.features || [])
-        .map(feature => `<li>✅ ${feature.featureName}</li>`)
+        .map(feature => `<li>${feature.isIncluded === false ? '❌' : '✅'} ${feature.featureName}</li>`)
         .join('');
-    
-    // Get plan slug for registration link
-    const planSlug = plan.slug || plan.name.toLowerCase().replace(/\s+/g, '-');
-    
+
     card.innerHTML = `
         <div class="pricing-header">
-            <h3>${plan.name}</h3>
-            ${plan.name.toLowerCase().includes('pro') ? '<div class="pricing-badge-top">Most Popular</div>' : ''}
+            <h3>${planName}</h3>
+            ${planName.toLowerCase().includes('pro') ? '<div class="pricing-badge-top">Most Popular</div>' : ''}
             <div class="pricing-price">
-                <span class="currency">₹</span>
-                <span class="amount">${monthlyPrice}</span>
-                <span class="period">/month</span>
+                ${monthlyPrice == null || !Number.isFinite(monthlyPrice) ? '<span class="amount">Price unavailable</span>' : `<span class="currency">₹</span><span class="amount">${monthlyPrice}</span><span class="period">/month</span>`}
             </div>
             ${annualPrice > 0 ? `<div class="pricing-annual">₹${annualPrice}/year</div>` : ''}
-            <p class="pricing-description">${plan.description || 'Manage your hostels efficiently'}</p>
+            ${plan.description ? `<p class="pricing-description">${plan.description}</p>` : ''}
         </div>
         <ul class="pricing-features">
-            ${featuresList || '<li>✅ Basic features included</li>'}
+            ${featuresList}
         </ul>
-        <a href="/register-owner?plan=${planSlug}" class="btn-primary">Choose ${plan.name}</a>
+        <a href="/register-owner?plan=${planSlug}" class="btn-primary">Choose ${planName}</a>
     `;
     
     return card;

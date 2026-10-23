@@ -147,7 +147,7 @@ public class MfaController {
             
             // Disable MFA
             mfaTotpService.disableMfaTotp(user);
-            mfaRecoveryCodeService.deleteRecoveryCodes(user);
+            mfaRecoveryCodeService.deleteAllRecoveryCodes(user);
             
             // Audit log
             mfaAuditService.logEvent(user, "MFA_DISABLE", true, httpRequest);
