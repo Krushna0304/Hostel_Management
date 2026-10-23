@@ -60,12 +60,6 @@ public class MfaTotpService {
     public MfaEnrollTotpResponse generateEnrollmentData(User user) {
         log.info("Generating TOTP enrollment data for user: {}", user.getUsername());
         
-        // Delete existing secret if present
-        totpSecretRepository.findByUserId(user.getUserId()).ifPresent(existing -> {
-            log.debug("Deleting existing TOTP secret for user: {}", user.getUsername());
-            totpSecretRepository.delete(existing);
-        });
-
         // Generate new secret
         String secret = secretGenerator.generate();
         
@@ -84,10 +78,17 @@ public class MfaTotpService {
         
         // Encrypt and save secret
         String encryptedSecret = encryptionService.encrypt(secret);
-        MfaTotpSecret totpSecret = MfaTotpSecret.builder()
-                .userId(user.getUserId())
-                .encryptedSecret(encryptedSecret)
-                .build();
+        MfaTotpSecret totpSecret = totpSecretRepository.findByUserId(user.getUserId())
+                .map(existing -> {
+                    log.debug("Replacing pending TOTP secret for user: {}", user.getUsername());
+                    existing.setEncryptedSecret(encryptedSecret);
+                    existing.setBackupCodesGeneratedAt(null);
+                    return existing;
+                })
+                .orElseGet(() -> MfaTotpSecret.builder()
+                        .userId(user.getUserId())
+                        .encryptedSecret(encryptedSecret)
+                        .build());
         totpSecretRepository.save(totpSecret);
         
         log.info("TOTP secret generated and saved for user: {}", user.getUsername());

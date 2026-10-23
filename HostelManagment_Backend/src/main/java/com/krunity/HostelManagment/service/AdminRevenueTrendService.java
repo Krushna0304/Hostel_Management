@@ -16,11 +16,15 @@ import java.time.temporal.IsoFields;
 import java.util.*;
 
 @Service
-@RequiredArgsConstructor
 @Slf4j
 public class AdminRevenueTrendService {
 
     private final SubscriptionPaymentRepository paymentRepository;
+
+
+    public AdminRevenueTrendService(SubscriptionPaymentRepository paymentRepository) {
+        this.paymentRepository = paymentRepository;
+    }
 
     public RevenueTrendResponse getRevenueTrend(
             LocalDate from, LocalDate to, String groupBy, String comparisonType) {

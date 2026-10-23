@@ -304,11 +304,7 @@ const AdminDashboard = () => {
       {/* Summary Statistics */}
       <section className="space-y-4">
         <h2 className="text-lg font-semibold text-slate-900">Alert Summary</h2>
-        <div className="grid gap-4 md:grid-cols-3">
-          <div className="rounded-lg border border-red-200 bg-red-50 p-4">
-            <p className="text-sm text-red-600">Pending Owner Verifications</p>
-            <p className="mt-2 text-2xl font-bold text-red-700">{alerts.pendingOwnerVerifications}</p>
-          </div>
+        <div className="grid gap-4 md:grid-cols-2">
           <div className="rounded-lg border border-yellow-200 bg-yellow-50 p-4">
             <p className="text-sm text-yellow-600">Expiring Subscriptions</p>
             <p className="mt-2 text-2xl font-bold text-yellow-700">{alerts.expiringSubscriptionsCount}</p>

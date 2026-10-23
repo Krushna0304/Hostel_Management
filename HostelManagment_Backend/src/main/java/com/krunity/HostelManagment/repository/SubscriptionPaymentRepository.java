@@ -33,6 +33,8 @@ public interface SubscriptionPaymentRepository extends JpaRepository<Subscriptio
 
     List<SubscriptionPayment> findByStatusAndPaidAtAfter(PaymentStatus status, LocalDateTime from);
 
+    long countByStatusAndFailedAtAfter(PaymentStatus status, LocalDateTime from);
+
     // ─── Revenue Trend Aggregation Queries ───────────────────────────────────
 
     /**

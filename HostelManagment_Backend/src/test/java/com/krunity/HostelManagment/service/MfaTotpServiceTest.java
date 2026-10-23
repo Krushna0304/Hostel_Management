@@ -76,14 +76,15 @@ class MfaTotpServiceTest {
         // Arrange
         when(totpSecretRepository.findByUserId(testUser.getUserId())).thenReturn(Optional.of(testSecret));
         when(encryptionService.encrypt(anyString())).thenReturn("encrypted_secret");
-        when(totpSecretRepository.save(any(MfaTotpSecret.class))).thenReturn(testSecret);
+        when(totpSecretRepository.save(any(MfaTotpSecret.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         // Act
         mfaTotpService.generateEnrollmentData(testUser);
 
         // Assert
-        verify(totpSecretRepository, times(1)).delete(testSecret);
+        verify(totpSecretRepository, never()).delete(testSecret);
         verify(totpSecretRepository, times(1)).save(any(MfaTotpSecret.class));
+        assertEquals("encrypted_secret", testSecret.getEncryptedSecret());
     }
 
     @Test

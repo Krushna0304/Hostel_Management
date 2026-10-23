@@ -186,9 +186,8 @@ public class AdminAnalyticsService {
 
         // Failed payments
         LocalDateTime thirtyDaysAgo = LocalDateTime.now().minusDays(30);
-        List<Transaction> failedPayments = transactionRepository
-                .findByStatusAndCreatedAtAfter(TransactionStatus.FAILED, thirtyDaysAgo);
-        long failedCount = failedPayments.size();
+        long failedCount = subscriptionPaymentRepository
+                .countByStatusAndFailedAtAfter(PaymentStatus.FAILED, thirtyDaysAgo);
         if (failedCount > 0) {
             alerts.add(Alert.builder()
                     .type("FAILED_PAYMENTS")

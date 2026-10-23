@@ -34,9 +34,7 @@ public class OtherChargePaymentService {
     private final PaymentService paymentService;
     private final UserRepository userRepository;
     private final RoomAllotmentRepository roomAllotmentRepository;
-    
-    @Autowired
-    private OwnerRazorpayService ownerRazorpayService;
+    private final OwnerRazorpayService ownerRazorpayService;
 
     /**
      * Create payment order for other charge (full payment)
