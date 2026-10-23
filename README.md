@@ -11,12 +11,15 @@ This repository contains a full-stack hostel management application with:
 - Backend: Java 17, Spring Boot 3, Spring Security, Spring Data JPA
 - Databases: PostgreSQL and MongoDB
 
-## Project Structure
+## Repository Structure
 
 ```text
 .
-├── HostelManagement_Frontend/
-├── HostelManagment_Backend/
+├── HostelManagement_Frontend/  # React + Vite application
+├── HostelManagment_Backend/    # Spring Boot application
+├── database/migrations/        # Database migration and setup scripts
+├── docs/                       # Project and feature documentation
+├── tests/manual/               # Manual API and database verification assets
 └── README.md
 ```
 
@@ -38,7 +41,7 @@ The backend uses:
 - PostgreSQL for relational data
 - MongoDB for agreement-related documents
 
-Default backend configuration is currently set in [application.properties](d:/Last%20Project/HostelManagment_Backend/src/main/resources/application.properties):
+Default backend configuration is currently set in [application.properties](HostelManagment_Backend/src/main/resources/application.properties):
 
 - PostgreSQL URL: `jdbc:postgresql://localhost:5432/hostel_management`
 - PostgreSQL username: `postgres`
@@ -54,7 +57,7 @@ Before running the backend, make sure:
 
 ## Optional Email Configuration
 
-Email settings are defined in [application.properties](d:/Last%20Project/HostelManagment_Backend/src/main/resources/application.properties). To enable email, set `EMAIL_ENABLED=true` and provide `MAIL_USERNAME` and `MAIL_PASSWORD` as environment variables. `MAIL_HOST` and `MAIL_PORT` can also be overridden if you do not use Gmail's SMTP server.
+Email settings are defined in [application.properties](HostelManagment_Backend/src/main/resources/application.properties). To enable email, set `EMAIL_ENABLED=true` and provide `MAIL_USERNAME` and `MAIL_PASSWORD` as environment variables. `MAIL_HOST` and `MAIL_PORT` can also be overridden if you do not use Gmail's SMTP server.
 
 ## Frontend Requirements
 
@@ -135,9 +138,12 @@ On Windows PowerShell:
 ## Useful Notes
 
 - The backend uses `spring.jpa.hibernate.ddl-auto=update`, so tables can be created or updated automatically in PostgreSQL.
-- The frontend Vite config is in [vite.config.js](d:/Last%20Project/HostelManagement_Frontend/vite.config.js).
+- The frontend Vite config is in [vite.config.js](HostelManagement_Frontend/vite.config.js).
 - The backend currently stores configuration directly in `application.properties`; update these values before sharing or deploying the project.
 
-## Existing Module Readmes
+## Documentation and database assets
 
-- Frontend details: [HostelManagement_Frontend/README.md](d:/Last%20Project/HostelManagement_Frontend/README.md)
+- Project and feature documents: [docs/](docs/)
+- Manual verification assets: [tests/manual/](tests/manual/)
+- Database migration and setup scripts: [database/migrations/](database/migrations/)
+- Frontend details: [HostelManagement_Frontend/README.md](HostelManagement_Frontend/README.md)

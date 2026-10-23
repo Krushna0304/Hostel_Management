@@ -1,0 +1,71 @@
+﻿# Local environment files and secrets
+.env
+.env.*.local
+
+# Dependencies and generated application output
+node_modules/
+dist/
+dist-ssr/
+coverage/
+.vite/
+.cache/
+
+# Maven and Java build output
+target/
+build/
+out/
+*.class
+
+# Maven cache accidentally created inside a project
+.m2repo/
+**/.mvn/wrapper/maven-wrapper.jar
+
+# Runtime logs and JVM crash reports
+logs/
+*.log
+hs_err_pid*.log
+replay_pid*.log
+build-output.txt
+
+# Generated Spring Initializr help file
+HELP.md
+
+# Test and tool output
+.nyc_output/
+playwright-report/
+test-results/
+*.tsbuildinfo
+.eslintcache
+.stylelintcache
+
+# IDE metadata (keep the checked-in root .vscode/settings.json)
+.idea/
+*.iml
+*.iws
+*.ipr
+.classpath
+.factorypath
+.project
+.settings/
+.sts4-cache/
+
+# Local Codex settings
+.claude/settings.local.json
+
+# Temporary and backup files
+*.bak
+*.tmp
+*.swp
+*.swo
+
+# Operating system files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Other generated build directories
+.apt_generated/
+nbproject/private/
+nbbuild/
+nbdist/
+.nb-gradle/
