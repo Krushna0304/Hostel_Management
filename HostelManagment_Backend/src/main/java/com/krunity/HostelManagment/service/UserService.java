@@ -25,9 +25,12 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.UUID;
+import java.util.Locale;
+import java.util.Set;
 
 @Service
 public class UserService {
+    private static final Set<String> SELF_SERVICE_ROLES = Set.of("OWNER", "TENANT");
     private final JwtUtils jwtUtils;
     private final PasswordEncoder passwordEncoder;
     private final UserRepository userRepository;
@@ -78,13 +81,17 @@ public class UserService {
 
     @Transactional
     public void createUser(CreateUserRequest createUserRequest) {
+        String roleName = createUserRequest.getRole().trim().toUpperCase(Locale.ROOT);
+        if (!SELF_SERVICE_ROLES.contains(roleName)) {
+            throw new UnauthorizedException("Administrator accounts can only be created by an existing administrator.");
+        }
         if (userRepository.existsByUsername(createUserRequest.getUsername()))
             throw new AlreadyExistException("Username already exists");
 
         if (userRepository.existsByPhoneNumber(createUserRequest.getPhoneNumber()))
             throw new AlreadyExistException("Phone Number already exists");
 
-        Role role = roleRepository.findByName(createUserRequest.getRole())
+        Role role = roleRepository.findByName(roleName)
                 .orElseThrow(() -> new NotFoundException("Role not found"));
 
         String hashedPassword = passwordEncoder.encode(createUserRequest.getPassword());

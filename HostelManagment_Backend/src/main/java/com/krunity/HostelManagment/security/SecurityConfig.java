@@ -80,7 +80,8 @@ public class SecurityConfig {
                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/users/**").permitAll()
+                        // Self-service signup and login are public; all account records and changes require authentication.
+                        .requestMatchers(HttpMethod.POST, "/users", "/users/login").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/subscriptions/plans", "/api/subscriptions/plans/*/versions").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/subscriptions/register").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/subscriptions/webhook").permitAll()

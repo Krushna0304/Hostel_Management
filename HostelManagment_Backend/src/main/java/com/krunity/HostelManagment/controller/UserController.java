@@ -12,6 +12,7 @@ import com.krunity.HostelManagment.service.SecurityAuditService;
 import jakarta.validation.Valid;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.Map;
@@ -52,6 +53,7 @@ public class UserController {
 
     //Get User
     @GetMapping("/{username}")
+    @PreAuthorize("authentication.principal.username == #username or hasRole('ADMIN')")
     public ResponseEntity<UserResponse> getUser(@PathVariable String username) {
         try{
             UserResponse userResponse = userService.getUser(username);
@@ -64,12 +66,14 @@ public class UserController {
 
     //Get user by username and role
     @GetMapping("/{username}/role/{roleName}")
+    @PreAuthorize("authentication.principal.username == #username or hasRole('ADMIN')")
     public ResponseEntity<UserResponse> getUserBy(@PathVariable String username,@PathVariable String roleName) {
             UserResponse userResponse = userService.getUser(username,roleName);
             return ResponseEntity.status(200).body(userResponse);
     }
 
     @DeleteMapping("/{username}")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<UserResponse> deleteUser(@PathVariable String username) {
         try{
             userService.deleteUser(username);
@@ -81,6 +85,7 @@ public class UserController {
 
     // Update profile (displayName, phoneNumber, optional password)
     @PatchMapping("/{username}/profile")
+    @PreAuthorize("authentication.principal.username == #username or hasRole('ADMIN')")
     public ResponseEntity<?> updateProfile(
             @PathVariable String username,
             @RequestBody @Valid UpdateProfileRequest request) {

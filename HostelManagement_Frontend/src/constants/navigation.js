@@ -190,6 +190,12 @@ export const adminNavigation = [
     description: 'Manage owner accounts',
   },
   {
+    label: 'Users',
+    to: '/admin/users',
+    icon: 'users',
+    description: 'Manage platform accounts',
+  },
+  {
     label: 'Hostels',
     to: '/admin/hostels',
     icon: 'building',

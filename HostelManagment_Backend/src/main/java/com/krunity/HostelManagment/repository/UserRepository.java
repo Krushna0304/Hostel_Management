@@ -2,7 +2,9 @@ package com.krunity.HostelManagment.repository;
 
 import com.krunity.HostelManagment.model.Role;
 import com.krunity.HostelManagment.model.User;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.data.domain.Page;
@@ -83,6 +85,37 @@ public interface UserRepository extends JpaRepository<User, UUID> {
         ORDER BY u.displayName ASC
         """)
     List<User> findActiveSupportAdministrators();
+
+    /**
+     * Platform-wide account directory. This deliberately includes administrator
+     * accounts; callers are protected by the admin-only controller endpoint.
+     */
+    @Query("""
+        SELECT u FROM User u
+        WHERE (:search = ''
+               OR LOWER(u.displayName) LIKE CONCAT('%', LOWER(:search), '%')
+               OR LOWER(u.username) LIKE CONCAT('%', LOWER(:search), '%')
+               OR u.phoneNumber LIKE CONCAT('%', :search, '%'))
+          AND (:role = '' OR UPPER(u.role.name) = :role)
+          AND (:accountStatus = ''
+               OR (:accountStatus = 'ACTIVE' AND u.isActive = true)
+               OR (:accountStatus = 'SUSPENDED' AND u.isActive = false))
+        """)
+    Page<User> findAdminUsers(
+            @Param("search") String search,
+            @Param("role") String role,
+            @Param("accountStatus") String accountStatus,
+            Pageable pageable);
+
+    /** Locks active admin rows while checking that at least one remains enabled. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+        SELECT u FROM User u
+        LEFT JOIN FETCH u.role r
+        WHERE u.isActive = true
+          AND (u.isAdmin = true OR UPPER(r.name) = 'ADMIN')
+        """)
+    List<User> findActiveAdministratorsForUpdate();
     
     // ─── Admin Report Queries (Optimized) ────────────────────────────────────
     
