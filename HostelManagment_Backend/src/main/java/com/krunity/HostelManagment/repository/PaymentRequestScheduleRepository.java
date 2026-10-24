@@ -4,6 +4,9 @@ import com.krunity.HostelManagment.enums.TransactionStatus;
 import com.krunity.HostelManagment.model.PaymentRequestSchedule;
 import com.krunity.HostelManagment.model.TenantPaymentPlan;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -110,4 +113,150 @@ public interface PaymentRequestScheduleRepository extends JpaRepository<PaymentR
             @Param("dateFrom") LocalDate dateFrom,
             @Param("dateTo") LocalDate dateTo,
             @Param("ownerId") UUID ownerId);
+
+    // ─── OWNER DASHBOARD QUERIES ─────────────────────────────────────────────
+
+    @Query("""
+            SELECT COALESCE(SUM(prs.paidAmount), 0)
+            FROM PaymentRequestSchedule prs
+            WHERE prs.paymentStatus = :completedStatus
+              AND prs.paidAt >= :from AND prs.paidAt < :toExclusive
+              AND prs.tenantPaymentPlan.roomAllotment.room.hostel.owner.userId = :ownerId
+              AND (:hostelId IS NULL OR prs.tenantPaymentPlan.roomAllotment.room.hostel.hostelId = :hostelId)
+            """)
+    Long sumCompletedPaymentsForOwnerDashboard(
+            @Param("ownerId") UUID ownerId,
+            @Param("hostelId") UUID hostelId,
+            @Param("from") LocalDateTime from,
+            @Param("toExclusive") LocalDateTime toExclusive,
+            @Param("completedStatus") TransactionStatus completedStatus);
+
+    @Query("""
+            SELECT CAST(prs.paidAt AS date), COALESCE(SUM(prs.paidAmount), 0)
+            FROM PaymentRequestSchedule prs
+            WHERE prs.paymentStatus = :completedStatus
+              AND prs.paidAt >= :from AND prs.paidAt < :toExclusive
+              AND prs.tenantPaymentPlan.roomAllotment.room.hostel.owner.userId = :ownerId
+              AND (:hostelId IS NULL OR prs.tenantPaymentPlan.roomAllotment.room.hostel.hostelId = :hostelId)
+            GROUP BY CAST(prs.paidAt AS date)
+            ORDER BY CAST(prs.paidAt AS date)
+            """)
+    List<Object[]> sumCompletedPaymentsByDayForOwnerDashboard(
+            @Param("ownerId") UUID ownerId,
+            @Param("hostelId") UUID hostelId,
+            @Param("from") LocalDateTime from,
+            @Param("toExclusive") LocalDateTime toExclusive,
+            @Param("completedStatus") TransactionStatus completedStatus);
+
+    @Query("""
+            SELECT COALESCE(SUM(prs.amount - prs.paidAmount + prs.lateFeeApplied), 0)
+            FROM PaymentRequestSchedule prs
+            WHERE prs.paymentStatus IN :openStatuses
+              AND prs.dueDate <= :asOf
+              AND prs.tenantPaymentPlan.roomAllotment.room.hostel.owner.userId = :ownerId
+              AND (:hostelId IS NULL OR prs.tenantPaymentPlan.roomAllotment.room.hostel.hostelId = :hostelId)
+            """)
+    Long sumOutstandingDueForOwnerDashboard(
+            @Param("ownerId") UUID ownerId,
+            @Param("hostelId") UUID hostelId,
+            @Param("asOf") LocalDate asOf,
+            @Param("openStatuses") List<TransactionStatus> openStatuses);
+
+    @Query("""
+            SELECT COALESCE(SUM(prs.amount - prs.paidAmount + prs.lateFeeApplied), 0)
+            FROM PaymentRequestSchedule prs
+            WHERE prs.paymentStatus IN :openStatuses
+              AND prs.dueDate < :today
+              AND prs.tenantPaymentPlan.roomAllotment.room.hostel.owner.userId = :ownerId
+              AND (:hostelId IS NULL OR prs.tenantPaymentPlan.roomAllotment.room.hostel.hostelId = :hostelId)
+            """)
+    Long sumOverdueForOwnerDashboard(
+            @Param("ownerId") UUID ownerId,
+            @Param("hostelId") UUID hostelId,
+            @Param("today") LocalDate today,
+            @Param("openStatuses") List<TransactionStatus> openStatuses);
+
+    @Query("""
+            SELECT COUNT(DISTINCT prs.tenantPaymentPlan.tenant.userId)
+            FROM PaymentRequestSchedule prs
+            WHERE prs.paymentStatus IN :openStatuses
+              AND prs.dueDate < :today
+              AND prs.tenantPaymentPlan.roomAllotment.room.hostel.owner.userId = :ownerId
+              AND (:hostelId IS NULL OR prs.tenantPaymentPlan.roomAllotment.room.hostel.hostelId = :hostelId)
+            """)
+    Long countOverdueTenantsForOwnerDashboard(
+            @Param("ownerId") UUID ownerId,
+            @Param("hostelId") UUID hostelId,
+            @Param("today") LocalDate today,
+            @Param("openStatuses") List<TransactionStatus> openStatuses);
+
+    @Query("""
+            SELECT COALESCE(SUM(prs.amount - prs.paidAmount + prs.lateFeeApplied), 0)
+            FROM PaymentRequestSchedule prs
+            WHERE prs.paymentStatus IN :openStatuses
+              AND prs.dueDate BETWEEN :from AND :to
+              AND prs.tenantPaymentPlan.roomAllotment.room.hostel.owner.userId = :ownerId
+              AND (:hostelId IS NULL OR prs.tenantPaymentPlan.roomAllotment.room.hostel.hostelId = :hostelId)
+            """)
+    Long sumExpectedCollectionsForOwnerDashboard(
+            @Param("ownerId") UUID ownerId,
+            @Param("hostelId") UUID hostelId,
+            @Param("from") LocalDate from,
+            @Param("to") LocalDate to,
+            @Param("openStatuses") List<TransactionStatus> openStatuses);
+
+    @Query("""
+            SELECT COALESCE(SUM(prs.amount + prs.lateFeeApplied), 0),
+                   COALESCE(SUM(CASE WHEN prs.paidAt IS NOT NULL AND prs.paidAt < :asOfExclusive
+                                     THEN prs.paidAmount ELSE 0 END), 0)
+            FROM PaymentRequestSchedule prs
+            WHERE prs.dueDate BETWEEN :from AND :to
+              AND prs.tenantPaymentPlan.roomAllotment.room.hostel.owner.userId = :ownerId
+              AND (:hostelId IS NULL OR prs.tenantPaymentPlan.roomAllotment.room.hostel.hostelId = :hostelId)
+            """)
+    List<Object[]> sumDueAndAppliedForOwnerDashboard(
+            @Param("ownerId") UUID ownerId,
+            @Param("hostelId") UUID hostelId,
+            @Param("from") LocalDate from,
+            @Param("to") LocalDate to,
+            @Param("asOfExclusive") LocalDateTime asOfExclusive);
+
+    @EntityGraph(attributePaths = {
+            "tenantPaymentPlan", "tenantPaymentPlan.tenant", "tenantPaymentPlan.roomAllotment",
+            "tenantPaymentPlan.roomAllotment.room", "tenantPaymentPlan.roomAllotment.room.hostel"
+    })
+    @Query("""
+            SELECT prs FROM PaymentRequestSchedule prs
+            WHERE prs.paymentStatus = :completedStatus
+              AND prs.paidAt >= :from AND prs.paidAt < :toExclusive
+              AND prs.tenantPaymentPlan.roomAllotment.room.hostel.owner.userId = :ownerId
+              AND (:hostelId IS NULL OR prs.tenantPaymentPlan.roomAllotment.room.hostel.hostelId = :hostelId)
+            ORDER BY prs.paidAt DESC
+            """)
+    Page<PaymentRequestSchedule> findRecentCompletedForOwnerDashboard(
+            @Param("ownerId") UUID ownerId,
+            @Param("hostelId") UUID hostelId,
+            @Param("from") LocalDateTime from,
+            @Param("toExclusive") LocalDateTime toExclusive,
+            @Param("completedStatus") TransactionStatus completedStatus,
+            Pageable pageable);
+
+    @EntityGraph(attributePaths = {
+            "tenantPaymentPlan", "tenantPaymentPlan.tenant", "tenantPaymentPlan.roomAllotment",
+            "tenantPaymentPlan.roomAllotment.room", "tenantPaymentPlan.roomAllotment.room.hostel"
+    })
+    @Query("""
+            SELECT prs FROM PaymentRequestSchedule prs
+            WHERE prs.paymentStatus IN :openStatuses
+              AND prs.dueDate < :today
+              AND prs.tenantPaymentPlan.roomAllotment.room.hostel.owner.userId = :ownerId
+              AND (:hostelId IS NULL OR prs.tenantPaymentPlan.roomAllotment.room.hostel.hostelId = :hostelId)
+            ORDER BY prs.dueDate ASC
+            """)
+    Page<PaymentRequestSchedule> findOverdueForOwnerDashboard(
+            @Param("ownerId") UUID ownerId,
+            @Param("hostelId") UUID hostelId,
+            @Param("today") LocalDate today,
+            @Param("openStatuses") List<TransactionStatus> openStatuses,
+            Pageable pageable);
 }

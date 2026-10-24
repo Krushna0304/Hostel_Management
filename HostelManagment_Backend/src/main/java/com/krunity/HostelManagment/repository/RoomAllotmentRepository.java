@@ -190,4 +190,51 @@ List<RoomAllotment>findByRoom_Hostel_Owner_UserId(UUID ownerId);
         ORDER BY a.room.hostel.owner.displayName ASC
         """)
     List<User> findOwnersWithLiveTenantAllotments(@Param("statuses") Collection<RoomAllotmentStatus> statuses);
+
+    @Query("""
+        SELECT COUNT(a)
+        FROM RoomAllotment a
+        WHERE a.room.hostel.owner.userId = :ownerId
+          AND (:hostelId IS NULL OR a.room.hostel.hostelId = :hostelId)
+          AND a.roomAllotmentStatus IN :statuses
+          AND (a.startDate IS NULL OR a.startDate <= :asOf)
+          AND (a.endDate IS NULL OR a.endDate >= :asOf)
+        """)
+    Long countOccupyingBedsForOwnerDashboard(
+            @Param("ownerId") UUID ownerId,
+            @Param("hostelId") UUID hostelId,
+            @Param("asOf") LocalDate asOf,
+            @Param("statuses") Collection<RoomAllotmentStatus> statuses);
+
+    @Query("""
+        SELECT COUNT(DISTINCT a.tenant.userId)
+        FROM RoomAllotment a
+        WHERE a.room.hostel.owner.userId = :ownerId
+          AND (:hostelId IS NULL OR a.room.hostel.hostelId = :hostelId)
+          AND a.roomAllotmentStatus IN :statuses
+          AND (a.startDate IS NULL OR a.startDate <= :asOf)
+          AND (a.endDate IS NULL OR a.endDate >= :asOf)
+        """)
+    Long countActiveTenantsForOwnerDashboard(
+            @Param("ownerId") UUID ownerId,
+            @Param("hostelId") UUID hostelId,
+            @Param("asOf") LocalDate asOf,
+            @Param("statuses") Collection<RoomAllotmentStatus> statuses);
+
+    @EntityGraph(attributePaths = {"tenant", "room", "room.hostel"})
+    @Query("""
+        SELECT a FROM RoomAllotment a
+        WHERE a.room.hostel.owner.userId = :ownerId
+          AND (:hostelId IS NULL OR a.room.hostel.hostelId = :hostelId)
+          AND a.roomAllotmentStatus IN :statuses
+          AND a.endDate BETWEEN :from AND :to
+        ORDER BY a.endDate ASC
+        """)
+    org.springframework.data.domain.Page<RoomAllotment> findExpiringForOwnerDashboard(
+            @Param("ownerId") UUID ownerId,
+            @Param("hostelId") UUID hostelId,
+            @Param("from") LocalDate from,
+            @Param("to") LocalDate to,
+            @Param("statuses") Collection<RoomAllotmentStatus> statuses,
+            org.springframework.data.domain.Pageable pageable);
 }

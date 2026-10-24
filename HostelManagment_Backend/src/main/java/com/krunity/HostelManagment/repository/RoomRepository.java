@@ -88,4 +88,15 @@ public interface RoomRepository extends JpaRepository<Room, UUID> {
             @Param("startDate") LocalDate startDate,
             @Param("endDate") LocalDate endDate,
             @Param("occupyingStatuses") Collection<RoomAllotmentStatus> occupyingStatuses);
+
+    @Query("""
+            SELECT COALESCE(SUM(r.totalBeds), 0)
+            FROM Room r
+            WHERE r.isActive = true
+              AND r.hostel.owner.userId = :ownerId
+              AND (:hostelId IS NULL OR r.hostel.hostelId = :hostelId)
+            """)
+    Long sumUsableBedsForOwnerDashboard(
+            @Param("ownerId") UUID ownerId,
+            @Param("hostelId") UUID hostelId);
 }

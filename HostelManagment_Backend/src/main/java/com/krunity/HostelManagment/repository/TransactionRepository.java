@@ -18,6 +18,8 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID> 
 
     List<Transaction> findByToUser_UserId(UUID userId);
 
+    List<Transaction> findByTransactionIdIn(List<UUID> transactionIds);
+
     List<Transaction> findByFromUser_UserIdAndStatus(UUID userId, TransactionStatus status);
 
     /** All transactions where the user is either the sender or the receiver, newest first */
@@ -33,5 +35,26 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID> 
     
     @Query("SELECT t FROM Transaction t WHERE t.createdAt > :fromDate ORDER BY t.createdAt DESC")
     List<Transaction> findByCreatedAtAfterOrderByCreatedAtDesc(@Param("fromDate") LocalDateTime fromDate);
+
+    /** Payment method totals for completed installment schedules in an owner dashboard period. */
+    @Query("""
+            SELECT t.mode, COALESCE(SUM(t.amount), 0)
+            FROM Transaction t
+            WHERE t.transactionId IN (
+                SELECT prs.transactionId FROM PaymentRequestSchedule prs
+                WHERE prs.paymentStatus = :completedStatus
+                  AND prs.paidAt >= :from AND prs.paidAt < :toExclusive
+                  AND prs.transactionId IS NOT NULL
+                  AND prs.tenantPaymentPlan.roomAllotment.room.hostel.owner.userId = :ownerId
+                  AND (:hostelId IS NULL OR prs.tenantPaymentPlan.roomAllotment.room.hostel.hostelId = :hostelId)
+            )
+            GROUP BY t.mode
+            """)
+    List<Object[]> sumCompletedInstallmentPaymentsByModeForOwnerDashboard(
+            @Param("ownerId") UUID ownerId,
+            @Param("hostelId") UUID hostelId,
+            @Param("from") LocalDateTime from,
+            @Param("toExclusive") LocalDateTime toExclusive,
+            @Param("completedStatus") TransactionStatus completedStatus);
 }
 

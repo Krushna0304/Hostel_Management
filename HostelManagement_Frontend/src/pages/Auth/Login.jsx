@@ -163,7 +163,7 @@ const Login = ({ onAuthenticated }) => {
           options={[
             { value: 'OWNER', label: 'Hostel owner' },
             { value: 'TENANT', label: 'Tenant' },
-            { value: 'CLEANER', label: 'Cleaner' },
+            // { value: 'CLEANER', label: 'Cleaner' },
             { value: 'ADMIN', label: 'Admin' },
           ]}
           required
