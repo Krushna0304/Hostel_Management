@@ -1082,101 +1082,32 @@ Response:
 
 ## 9. NOTIFICATIONS API
 
-### 9.1 Get Admin Notifications
+### 9.1 List Notification Delivery Records (Admin Only)
 ```
 GET /admin/notifications
 
 Query Parameters:
-  - page: number (default: 1)
-  - pageSize: number (default: 20)
-  - isRead: boolean (optional)
-  - type: "SYSTEM" | "ALERT" | "INFO" | "WARNING" (optional)
-  - priority: "LOW" | "NORMAL" | "HIGH" | "CRITICAL" (optional)
+  - query: tenant name or agreement ID substring (optional)
+  - status: PENDING | SENT | DELIVERED | FAILED | CANCELLED (optional)
+  - type: NotificationType (optional)
+  - from: scheduled date, ISO date inclusive (optional)
+  - to: scheduled date, ISO date inclusive (optional)
+  - page: zero-based page number (default: 0)
+  - size: page size (default: 25, max: 100)
 
-Response: PaginatedAdminResponse<AdminNotificationDto>
-{
-  "notificationId": "uuid",
-  "title": "Settlement Completed",
-  "message": "Settlement for agreement XXX completed successfully",
-  "type": "INFO",
-  "priority": "NORMAL",
-  "isRead": false,
-  "relatedEntityType": "Settlement",
-  "relatedEntityId": "uuid",
-  "actionUrl": "/admin/agreements/uuid",
-  "createdAt": "2026-09-15T10:00:00Z"
-}
+Response: { notifications, currentPage, pageSize, totalElements, totalPages, hasNextPage, hasPreviousPage }
 ```
 
-### 9.2 Get Unread Notifications
-```
-GET /admin/notifications/unread
+Returns read-only plan-expiry delivery records across the platform. Recipient message contents are not returned.
 
-Response: PaginatedAdminResponse<AdminNotificationDto>
+### 9.2 Get Delivery Summary (Admin Only)
 ```
+GET /admin/notifications/summary
 
-### 9.3 Mark Notification as Read
-```
-POST /admin/notifications/{notificationId}/read
-
-Response: { "success": true, "message": "Notification marked as read" }
+Response: { total, pending, sent, delivered, failed, cancelled }
 ```
 
-### 9.4 Mark All as Read
-```
-POST /admin/notifications/mark-all-read
-
-Response: { "success": true, "count": 12 }
-```
-
-### 9.5 Delete Notification
-```
-DELETE /admin/notifications/{notificationId}
-
-Response: { "success": true }
-```
-
-### 9.6 Get Notification Preferences
-```
-GET /admin/notifications/preferences
-
-Response: AdminNotificationPreferencesDto
-{
-  "emailNotifications": true,
-  "inAppNotifications": true,
-  "smsNotifications": false,
-  "notifyOn": {
-    "paymentFailed": true,
-    "settlementCompleted": true,
-    "subscriptionExpiring": true,
-    "overduePayment": true,
-    "newTicket": true,
-    "ticketResolved": false
-  }
-}
-```
-
-### 9.7 Update Notification Preferences
-```
-PUT /admin/notifications/preferences
-
-Request Body:
-{
-  "emailNotifications": true,
-  "inAppNotifications": true,
-  "smsNotifications": true,
-  "notifyOn": {
-    "paymentFailed": true,
-    "settlementCompleted": true,
-    "subscriptionExpiring": true,
-    "overduePayment": true,
-    "newTicket": true,
-    "ticketResolved": true
-  }
-}
-
-Response: AdminNotificationPreferencesDto
-```
+The admin inbox, read/unread actions, deletion, and admin notification preferences described in older architecture documents are not implemented by this delivery-monitoring API.
 
 ---
 
