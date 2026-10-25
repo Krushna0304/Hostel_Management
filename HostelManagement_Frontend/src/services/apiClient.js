@@ -47,10 +47,16 @@ apiClient.interceptors.response.use(
       // can show the remaining-attempts message and allow the next attempt.
       const isMfaVerificationRequest = /\/api\/mfa\/(verify|sms\/verify)$/.test(error.config?.url || '')
       const isMfaDisableRequest = /\/api\/mfa\/totp\/disable$/.test(error.config?.url || '')
-      if (!isLoginRequest && !isMfaVerificationRequest && !isMfaDisableRequest) {
+      const isInactiveAccount = /account is inactive/i.test(error.response?.data?.message || '')
+      if (isInactiveAccount || (!isLoginRequest && !isMfaVerificationRequest && !isMfaDisableRequest)) {
         localStorage.removeItem('authToken')
         localStorage.removeItem('userRole')
-        window.location.href = '/login'
+        sessionStorage.removeItem('mfaChallengeToken')
+        sessionStorage.removeItem('mfaMethod')
+        sessionStorage.removeItem('pendingRole')
+        if (window.location.pathname !== '/login') {
+          window.location.href = '/login'
+        }
       }
     }
 

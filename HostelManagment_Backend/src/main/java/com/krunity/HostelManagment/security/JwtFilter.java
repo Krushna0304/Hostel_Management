@@ -60,6 +60,9 @@ public class JwtFilter extends OncePerRequestFilter {
                     var userOpt = userRepository.findByUsername(username);
                     if (userOpt.isPresent()) {
                         User user = userOpt.get();
+                        if (rejectInactiveUser(user, res, requestURI)) {
+                            return;
+                        }
                         UsernamePasswordAuthenticationToken authentication =
                             new UsernamePasswordAuthenticationToken(
                                 user, null, List.of(new SimpleGrantedAuthority("ROLE_MFA_PENDING")));
@@ -76,6 +79,9 @@ public class JwtFilter extends OncePerRequestFilter {
 
                 if (userOpt.isPresent()) {
                     User user = userOpt.get();
+                    if (rejectInactiveUser(user, res, requestURI)) {
+                        return;
+                    }
                     log.debug("User authenticated: {}, role: {}", user.getUsername(), user.getRole());
 
                     String roleName = user.getRole() != null ? user.getRole().getName() : null;
@@ -105,6 +111,20 @@ public class JwtFilter extends OncePerRequestFilter {
 
         // Continue with the filter chain
         chain.doFilter(req, res);
+    }
+
+    private boolean rejectInactiveUser(User user, HttpServletResponse res, String requestURI) throws IOException {
+        if (user.isActive()) {
+            return false;
+        }
+
+        SecurityContextHolder.clearContext();
+        res.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+        res.setContentType("application/json");
+        res.setCharacterEncoding("UTF-8");
+        res.getWriter().write("{\"message\":\"This account is inactive. Please contact your administrator.\"}");
+        log.warn("Blocked request from inactive user: username={}, uri={}", user.getUsername(), requestURI);
+        return true;
     }
 
     /**
