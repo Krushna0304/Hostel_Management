@@ -23,10 +23,18 @@ const MfaSecurity = () => {
   })
   const [disableLoading, setDisableLoading] = useState(false)
   const [disableError, setDisableError] = useState('')
+  const [disableLockCountdown, setDisableLockCountdown] = useState(0)
 
   useEffect(() => {
     loadMfaStatus()
   }, [])
+
+  useEffect(() => {
+    if (disableLockCountdown > 0) {
+      const timer = setTimeout(() => setDisableLockCountdown((seconds) => Math.max(0, seconds - 1)), 1000)
+      return () => clearTimeout(timer)
+    }
+  }, [disableLockCountdown])
 
   const loadMfaStatus = async () => {
     setLoading(true)
@@ -80,7 +88,13 @@ const MfaSecurity = () => {
       loadMfaStatus()
     } catch (err) {
       const message = err.response?.data?.message
-      setDisableError(message || 'Failed to disable MFA')
+      if (err.response?.status === 429) {
+        const retryAfter = Number(err.response?.data?.retryAfterSeconds || err.response?.headers?.['retry-after'] || 300)
+        setDisableLockCountdown(retryAfter)
+        setDisableError('Too many incorrect attempts.')
+      } else {
+        setDisableError(message || 'Failed to disable MFA')
+      }
     } finally {
       setDisableLoading(false)
     }
@@ -212,33 +226,49 @@ const MfaSecurity = () => {
               To disable MFA, please verify your password and provide either a TOTP code or recovery code.
             </p>
 
-            {disableError && <Alert tone="error">{disableError}</Alert>}
+            {disableError && (
+              <Alert tone="error">
+                {disableError}{disableLockCountdown > 0 ? ` Please try again in ${Math.floor(disableLockCountdown / 60)}:${String(disableLockCountdown % 60).padStart(2, '0')}.` : ''}
+              </Alert>
+            )}
 
             <form onSubmit={handleDisableSubmit} className="space-y-4">
               <InputField
                 label="Password"
                 type="password"
                 value={disableForm.password}
-                onChange={(e) => setDisableForm({ ...disableForm, password: e.target.value })}
+                onChange={(e) => {
+                  setDisableForm({ ...disableForm, password: e.target.value })
+                  setDisableError('')
+                }}
                 placeholder="Enter your password"
                 required
+                disabled={disableLoading || disableLockCountdown > 0}
               />
 
               <InputField
                 label="TOTP Code (optional)"
                 type="text"
                 value={disableForm.totpCode}
-                onChange={(e) => setDisableForm({ ...disableForm, totpCode: e.target.value })}
+                onChange={(e) => {
+                  setDisableForm({ ...disableForm, totpCode: e.target.value.replace(/\D/g, '').slice(0, 6) })
+                  setDisableError('')
+                }}
                 placeholder="000000"
                 maxLength="6"
+                disabled={disableLoading || disableLockCountdown > 0}
               />
 
               <InputField
                 label="Recovery Code (optional)"
                 type="text"
                 value={disableForm.recoveryCode}
-                onChange={(e) => setDisableForm({ ...disableForm, recoveryCode: e.target.value.toUpperCase() })}
+                onChange={(e) => {
+                  setDisableForm({ ...disableForm, recoveryCode: e.target.value.toUpperCase() })
+                  setDisableError('')
+                }}
                 placeholder="XXXX-XXXX-XXXX"
+                disabled={disableLoading || disableLockCountdown > 0}
               />
 
               <div className="flex gap-3">
@@ -258,9 +288,10 @@ const MfaSecurity = () => {
                   type="submit"
                   variant="danger"
                   loading={disableLoading}
+                  disabled={disableLockCountdown > 0}
                   fullWidth
                 >
-                  Disable MFA
+                  {disableLockCountdown > 0 ? `Try again in ${Math.floor(disableLockCountdown / 60)}:${String(disableLockCountdown % 60).padStart(2, '0')}` : 'Disable MFA'}
                 </Button>
               </div>
             </form>

@@ -43,7 +43,11 @@ apiClient.interceptors.response.use(
       // During login itself, let the error bubble up so the login page can display the message.
       // Only redirect to /login when an already-authenticated request receives a 401 (expired/invalid token).
       const isLoginRequest = error.config?.url?.includes('/users/login')
-      if (!isLoginRequest) {
+      // A rejected MFA code also returns 401. Keep the challenge page mounted so it
+      // can show the remaining-attempts message and allow the next attempt.
+      const isMfaVerificationRequest = /\/api\/mfa\/(verify|sms\/verify)$/.test(error.config?.url || '')
+      const isMfaDisableRequest = /\/api\/mfa\/totp\/disable$/.test(error.config?.url || '')
+      if (!isLoginRequest && !isMfaVerificationRequest && !isMfaDisableRequest) {
         localStorage.removeItem('authToken')
         localStorage.removeItem('userRole')
         window.location.href = '/login'

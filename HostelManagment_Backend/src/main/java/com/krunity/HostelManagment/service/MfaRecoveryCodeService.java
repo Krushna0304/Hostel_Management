@@ -13,6 +13,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.security.SecureRandom;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -30,6 +31,8 @@ public class MfaRecoveryCodeService {
     private int recoveryCodeCount;
     
     private static final String ALPHANUMERIC = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+    private static final int MAX_RECOVERY_ATTEMPTS = 6;
+    private static final Duration RECOVERY_LOCK_DURATION = Duration.ofMinutes(5);
 
     public MfaRecoveryCodeService(MfaRecoveryCodeRepository recoveryCodeRepository,
                                   MfaTotpSecretRepository totpSecretRepository,
@@ -77,9 +80,21 @@ public class MfaRecoveryCodeService {
     /**
      * Verify recovery code
      */
-    @Transactional
+    @Transactional(noRollbackFor = MfaVerificationFailedException.class)
     public void verifyRecoveryCode(User user, String rawCode) {
         log.debug("Verifying recovery code for user: {}", user.getUsername());
+
+        MfaTotpSecret secret = totpSecretRepository.findByUserId(user.getUserId())
+                .orElseThrow(() -> new MfaVerificationFailedException("MFA is not configured for this account"));
+        LocalDateTime now = LocalDateTime.now();
+        if (secret.getRecoveryLockedUntil() != null && now.isBefore(secret.getRecoveryLockedUntil())) {
+            long retryAfter = Math.max(1, Duration.between(now, secret.getRecoveryLockedUntil()).getSeconds());
+            throw new MfaVerificationFailedException("Too many failed attempts. Please try again in " + retryAfter + " seconds.", retryAfter);
+        }
+        if (secret.getRecoveryLockedUntil() != null) {
+            secret.setRecoveryLockedUntil(null);
+            secret.setRecoveryFailedAttempts(0);
+        }
         
         List<MfaRecoveryCode> unusedCodes = recoveryCodeRepository
                 .findByUserIdAndUsedAtIsNull(user.getUserId());
@@ -89,13 +104,25 @@ public class MfaRecoveryCodeService {
                 // Mark as used
                 code.setUsedAt(LocalDateTime.now());
                 recoveryCodeRepository.save(code);
+                secret.setRecoveryFailedAttempts(0);
+                secret.setRecoveryLockedUntil(null);
+                totpSecretRepository.save(secret);
                 log.info("Recovery code verified and marked as used for user: {}", user.getUsername());
                 return;
             }
         }
         
         log.warn("Invalid or already used recovery code for user: {}", user.getUsername());
-        throw new MfaVerificationFailedException("Invalid or already used recovery code");
+        int attempts = secret.getRecoveryFailedAttempts() + 1;
+        secret.setRecoveryFailedAttempts(attempts);
+        if (attempts >= MAX_RECOVERY_ATTEMPTS) {
+            secret.setRecoveryLockedUntil(now.plus(RECOVERY_LOCK_DURATION));
+            throw new MfaVerificationFailedException("Too many failed attempts. Please try again in 300 seconds.", 300L);
+        }
+        int remaining = MAX_RECOVERY_ATTEMPTS - attempts;
+        totpSecretRepository.save(secret);
+        throw new MfaVerificationFailedException("Invalid recovery code. " + remaining
+                + " attempt(s) remaining before a temporary lock.");
     }
 
     /**

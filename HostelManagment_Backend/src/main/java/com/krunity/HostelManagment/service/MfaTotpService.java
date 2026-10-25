@@ -24,11 +24,19 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.io.ByteArrayOutputStream;
+import java.time.Duration;
+import java.time.LocalDateTime;
 import java.util.Base64;
 
 @Slf4j
 @Service
 public class MfaTotpService {
+
+    private static final int MAX_ENROLLMENT_ATTEMPTS = 5;
+    private static final Duration ENROLLMENT_LOCK_DURATION = Duration.ofMinutes(5);
+    // Permit five failed submissions; the sixth failure starts the temporary lock.
+    private static final int MAX_VERIFICATION_ATTEMPTS = 6;
+    private static final Duration VERIFICATION_LOCK_DURATION = Duration.ofMinutes(5);
 
     private final MfaTotpSecretRepository totpSecretRepository;
     private final UserRepository userRepository;
@@ -83,6 +91,8 @@ public class MfaTotpService {
                     log.debug("Replacing pending TOTP secret for user: {}", user.getUsername());
                     existing.setEncryptedSecret(encryptedSecret);
                     existing.setBackupCodesGeneratedAt(null);
+                    existing.setEnrollmentFailedAttempts(0);
+                    existing.setEnrollmentLockedUntil(null);
                     return existing;
                 })
                 .orElseGet(() -> MfaTotpSecret.builder()
@@ -102,20 +112,45 @@ public class MfaTotpService {
     /**
      * Verify TOTP code and enable MFA for the user
      */
-    @Transactional
+    @Transactional(noRollbackFor = MfaVerificationFailedException.class)
     public void verifyAndEnroll(User user, String totpCode) {
         log.info("Verifying TOTP code for enrollment: {}", user.getUsername());
         
-        MfaTotpSecret totpSecret = totpSecretRepository.findByUserId(user.getUserId())
+        MfaTotpSecret totpSecret = totpSecretRepository.findByUserIdForUpdate(user.getUserId())
                 .orElseThrow(() -> new MfaVerificationFailedException("No TOTP secret found. Please restart enrollment."));
+
+        LocalDateTime now = LocalDateTime.now();
+        if (totpSecret.getEnrollmentLockedUntil() != null && now.isBefore(totpSecret.getEnrollmentLockedUntil())) {
+            long retryAfterSeconds = Math.max(1, Duration.between(now, totpSecret.getEnrollmentLockedUntil()).getSeconds());
+            throw new MfaVerificationFailedException(
+                    "Too many incorrect codes. Please wait for the verification lock to end.",
+                    retryAfterSeconds);
+        }
+        if (totpSecret.getEnrollmentLockedUntil() != null) {
+            totpSecret.setEnrollmentLockedUntil(null);
+            totpSecret.setEnrollmentFailedAttempts(0);
+        }
         
         String secret = encryptionService.decrypt(totpSecret.getEncryptedSecret());
         
         if (!codeVerifier.isValidCode(secret, totpCode)) {
+            int failedAttempts = totpSecret.getEnrollmentFailedAttempts() + 1;
+            totpSecret.setEnrollmentFailedAttempts(failedAttempts);
+            if (failedAttempts >= MAX_ENROLLMENT_ATTEMPTS) {
+                totpSecret.setEnrollmentLockedUntil(now.plus(ENROLLMENT_LOCK_DURATION));
+                totpSecretRepository.save(totpSecret);
+                throw new MfaVerificationFailedException(
+                        "Too many incorrect codes. Verification is paused for 5 minutes.",
+                        ENROLLMENT_LOCK_DURATION.getSeconds());
+            }
+            totpSecretRepository.save(totpSecret);
             log.warn("Invalid TOTP code during enrollment for user: {}", user.getUsername());
-            throw new MfaVerificationFailedException("Invalid TOTP code");
+            throw new MfaVerificationFailedException("Invalid verification code. Please check your authenticator app and try again. "
+                    + (MAX_ENROLLMENT_ATTEMPTS - failedAttempts) + " attempt(s) remaining before a 5-minute pause.");
         }
         
+        totpSecret.setEnrollmentFailedAttempts(0);
+        totpSecret.setEnrollmentLockedUntil(null);
         // Enable MFA on user
         user.setMfaEnabled(true);
         user.setMfaMethod("TOTP");
@@ -127,20 +162,41 @@ public class MfaTotpService {
     /**
      * Verify TOTP code for login
      */
+    @Transactional(noRollbackFor = MfaVerificationFailedException.class)
     public boolean verifyTotp(User user, String totpCode) {
         log.debug("Verifying TOTP code for login: {}", user.getUsername());
         
         MfaTotpSecret totpSecret = totpSecretRepository.findByUserId(user.getUserId())
                 .orElseThrow(() -> new MfaVerificationFailedException("No TOTP secret found"));
+
+        LocalDateTime now = LocalDateTime.now();
+        if (totpSecret.getVerificationLockedUntil() != null && now.isBefore(totpSecret.getVerificationLockedUntil())) {
+            long retryAfter = Math.max(1, Duration.between(now, totpSecret.getVerificationLockedUntil()).getSeconds());
+            throw new MfaVerificationFailedException("Too many incorrect attempts. Please try again in " + retryAfter + " seconds.", retryAfter);
+        }
+        if (totpSecret.getVerificationLockedUntil() != null) {
+            totpSecret.setVerificationLockedUntil(null);
+            totpSecret.setVerificationFailedAttempts(0);
+        }
         
         String secret = encryptionService.decrypt(totpSecret.getEncryptedSecret());
         
         boolean valid = codeVerifier.isValidCode(secret, totpCode);
         
         if (valid) {
+            totpSecret.setVerificationFailedAttempts(0);
+            totpSecret.setVerificationLockedUntil(null);
             log.info("TOTP verification successful for user: {}", user.getUsername());
         } else {
+            int attempts = totpSecret.getVerificationFailedAttempts() + 1;
+            totpSecret.setVerificationFailedAttempts(attempts);
+            if (attempts >= MAX_VERIFICATION_ATTEMPTS) {
+                totpSecret.setVerificationLockedUntil(now.plus(VERIFICATION_LOCK_DURATION));
+                throw new MfaVerificationFailedException("Too many incorrect attempts. Please try again in 300 seconds.", 300L);
+            }
             log.warn("TOTP verification failed for user: {}", user.getUsername());
+            throw new MfaVerificationFailedException("Invalid 6-digit code. Please check your authenticator app and try again. "
+                    + (MAX_VERIFICATION_ATTEMPTS - attempts) + " attempt(s) remaining before a 5-minute pause.");
         }
         
         return valid;

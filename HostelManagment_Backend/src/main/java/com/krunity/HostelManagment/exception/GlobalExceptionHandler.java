@@ -117,8 +117,13 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(MfaVerificationFailedException.class)
     public ResponseEntity<Map<String, String>> handleMfaFailed(MfaVerificationFailedException ex) {
         log.warn("MFA verification failed: {}", ex.getMessage());
+        if (ex.getRetryAfterSeconds() != null) {
+            return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                .header("Retry-After", String.valueOf(ex.getRetryAfterSeconds()))
+                .body(Map.of("message", ex.getMessage(), "retryAfterSeconds", String.valueOf(ex.getRetryAfterSeconds())));
+        }
         return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-            .body(Map.of("message", "Invalid verification code"));
+            .body(Map.of("message", ex.getMessage()));
     }
 
     @ExceptionHandler(RateLimitExceededException.class)

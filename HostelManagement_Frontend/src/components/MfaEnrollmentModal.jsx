@@ -10,6 +10,9 @@ const MfaEnrollmentModal = ({ onClose, onComplete }) => {
   const [manualEntryKey, setManualEntryKey] = useState('')
   const [totpCode, setTotpCode] = useState('')
   const [copied, setCopied] = useState(false)
+  const [submittingCode, setSubmittingCode] = useState(false)
+  const [lockCountdown, setLockCountdown] = useState(0)
+  const [lockActive, setLockActive] = useState(false)
   const codeInputRef = useRef(null)
 
   useEffect(() => {
@@ -21,6 +24,22 @@ const MfaEnrollmentModal = ({ onClose, onComplete }) => {
       codeInputRef.current.focus()
     }
   }, [step])
+
+  useEffect(() => {
+    if (lockCountdown <= 0) return undefined
+    const timer = window.setInterval(() => {
+      setLockCountdown((remaining) => Math.max(remaining - 1, 0))
+    }, 1000)
+    return () => window.clearInterval(timer)
+  }, [lockCountdown > 0])
+
+  useEffect(() => {
+    if (lockCountdown === 0 && lockActive && step === 2 && codeInputRef.current) {
+      setLockActive(false)
+      setError('You can try another verification code now.')
+      codeInputRef.current.focus()
+    }
+  }, [lockCountdown, lockActive, step])
 
   const startEnrollment = async () => {
     setLoading(true)
@@ -49,10 +68,6 @@ const MfaEnrollmentModal = ({ onClose, onComplete }) => {
     setTotpCode(value)
     setError('')
 
-    // Auto-submit when 6 digits entered
-    if (value.length === 6) {
-      handleConfirmEnrollment(value)
-    }
   }
 
   const handleConfirmEnrollment = async (code = totpCode) => {
@@ -61,7 +76,9 @@ const MfaEnrollmentModal = ({ onClose, onComplete }) => {
       return
     }
 
-    setLoading(true)
+    if (loading || submittingCode) return
+
+    setSubmittingCode(true)
     setError('')
 
     try {
@@ -72,10 +89,16 @@ const MfaEnrollmentModal = ({ onClose, onComplete }) => {
       onComplete(recoveryCodes)
     } catch (err) {
       const message = err.response?.data?.message
-      setError(message || 'Invalid code. Please try again.')
+      setError(message || 'Invalid verification code. Please check your authenticator app and try again.')
       setTotpCode('')
+      const retryAfterSeconds = Number(err.response?.data?.retryAfterSeconds)
+      if (Number.isFinite(retryAfterSeconds) && retryAfterSeconds > 0) {
+        setLockCountdown(Math.ceil(retryAfterSeconds))
+        setLockActive(true)
+      }
+      requestAnimationFrame(() => codeInputRef.current?.focus())
     } finally {
-      setLoading(false)
+      setSubmittingCode(false)
     }
   }
 
@@ -101,7 +124,7 @@ const MfaEnrollmentModal = ({ onClose, onComplete }) => {
           </button>
         </div>
 
-        {error && <Alert tone="error">{error}</Alert>}
+        {error && step === 1 && <Alert tone="error">{error}</Alert>}
 
         {/* Step 1: Scan QR Code */}
         {step === 1 && (
@@ -181,9 +204,11 @@ const MfaEnrollmentModal = ({ onClose, onComplete }) => {
                 value={totpCode}
                 onChange={handleCodeChange}
                 placeholder="000000"
-                disabled={loading}
+                disabled={loading || submittingCode || lockCountdown > 0}
                 className="h-16 w-full rounded-2xl border border-slate-200 bg-white px-4 text-center text-2xl font-mono tracking-[0.5em] text-slate-900 shadow-sm outline-none transition placeholder:text-slate-300 placeholder:tracking-normal focus:border-sky-400 focus:ring-4 focus:ring-sky-100 disabled:opacity-60 disabled:cursor-not-allowed"
               />
+              {error && <p role="alert" aria-live="polite" className="mt-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">{error}</p>}
+              {lockCountdown > 0 && <p role="timer" aria-live="off" className="mt-2 text-center text-sm font-semibold tabular-nums text-slate-600">You can enter a new code in {String(Math.floor(lockCountdown / 60)).padStart(2, '0')}:{String(lockCountdown % 60).padStart(2, '0')}</p>}
             </div>
 
             <div className="flex gap-3">
@@ -200,8 +225,8 @@ const MfaEnrollmentModal = ({ onClose, onComplete }) => {
               </Button>
               <Button
                 onClick={() => handleConfirmEnrollment()}
-                loading={loading}
-                disabled={totpCode.length !== 6}
+                loading={submittingCode}
+                disabled={totpCode.length !== 6 || submittingCode || loading || lockCountdown > 0}
                 fullWidth
               >
                 Confirm & Enable

@@ -28,6 +28,7 @@ public class MfaController {
     private final MfaTotpService mfaTotpService;
     private final MfaSmsOtpService mfaSmsOtpService;
     private final MfaRecoveryCodeService mfaRecoveryCodeService;
+    private final MfaDisableAttemptService mfaDisableAttemptService;
     private final MfaAuditService mfaAuditService;
     private final JwtUtils jwtUtils;
     private final PasswordEncoder passwordEncoder;
@@ -36,6 +37,7 @@ public class MfaController {
     public MfaController(MfaTotpService mfaTotpService,
                          MfaSmsOtpService mfaSmsOtpService,
                          MfaRecoveryCodeService mfaRecoveryCodeService,
+                         MfaDisableAttemptService mfaDisableAttemptService,
                          MfaAuditService mfaAuditService,
                          JwtUtils jwtUtils,
                          PasswordEncoder passwordEncoder,
@@ -43,6 +45,7 @@ public class MfaController {
         this.mfaTotpService = mfaTotpService;
         this.mfaSmsOtpService = mfaSmsOtpService;
         this.mfaRecoveryCodeService = mfaRecoveryCodeService;
+        this.mfaDisableAttemptService = mfaDisableAttemptService;
         this.mfaAuditService = mfaAuditService;
         this.jwtUtils = jwtUtils;
         this.passwordEncoder = passwordEncoder;
@@ -90,7 +93,7 @@ public class MfaController {
      * POST /api/mfa/totp/enroll/confirm - Confirm TOTP enrollment
      */
     @PostMapping("/totp/enroll/confirm")
-    public ResponseEntity<MfaRecoveryCodesResponse> confirmTotpEnrollment(
+    public ResponseEntity<?> confirmTotpEnrollment(
             @RequestBody @Valid MfaVerifyTotpRequest request,
             Authentication authentication,
             HttpServletRequest httpRequest) {
@@ -112,7 +115,12 @@ public class MfaController {
                     .build());
         } catch (MfaVerificationFailedException e) {
             mfaAuditService.logEvent(user, "TOTP_ENROLL", false, httpRequest);
-            throw e;
+            Map<String, Object> error = new java.util.LinkedHashMap<>();
+            error.put("message", e.getMessage());
+            if (e.getRetryAfterSeconds() != null) {
+                error.put("retryAfterSeconds", e.getRetryAfterSeconds());
+            }
+            return ResponseEntity.badRequest().body(error);
         }
     }
 
@@ -126,11 +134,12 @@ public class MfaController {
             HttpServletRequest httpRequest) {
         
         User user = getCurrentUser(authentication);
+        mfaDisableAttemptService.ensureCanAttempt(user);
         
         // Verify password
         if (!passwordEncoder.matches(request.getPassword(), user.getPasswordHash())) {
             mfaAuditService.logEvent(user, "MFA_DISABLE", false, httpRequest);
-            throw new UnauthorizedException("Invalid password");
+            throw mfaDisableAttemptService.recordFailure(user);
         }
         
         try {
@@ -145,18 +154,16 @@ public class MfaController {
                 throw new MfaVerificationFailedException("TOTP code or recovery code required");
             }
             
-            // Disable MFA
-            mfaTotpService.disableMfaTotp(user);
-            mfaRecoveryCodeService.deleteAllRecoveryCodes(user);
-            
-            // Audit log
-            mfaAuditService.logEvent(user, "MFA_DISABLE", true, httpRequest);
-            
-            return ResponseEntity.ok(Map.of("message", "MFA disabled"));
         } catch (MfaVerificationFailedException e) {
             mfaAuditService.logEvent(user, "MFA_DISABLE", false, httpRequest);
-            throw e;
+            throw mfaDisableAttemptService.recordFailure(user);
         }
+
+        mfaDisableAttemptService.clearFailures(user);
+        mfaTotpService.disableMfaTotp(user);
+        mfaRecoveryCodeService.deleteAllRecoveryCodes(user);
+        mfaAuditService.logEvent(user, "MFA_DISABLE", true, httpRequest);
+        return ResponseEntity.ok(Map.of("message", "MFA disabled"));
     }
 
     /**

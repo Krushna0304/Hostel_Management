@@ -4,7 +4,7 @@ import AuthLayout from '../../layouts/AuthLayout'
 import { Alert, Button } from '../../components/ui'
 import authService from '../../services/authService'
 
-const MfaVerify = () => {
+const MfaVerify = ({ onAuthenticated }) => {
   const navigate = useNavigate()
   const [challengeToken, setChallengeToken] = useState('')
   const [mfaMethod, setMfaMethod] = useState('')
@@ -18,9 +18,42 @@ const MfaVerify = () => {
   const [smsLoading, setSmsLoading] = useState(false)
   const [smsSent, setSmsSent] = useState(false)
   const [cooldown, setCooldown] = useState(0)
+  const [verifyLockCountdown, setVerifyLockCountdown] = useState(0)
+  const [recoveryLockCountdown, setRecoveryLockCountdown] = useState(0)
   
   const totpInputRef = useRef(null)
   const smsInputRef = useRef(null)
+
+  const completeAuthentication = (response) => {
+    const { token, subscriptionStatus } = response.data
+    if (!token || !pendingRole) {
+      throw new Error('Authentication response is missing the session token or account role.')
+    }
+
+    localStorage.setItem('authToken', token)
+    localStorage.setItem('userRole', pendingRole)
+    onAuthenticated?.(pendingRole)
+
+    sessionStorage.removeItem('mfaChallengeToken')
+    sessionStorage.removeItem('mfaMethod')
+    sessionStorage.removeItem('pendingRole')
+
+    if (pendingRole === 'OWNER' && subscriptionStatus && subscriptionStatus !== 'ALLOWED') {
+      navigate(`/owner/subscription/recover?status=${encodeURIComponent(subscriptionStatus)}`, {
+        replace: true,
+        state: { subscriptionStatus },
+      })
+      return
+    }
+
+    const dashboardPath = {
+      OWNER: '/owner/dashboard',
+      TENANT: '/tenant-portal/dashboard',
+      ADMIN: '/admin/dashboard',
+      MCP: '/mcp/payment-monitoring',
+    }[pendingRole] || '/login'
+    navigate(dashboardPath, { replace: true })
+  }
 
   useEffect(() => {
     // Read challenge token from sessionStorage
@@ -88,6 +121,20 @@ const MfaVerify = () => {
     }
   }, [cooldown])
 
+  useEffect(() => {
+    if (verifyLockCountdown > 0) {
+      const timer = setTimeout(() => setVerifyLockCountdown((seconds) => Math.max(0, seconds - 1)), 1000)
+      return () => clearTimeout(timer)
+    }
+  }, [verifyLockCountdown])
+
+  useEffect(() => {
+    if (recoveryLockCountdown > 0) {
+      const timer = setTimeout(() => setRecoveryLockCountdown((seconds) => Math.max(0, seconds - 1)), 1000)
+      return () => clearTimeout(timer)
+    }
+  }, [recoveryLockCountdown])
+
   const handleTotpChange = (e) => {
     const value = e.target.value.replace(/\D/g, '').slice(0, 6)
     setTotpCode(value)
@@ -95,7 +142,7 @@ const MfaVerify = () => {
 
     // Auto-submit when 6 digits entered
     if (value.length === 6) {
-      handleVerifyTotp(value)
+      if (verifyLockCountdown === 0) handleVerifyTotp(value)
     }
   }
 
@@ -116,7 +163,9 @@ const MfaVerify = () => {
   }
 
   const handleVerifyTotp = async (code = totpCode) => {
-    if (!code || code.length !== 6) {
+    if (!code || code.length !== 6 || loading || verifyLockCountdown > 0) {
+      if (verifyLockCountdown > 0) return
+      if (loading) return
       setError('Please enter a 6-digit code')
       return
     }
@@ -130,41 +179,30 @@ const MfaVerify = () => {
         challengeToken
       )
 
-      // Success - store real token and navigate
-      const { token, subscriptionStatus } = response.data
-      localStorage.setItem('authToken', token)
-      localStorage.setItem('userRole', pendingRole)
-      
-      // Clear session storage
-      sessionStorage.removeItem('mfaChallengeToken')
-      sessionStorage.removeItem('mfaMethod')
-      sessionStorage.removeItem('pendingRole')
-
-      // Navigate to appropriate dashboard
-      if (pendingRole === 'OWNER' && subscriptionStatus && subscriptionStatus !== 'ALLOWED') {
-        navigate(`/owner/subscription/recover?status=${encodeURIComponent(subscriptionStatus)}`, {
-          replace: true,
-          state: { subscriptionStatus },
-        })
-      } else {
-        const dashboardPath =
-          pendingRole === 'OWNER'
-            ? '/owner/dashboard'
-            : pendingRole === 'TENANT'
-            ? '/tenant-portal/dashboard'
-            : pendingRole === 'ADMIN'
-            ? '/admin/dashboard'
-            : '/dashboard'
-        navigate(dashboardPath, { replace: true })
-      }
+      completeAuthentication(response)
     } catch (err) {
       const status = err.response?.status
       const message = err.response?.data?.message
 
       if (status === 429) {
-        setError('Too many attempts. Please try again later.')
+        const retryAfter = Number(err.response?.data?.retryAfterSeconds || err.response?.headers?.['retry-after'] || 300)
+        setVerifyLockCountdown(retryAfter)
+        setError('Too many incorrect attempts. Please wait before trying again.')
       } else if (status === 401) {
-        setError('Invalid or expired code. Please try again.')
+        try {
+          const payload = JSON.parse(atob(challengeToken.split('.')[1]))
+          if (Date.now() >= payload.exp * 1000) {
+            sessionStorage.removeItem('mfaChallengeToken')
+            sessionStorage.removeItem('mfaMethod')
+            sessionStorage.removeItem('pendingRole')
+            navigate('/login', { replace: true, state: { message: 'MFA session expired. Please log in again.' } })
+            return
+          }
+        } catch {
+          navigate('/login', { replace: true, state: { message: 'MFA session expired. Please log in again.' } })
+          return
+        }
+        setError(message || 'Invalid 6-digit code. Please check your authenticator app and try again.')
       } else {
         setError(message || 'Verification failed. Please try again.')
       }
@@ -213,33 +251,7 @@ const MfaVerify = () => {
         challengeToken
       )
 
-      // Success - store real token and navigate
-      const { token, subscriptionStatus } = response.data
-      localStorage.setItem('authToken', token)
-      localStorage.setItem('userRole', pendingRole)
-      
-      // Clear session storage
-      sessionStorage.removeItem('mfaChallengeToken')
-      sessionStorage.removeItem('mfaMethod')
-      sessionStorage.removeItem('pendingRole')
-
-      // Navigate to appropriate dashboard
-      if (pendingRole === 'OWNER' && subscriptionStatus && subscriptionStatus !== 'ALLOWED') {
-        navigate(`/owner/subscription/recover?status=${encodeURIComponent(subscriptionStatus)}`, {
-          replace: true,
-          state: { subscriptionStatus },
-        })
-      } else {
-        const dashboardPath =
-          pendingRole === 'OWNER'
-            ? '/owner/dashboard'
-            : pendingRole === 'TENANT'
-            ? '/tenant-portal/dashboard'
-            : pendingRole === 'ADMIN'
-            ? '/admin/dashboard'
-            : '/dashboard'
-        navigate(dashboardPath, { replace: true })
-      }
+      completeAuthentication(response)
     } catch (err) {
       const status = err.response?.status
       const message = err.response?.data?.message
@@ -260,6 +272,7 @@ const MfaVerify = () => {
   const handleVerifyRecovery = async (e) => {
     e.preventDefault()
 
+    if (recoveryLockCountdown > 0 || loading) return
     if (!recoveryCode.trim()) {
       setError('Please enter a recovery code')
       return
@@ -274,39 +287,30 @@ const MfaVerify = () => {
         challengeToken
       )
 
-      // Success - store real token and navigate
-      const { token, subscriptionStatus } = response.data
-      localStorage.setItem('authToken', token)
-      localStorage.setItem('userRole', pendingRole)
-      
-      // Clear session storage
-      sessionStorage.removeItem('mfaChallengeToken')
-      sessionStorage.removeItem('mfaMethod')
-      sessionStorage.removeItem('pendingRole')
-
-      // Navigate to appropriate dashboard
-      if (pendingRole === 'OWNER' && subscriptionStatus && subscriptionStatus !== 'ALLOWED') {
-        navigate(`/owner/subscription/recover?status=${encodeURIComponent(subscriptionStatus)}`, {
-          replace: true,
-          state: { subscriptionStatus },
-        })
-      } else {
-        const dashboardPath =
-          pendingRole === 'OWNER'
-            ? '/owner/dashboard'
-            : pendingRole === 'TENANT'
-            ? '/tenant-portal/dashboard'
-            : pendingRole === 'ADMIN'
-            ? '/admin/dashboard'
-            : '/dashboard'
-        navigate(dashboardPath, { replace: true })
-      }
+      completeAuthentication(response)
     } catch (err) {
       const status = err.response?.status
       const message = err.response?.data?.message
 
-      if (status === 401) {
-        setError('Invalid or already used recovery code.')
+      if (status === 429) {
+        const retryAfter = Number(err.response?.data?.retryAfterSeconds || err.response?.headers?.['retry-after'] || 300)
+        setRecoveryLockCountdown(retryAfter)
+        setError('Too many failed attempts.')
+      } else if (status === 401) {
+        try {
+          const payload = JSON.parse(atob(challengeToken.split('.')[1]))
+          if (Date.now() >= payload.exp * 1000) {
+            sessionStorage.removeItem('mfaChallengeToken')
+            sessionStorage.removeItem('mfaMethod')
+            sessionStorage.removeItem('pendingRole')
+            navigate('/login', { replace: true, state: { message: 'MFA session expired. Please log in again.' } })
+            return
+          }
+        } catch {
+          navigate('/login', { replace: true, state: { message: 'MFA session expired. Please log in again.' } })
+          return
+        }
+        setError(message || 'Invalid recovery code.')
       } else {
         setError(message || 'Verification failed. Please try again.')
       }
@@ -322,7 +326,7 @@ const MfaVerify = () => {
       subtitle="Complete two-factor authentication to access your account."
     >
       <div className="space-y-5">
-        {error && <Alert tone="error">{error}</Alert>}
+        {error && activeTab !== 'totp' && activeTab !== 'recovery' && <Alert tone="error">{error}</Alert>}
 
         {/* Tab Navigation */}
         <div className="flex gap-2 border-b border-slate-200">
@@ -377,19 +381,26 @@ const MfaVerify = () => {
                 value={totpCode}
                 onChange={handleTotpChange}
                 placeholder="000000"
-                disabled={loading}
-                className="h-16 w-full rounded-2xl border border-slate-200 bg-white px-4 text-center text-2xl font-mono tracking-[0.5em] text-slate-900 shadow-sm outline-none transition placeholder:text-slate-300 placeholder:tracking-normal focus:border-sky-400 focus:ring-4 focus:ring-sky-100 disabled:opacity-60 disabled:cursor-not-allowed"
+                disabled={loading || verifyLockCountdown > 0}
+                aria-invalid={Boolean(error)}
+                aria-describedby={error ? 'totp-error' : undefined}
+                className={`h-16 w-full rounded-2xl border bg-white px-4 text-center text-2xl font-mono tracking-[0.5em] text-slate-900 shadow-sm outline-none transition placeholder:text-slate-300 placeholder:tracking-normal focus:ring-4 disabled:opacity-60 disabled:cursor-not-allowed ${error ? 'border-red-400 focus:border-red-400 focus:ring-red-100' : 'border-slate-200 focus:border-sky-400 focus:ring-sky-100'}`}
               />
+              {error && (
+                <p id="totp-error" role="alert" className="mt-2 text-sm text-red-600">
+                  {error}{verifyLockCountdown > 0 ? ` Try again in ${Math.floor(verifyLockCountdown / 60)}:${String(verifyLockCountdown % 60).padStart(2, '0')}.` : ''}
+                </p>
+              )}
             </div>
             <Button
               type="button"
               onClick={() => handleVerifyTotp()}
               loading={loading}
-              disabled={totpCode.length !== 6}
+              disabled={totpCode.length !== 6 || verifyLockCountdown > 0 || loading}
               fullWidth
               size="lg"
             >
-              Verify Code
+              {verifyLockCountdown > 0 ? `Try again in ${Math.floor(verifyLockCountdown / 60)}:${String(verifyLockCountdown % 60).padStart(2, '0')}` : 'Verify Code'}
             </Button>
           </div>
         )}
@@ -467,18 +478,25 @@ const MfaVerify = () => {
                 value={recoveryCode}
                 onChange={handleRecoveryChange}
                 placeholder="XXXX-XXXX-XXXX"
-                disabled={loading}
-                className="h-16 w-full rounded-2xl border border-slate-200 bg-white px-4 text-center text-xl font-mono tracking-wider text-slate-900 shadow-sm outline-none transition placeholder:text-slate-300 placeholder:tracking-normal focus:border-sky-400 focus:ring-4 focus:ring-sky-100 disabled:opacity-60 disabled:cursor-not-allowed"
+                disabled={loading || recoveryLockCountdown > 0}
+                aria-invalid={Boolean(error)}
+                aria-describedby={error ? 'recovery-error' : undefined}
+                className={`h-16 w-full rounded-2xl border bg-white px-4 text-center text-xl font-mono tracking-wider text-slate-900 shadow-sm outline-none transition placeholder:text-slate-300 placeholder:tracking-normal focus:ring-4 disabled:opacity-60 disabled:cursor-not-allowed ${error ? 'border-red-400 focus:border-red-400 focus:ring-red-100' : 'border-slate-200 focus:border-sky-400 focus:ring-sky-100'}`}
               />
+              {error && (
+                <p id="recovery-error" role="alert" className="mt-2 text-sm text-red-600">
+                  {error}{recoveryLockCountdown > 0 ? ` Please try again in ${Math.floor(recoveryLockCountdown / 60)}:${String(recoveryLockCountdown % 60).padStart(2, '0')}.` : ''}
+                </p>
+              )}
             </div>
             <Button
               type="submit"
               loading={loading}
-              disabled={!recoveryCode.trim()}
+              disabled={!recoveryCode.trim() || recoveryLockCountdown > 0 || loading}
               fullWidth
               size="lg"
             >
-              Verify Recovery Code
+              {recoveryLockCountdown > 0 ? `Try again in ${Math.floor(recoveryLockCountdown / 60)}:${String(recoveryLockCountdown % 60).padStart(2, '0')}` : 'Verify Recovery Code'}
             </Button>
           </form>
         )}

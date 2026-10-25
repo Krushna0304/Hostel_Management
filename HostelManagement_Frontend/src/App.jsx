@@ -85,7 +85,7 @@ function App() {
           <Routes>
             <Route path="/login" element={<Login onAuthenticated={authenticate} />} />
             <Route path="/register" element={<Register />} />
-            <Route path="/mfa-verify" element={<MfaVerify />} />
+            <Route path="/mfa-verify" element={<MfaVerify onAuthenticated={authenticate} />} />
             <Route path="/register-owner" element={<OwnerRegistration />} />
             <Route path="/landing" element={<Landing />} />
             <Route path="/maintenance" element={<Maintenance />} />
