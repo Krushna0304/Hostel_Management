@@ -1,33 +1,35 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import Swal from 'sweetalert2'
 import subscriptionService from '../../services/subscriptionService'
 import './Landing.css'
+
+const normalizePlan = (plan) => ({
+  ...plan,
+  planId: plan.planId || plan.id,
+  planName: plan.planName || plan.name,
+  priceAnnually: plan.priceAnnually ?? plan.priceAnnual,
+})
+
+const sortPlans = (plans) => plans.sort((a, b) => {
+  const priceA = a.priceMonthly == null ? Number.POSITIVE_INFINITY : Number(a.priceMonthly)
+  const priceB = b.priceMonthly == null ? Number.POSITIVE_INFINITY : Number(b.priceMonthly)
+  return priceA - priceB
+})
 
 export default function Landing() {
   const navigate = useNavigate()
   const [plans, setPlans] = useState([])
   const [loading, setLoading] = useState(true)
+  const [startingFreeTrial, setStartingFreeTrial] = useState(false)
 
   useEffect(() => {
     // Fetch subscription plans from API
     const fetchPlans = async () => {
       try {
         const response = await subscriptionService.getSubscriptionPlans()
-        const data = (response.data?.data || response.data || []).map((plan) => ({
-          ...plan,
-          planId: plan.planId || plan.id,
-          planName: plan.planName || plan.name,
-          priceAnnually: plan.priceAnnually ?? plan.priceAnnual,
-        }))
-
-        // Sort by price
-        const sortedPlans = data.sort((a, b) => {
-          const priceA = a.priceMonthly == null ? Number.POSITIVE_INFINITY : Number(a.priceMonthly)
-          const priceB = b.priceMonthly == null ? Number.POSITIVE_INFINITY : Number(b.priceMonthly)
-          return priceA - priceB
-        })
-
-        setPlans(sortedPlans)
+        const data = (response.data?.data || response.data || []).map(normalizePlan)
+        setPlans(sortPlans(data))
       } catch (error) {
         console.error('Error fetching plans:', error)
         setPlans([])
@@ -38,6 +40,50 @@ export default function Landing() {
 
     fetchPlans()
   }, [])
+
+  const handleStartFreeTrial = async () => {
+    setStartingFreeTrial(true)
+
+    try {
+      let availablePlans = plans
+      if (loading || availablePlans.length === 0) {
+        const response = await subscriptionService.getSubscriptionPlans()
+        availablePlans = (response.data?.data || response.data || []).map(normalizePlan)
+        setPlans(sortPlans([...availablePlans]))
+      }
+
+      const defaultFreePlan = availablePlans.find((plan) =>
+        plan.isDefaultPlan === true 
+      // &&
+      //   Number(plan.priceMonthly) === 0 &&
+      //   (plan.priceAnnually == null || Number(plan.priceAnnually) === 0)
+      )
+
+      if (!defaultFreePlan?.planId) {
+        await Swal.fire({
+          icon: 'info',
+          title: 'No free Plan configured',
+          text: 'Please contact the administrator to configure a default free plan.',
+          confirmButtonText: 'OK',
+        })
+        return
+      }
+
+      navigate(`/register-owner?planId=${encodeURIComponent(defaultFreePlan.planId)}`, {
+        state: { selectedPlan: defaultFreePlan },
+      })
+    } catch (error) {
+      console.error('Unable to start free trial:', error)
+      await Swal.fire({
+        icon: 'info',
+        title: 'No free Plan configured',
+        text: 'Please try again later or contact the administrator.',
+        confirmButtonText: 'OK',
+      })
+    } finally {
+      setStartingFreeTrial(false)
+    }
+  }
 
   useEffect(() => {
     // Smooth scrolling for anchor links
@@ -178,12 +224,12 @@ export default function Landing() {
                 Built for modern hostel owners.
               </p>
               <div className="hero-cta">
-                <a href="#pricing" className="btn-primary btn-large">
-                  Start Free Trial
+                <button type="button" onClick={handleStartFreeTrial} disabled={startingFreeTrial} className="btn-primary btn-large" style={{ border: 'none', cursor: startingFreeTrial ? 'wait' : 'pointer' }}>
+                  {startingFreeTrial ? 'Loading plan...' : 'Start Free Trial'}
                   <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
                     <path d="M7.5 15l5-5-5-5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
                   </svg>
-                </a>
+                </button>
                 <a href="#demo" className="btn-secondary btn-large">
                   Watch Demo
                   <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
@@ -498,7 +544,9 @@ export default function Landing() {
             <h2>Ready to Modernize Your Hostel Management?</h2>
             <p>Join hundreds of hostel owners who have automated their rent collection</p>
             <div className="cta-buttons">
-              <a href="/register" className="btn-primary btn-large">Start Free Trial</a>
+              <button type="button" onClick={handleStartFreeTrial} disabled={startingFreeTrial} className="btn-primary btn-large" style={{ border: 'none', cursor: startingFreeTrial ? 'wait' : 'pointer' }}>
+                {startingFreeTrial ? 'Loading plan...' : 'Start Free Trial'}
+              </button>
               <a href="#contact" className="btn-secondary btn-large">Talk to Sales</a>
             </div>
             <p className="cta-note">No credit card required • Free forever plan available</p>
