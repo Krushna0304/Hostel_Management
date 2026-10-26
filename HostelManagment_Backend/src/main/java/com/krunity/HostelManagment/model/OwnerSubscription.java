@@ -101,6 +101,13 @@ public class OwnerSubscription {
     @Builder.Default
     private Boolean autoRenew = true;
 
+    /** Razorpay mandate subscription used for unattended renewals. */
+    @Column(name = "provider_subscription_id", length = 100, unique = true)
+    private String providerSubscriptionId;
+
+    @Column(name = "provider_subscription_status", length = 50)
+    private String providerSubscriptionStatus;
+
     @Column(name = "cancellation_requested_at")
     private LocalDateTime cancellationRequestedAt;
 

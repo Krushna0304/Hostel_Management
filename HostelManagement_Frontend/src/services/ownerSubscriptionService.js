@@ -64,6 +64,22 @@ export const renewSubscription = async (renewalData) => {
   }
 }
 
+/** Creates a Razorpay mandate checkout for unattended recurring billing. */
+export const beginAutoRenewal = async () => {
+  const response = await apiClient.post(`${API_BASE_URL}/auto-renew/enable`)
+  return response.data
+}
+
+export const authorizeAutoRenewal = async (payload) => {
+  const response = await apiClient.post(`${API_BASE_URL}/auto-renew/authorize`, payload)
+  return response.data
+}
+
+export const disableAutoRenewal = async () => {
+  const response = await apiClient.post(`${API_BASE_URL}/auto-renew/disable`)
+  return response.data
+}
+
 /**
  * Upgrade subscription to higher tier plan
  * @param {Object} upgradeData - New plan and effective date
@@ -182,6 +198,9 @@ const ownerSubscriptionService = {
   getSubscriptionSummary,
   getUsageInfo,
   renewSubscription,
+  beginAutoRenewal,
+  authorizeAutoRenewal,
+  disableAutoRenewal,
   upgradeSubscription,
   getUpgradeQuote,
   downgradeSubscription,

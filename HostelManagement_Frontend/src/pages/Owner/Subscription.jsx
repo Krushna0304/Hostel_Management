@@ -16,10 +16,10 @@ import {
 import SubscriptionStatusCard from '../../components/Owner/SubscriptionStatusCard'
 import UsageCard from '../../components/Owner/UsageCard'
 import PlanDetailsCard from '../../components/Owner/PlanDetailsCard'
-import RenewalModal from '../../components/Owner/RenewalModal'
 import UpgradeDowngradeModal from '../../components/Owner/UpgradeDowngradeModal'
 import PaymentHistoryTable from '../../components/Owner/PaymentHistoryTable'
 import InvoicesTable from '../../components/Owner/InvoicesTable'
+import { loadRazorpay } from '../../utils/razorpayLoader'
 import './Subscription.css'
 
 /**
@@ -36,9 +36,9 @@ const Subscription = () => {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
   const [success, setSuccess] = useState(null)
+  const [autoRenewProcessing, setAutoRenewProcessing] = useState(false)
 
   // Modal states
-  const [showRenewalModal, setShowRenewalModal] = useState(false)
   const [showUpgradeModal, setShowUpgradeModal] = useState(false)
   const [showDowngradeModal, setShowDowngradeModal] = useState(false)
   const [upgradeVersionToResume, setUpgradeVersionToResume] = useState('')
@@ -105,16 +105,6 @@ const Subscription = () => {
   }
 
   /**
-   * Handle successful renewal
-   */
-  const handleRenewalSuccess = (message) => {
-    setSuccess(message)
-    setShowRenewalModal(false)
-    setRefreshTrigger((prev) => prev + 1)
-    setTimeout(() => setSuccess(null), 3000)
-  }
-
-  /**
    * Handle successful upgrade
    */
   const handleUpgradeSuccess = (message) => {
@@ -147,12 +137,57 @@ const Subscription = () => {
     }
   }
 
+  const handleAutoRenewal = async () => {
+    try {
+      setAutoRenewProcessing(true)
+      setError(null)
+      if (subscription.autoRenew) {
+        await ownerSubscriptionService.disableAutoRenewal()
+        setSuccess('Auto-renewal is off. Your subscription remains active until the current period ends.')
+        setRefreshTrigger((value) => value + 1)
+        return
+      }
+
+      const response = await ownerSubscriptionService.beginAutoRenewal()
+      if (!response.success || !response.data?.subscriptionId || !response.data?.providerKey) {
+        throw new Error(response.message || 'Unable to start auto-renewal authorisation.')
+      }
+      await loadRazorpay()
+      const checkout = new window.Razorpay({
+        key: response.data.providerKey,
+        subscription_id: response.data.subscriptionId,
+        name: 'Krunity',
+        description: `${response.data.planName} ${response.data.billingCycle} auto-renewal`,
+        handler: async (payment) => {
+          try {
+            await ownerSubscriptionService.authorizeAutoRenewal({
+              razorpaySubscriptionId: payment.razorpay_subscription_id,
+              razorpayPaymentId: payment.razorpay_payment_id,
+              razorpaySignature: payment.razorpay_signature,
+            })
+            setSuccess('Auto-renewal is enabled. Future renewals will be charged through your approved mandate.')
+            setRefreshTrigger((value) => value + 1)
+          } catch (authorisationError) {
+            setError(authorisationError.response?.data?.message || 'The mandate could not be verified.')
+          } finally {
+            setAutoRenewProcessing(false)
+          }
+        },
+        modal: { ondismiss: () => setAutoRenewProcessing(false) },
+      })
+      checkout.open()
+    } catch (requestError) {
+      setError(requestError.response?.data?.message || requestError.message || 'Unable to update auto-renewal.')
+      setAutoRenewProcessing(false)
+    }
+  }
+
   /**
    * Handle renewal button click
    */
   const handleRenewalClick = () => {
     if (summary?.status === 'EXPIRED' || summary?.status === 'GRACE_PERIOD') {
-      setShowRenewalModal(true)
+      navigate(`/owner/subscription/recover?status=${summary.status}`)
     }
   }
 
@@ -285,6 +320,14 @@ const Subscription = () => {
                     variant="primary"
                   />
                 )}
+                {subscription.endDate && (
+                  <Button
+                    label={subscription.autoRenew ? 'Turn off auto-renewal' : 'Turn on auto-renewal'}
+                    onClick={handleAutoRenewal}
+                    variant={subscription.autoRenew ? 'secondary' : 'primary'}
+                    loading={autoRenewProcessing}
+                  />
+                )}
                 {summary?.canUpgrade && changeAvailability.upgrade && (
                   <Button
                     label="Upgrade Plan"
@@ -352,13 +395,6 @@ const Subscription = () => {
       )}
 
       {/* Modals */}
-      {showRenewalModal && (
-        <RenewalModal
-          subscription={subscription}
-          onClose={() => setShowRenewalModal(false)}
-          onSuccess={handleRenewalSuccess}
-        />
-      )}
       {showUpgradeModal && (
         <UpgradeDowngradeModal
           type="upgrade"

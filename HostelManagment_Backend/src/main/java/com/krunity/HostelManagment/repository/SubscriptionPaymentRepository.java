@@ -29,6 +29,8 @@ public interface SubscriptionPaymentRepository extends JpaRepository<Subscriptio
 
     Optional<SubscriptionPayment> findByPaymentReference(String paymentReference);
 
+    Optional<SubscriptionPayment> findByProviderOrderId(String providerOrderId);
+
     Page<SubscriptionPayment> findByOwnerSubscription_Owner_UserIdOrderByCreatedAtDesc(UUID ownerId, Pageable pageable);
 
     List<SubscriptionPayment> findByStatusAndPaidAtAfter(PaymentStatus status, LocalDateTime from);

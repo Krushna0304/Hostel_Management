@@ -56,6 +56,16 @@ public class SubscriptionPlanVersion {
     @Column(name = "price_quarterly")
     private BigDecimal priceQuarterly;
 
+    /** Immutable Razorpay plans, one for each available price/frequency. */
+    @Column(name = "razorpay_monthly_plan_id", length = 100)
+    private String razorpayMonthlyPlanId;
+
+    @Column(name = "razorpay_quarterly_plan_id", length = 100)
+    private String razorpayQuarterlyPlanId;
+
+    @Column(name = "razorpay_annual_plan_id", length = 100)
+    private String razorpayAnnualPlanId;
+
     @Column(name = "trial_days", nullable = false)
     @Builder.Default
     private Integer trialDays = 0;

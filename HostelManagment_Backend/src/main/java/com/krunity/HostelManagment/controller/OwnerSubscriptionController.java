@@ -18,6 +18,8 @@ import com.krunity.HostelManagment.service.SubscriptionPaymentService;
 import com.krunity.HostelManagment.service.PaymentService;
 import com.krunity.HostelManagment.service.SubscriptionService;
 import com.krunity.HostelManagment.service.BillingCyclePricing;
+import com.krunity.HostelManagment.service.AutoRenewalService;
+import com.krunity.HostelManagment.dto.AutoRenewDtos;
 import com.krunity.HostelManagment.enums.SubscriptionAccessResult;
 import com.krunity.HostelManagment.exception.UnauthorizedException;
 import com.krunity.HostelManagment.model.SubscriptionPendingTransition;
@@ -60,6 +62,7 @@ public class OwnerSubscriptionController {
     private final PaymentService paymentService;
     private final SubscriptionPlanVersionRepository subscriptionPlanVersionRepository;
     private final SubscriptionService subscriptionAccessService;
+    private final AutoRenewalService autoRenewalService;
 
     public OwnerSubscriptionController(
             OwnerSubscriptionService subscriptionService,
@@ -68,7 +71,8 @@ public class OwnerSubscriptionController {
             SubscriptionPaymentService subscriptionPaymentService,
             PaymentService paymentService,
             SubscriptionPlanVersionRepository subscriptionPlanVersionRepository,
-            SubscriptionService subscriptionAccessService
+            SubscriptionService subscriptionAccessService,
+            AutoRenewalService autoRenewalService
     ) {
         this.subscriptionService = subscriptionService;
         this.transitionService = transitionService;
@@ -77,6 +81,7 @@ public class OwnerSubscriptionController {
         this.paymentService = paymentService;
         this.subscriptionPlanVersionRepository = subscriptionPlanVersionRepository;
         this.subscriptionAccessService = subscriptionAccessService;
+        this.autoRenewalService = autoRenewalService;
     }
 
     /**
@@ -120,6 +125,29 @@ public class OwnerSubscriptionController {
         result.put("timestamp", LocalDateTime.now());
 
         return ResponseEntity.ok(result);
+    }
+
+    /** Starts Razorpay mandate checkout. The setting changes only after checkout is signed and confirmed. */
+    @PostMapping("/auto-renew/enable")
+    public ResponseEntity<Map<String, Object>> beginAutoRenewal() {
+        UUID ownerId = ApplicationContext.getUser().getUserId();
+        AutoRenewDtos.CheckoutResponse checkout = autoRenewalService.beginEnable(ownerId);
+        return ResponseEntity.ok(Map.of("success", true, "data", checkout, "timestamp", LocalDateTime.now()));
+    }
+
+    @PostMapping("/auto-renew/authorize")
+    public ResponseEntity<Map<String, Object>> authorizeAutoRenewal(
+            @Valid @RequestBody AutoRenewDtos.AuthorizeRequest request
+    ) {
+        autoRenewalService.confirmEnable(ApplicationContext.getUser().getUserId(), request);
+        return ResponseEntity.ok(Map.of("success", true, "timestamp", LocalDateTime.now()));
+    }
+
+    /** Disables future provider debits while preserving service through the already-paid period. */
+    @PostMapping("/auto-renew/disable")
+    public ResponseEntity<Map<String, Object>> disableAutoRenewal() {
+        autoRenewalService.disable(ApplicationContext.getUser().getUserId());
+        return ResponseEntity.ok(Map.of("success", true, "timestamp", LocalDateTime.now()));
     }
 
     /**

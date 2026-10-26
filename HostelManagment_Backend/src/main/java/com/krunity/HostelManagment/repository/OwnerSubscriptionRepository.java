@@ -95,6 +95,8 @@ Boolean isSubscriptionActive(@Param("subscriptionId") UUID subscriptionId);
     @Query("SELECT os FROM OwnerSubscription os WHERE os.owner.userId = :userId AND os.isActive = true")
     OwnerSubscription findActiveByOwnerId(@Param("userId") UUID userId);
 
+    Optional<OwnerSubscription> findByProviderSubscriptionId(String providerSubscriptionId);
+
     /**
      * Find subscription with status check (for renewal processing)
      */

@@ -24,13 +24,16 @@ import java.security.MessageDigest;
 public class SubscriptionPaymentWebhookController {
 
     private final SubscriptionPaymentService subscriptionPaymentService;
+    private final com.krunity.HostelManagment.service.AutoRenewalService autoRenewalService;
     private final String webhookSecret;
 
     public SubscriptionPaymentWebhookController(
             SubscriptionPaymentService subscriptionPaymentService,
+            com.krunity.HostelManagment.service.AutoRenewalService autoRenewalService,
             @Value("${payment.razorpay.webhook-secret:}") String webhookSecret
     ) {
         this.subscriptionPaymentService = subscriptionPaymentService;
+        this.autoRenewalService = autoRenewalService;
         this.webhookSecret = webhookSecret;
     }
 
@@ -47,8 +50,20 @@ public class SubscriptionPaymentWebhookController {
         JSONObject root = new JSONObject(payload);
         String event = root.optString("event");
         JSONObject payloadObject = root.optJSONObject("payload");
+        JSONObject subscriptionObject = payloadObject == null ? null : payloadObject.optJSONObject("subscription");
+        JSONObject subscription = subscriptionObject == null ? null : subscriptionObject.optJSONObject("entity");
         JSONObject paymentObject = payloadObject == null ? null : payloadObject.optJSONObject("payment");
         JSONObject payment = paymentObject == null ? null : paymentObject.optJSONObject("entity");
+        JSONObject invoiceObject = payloadObject == null ? null : payloadObject.optJSONObject("invoice");
+        JSONObject invoice = invoiceObject == null ? null : invoiceObject.optJSONObject("entity");
+        if (subscription != null && event.startsWith("subscription.")) {
+            autoRenewalService.reconcileWebhook(event, subscription, payment, invoice);
+            return ResponseEntity.ok().build();
+        }
+        if (subscription != null && "invoice.paid".equals(event)) {
+            autoRenewalService.reconcileWebhook(event, subscription, payment, invoice);
+            return ResponseEntity.ok().build();
+        }
         if (payment == null) {
             return ResponseEntity.badRequest().build();
         }
