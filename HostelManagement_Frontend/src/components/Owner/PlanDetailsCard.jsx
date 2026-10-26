@@ -36,7 +36,7 @@ const PlanDetailsCard = ({ plan, subscription }) => {
           <div className="border-t pt-4">
             <p className="mb-3 text-sm font-medium text-slate-600">Pricing</p>
             <div className="space-y-2">
-              {plan.priceMonthly && (
+              {plan.priceMonthly !=null && (
                 <div className="flex justify-between">
                   <span className="text-sm text-slate-600">Monthly</span>
                   <span className="text-sm font-medium text-slate-950">
@@ -47,7 +47,18 @@ const PlanDetailsCard = ({ plan, subscription }) => {
                   </span>
                 </div>
               )}
-              {plan.priceAnnually && (
+              {plan.priceQuarterly !=null && (
+                <div className="flex justify-between">
+                  <span className="text-sm text-slate-600">Quarterly</span>
+                  <span className="text-sm font-medium text-slate-950">
+                    ₹{Number(plan.priceQuarterly).toLocaleString('en-IN', {
+                      minimumFractionDigits: 0,
+                      maximumFractionDigits: 2,
+                    })}
+                  </span>
+                </div>
+              )}
+              {plan.priceAnnually !=null && (
                 <div className="flex justify-between">
                   <span className="text-sm text-slate-600">Annually</span>
                   <span className="text-sm font-medium text-slate-950">

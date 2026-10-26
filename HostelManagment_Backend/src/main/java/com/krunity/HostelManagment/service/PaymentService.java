@@ -442,13 +442,7 @@ public class PaymentService {
         SubscriptionPlanVersion version = subscriptionPlanVersionRepository.findById(request.getVersionId())
                 .orElseThrow(() -> new NotFoundException("Subscription plan version not found: " + request.getVersionId()));
 
-        // Calculate amount based on billing cycle
-        long amountInRupees;
-        if ("ANNUAL".equalsIgnoreCase(request.getBillingCycle()) && version.getPriceAnnually() != null) {
-            amountInRupees = version.getPriceAnnually().longValue();
-        } else {
-            amountInRupees = version.getPriceMonthly().longValue();
-        }
+        long amountInRupees = BillingCyclePricing.priceFor(version, request.getBillingCycle()).longValue();
 
         // Use ADMIN's payment gateway for subscription platform fees verification
         // (not owner's Razorpay - that's for tenant payments only)

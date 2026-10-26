@@ -147,6 +147,70 @@ function CreatePlanModal({ onClose, onSubmit, loading }) {
   )
 }
 
+function EditPlanModal({ plan, onClose, onSubmit, loading, error }) {
+  const [formData, setFormData] = useState({
+    name: plan.name || '',
+    description: plan.description || '',
+    isDefaultPlan: Boolean(plan.isDefaultPlan),
+  })
+
+  const handleSubmit = (event) => {
+    event.preventDefault()
+    onSubmit(formData)
+  }
+
+  return (
+    <CenteredModal open onClose={loading ? undefined : onClose} maxWidth="max-w-lg">
+      <div className="rounded-3xl bg-white p-6 shadow-2xl">
+        <p className="text-xs font-bold uppercase tracking-[0.22em] text-sky-600">Subscription plans</p>
+        <h2 className="mt-1 text-2xl font-bold text-slate-950">Edit plan</h2>
+        <p className="mt-2 text-sm leading-6 text-slate-600">
+          Change the plan name, description, or default status. Pricing and features are managed through plan versions.
+        </p>
+        {error && <Alert type="error" className="mt-4">{error}</Alert>}
+
+        <form onSubmit={handleSubmit} className="mt-5 space-y-4">
+          <InputField
+            label="Plan name"
+            value={formData.name}
+            onChange={(event) => setFormData((previous) => ({ ...previous, name: event.target.value }))}
+            placeholder="Plan name"
+            required
+            disabled={loading}
+          />
+
+          <div>
+            <label className="block text-sm font-medium text-slate-700">Description</label>
+            <textarea
+              value={formData.description}
+              onChange={(event) => setFormData((previous) => ({ ...previous, description: event.target.value }))}
+              placeholder="Plan description"
+              disabled={loading}
+              className="mt-2 min-h-28 w-full rounded-2xl border border-slate-200 p-3 text-sm outline-none transition focus:border-sky-400 focus:ring-4 focus:ring-sky-100 disabled:opacity-60"
+            />
+          </div>
+
+          <label className="flex cursor-pointer items-center gap-3 text-sm text-slate-700">
+            <input
+              type="checkbox"
+              checked={formData.isDefaultPlan}
+              onChange={(event) => setFormData((previous) => ({ ...previous, isDefaultPlan: event.target.checked }))}
+              disabled={loading}
+              className="h-4 w-4 rounded border-slate-300 accent-sky-600"
+            />
+            Set as default plan
+          </label>
+
+          <div className="flex justify-end gap-3 pt-2">
+            <Button label="Cancel" variant="secondary" onClick={onClose} disabled={loading} />
+            <Button label="Save changes" type="submit" loading={loading} />
+          </div>
+        </form>
+      </div>
+    </CenteredModal>
+  )
+}
+
 function DetailItem({ label, value }) {
   return (
     <div>
@@ -156,7 +220,7 @@ function DetailItem({ label, value }) {
   )
 }
 
-function PlanDetailModal({ plan, onClose, onManageVersions, onToggleStatus }) {
+function PlanDetailModal({ plan, onClose, onEdit, onManageVersions, onToggleStatus }) {
   const [detail, setDetail] = useState(null)
   const [detailLoading, setDetailLoading] = useState(true)
   const [detailError, setDetailError] = useState('')
@@ -239,12 +303,13 @@ function PlanDetailModal({ plan, onClose, onManageVersions, onToggleStatus }) {
               {detail.currentVersionNumber ? (
                 <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                   <DetailItem label="Version" value={`v${detail.currentVersionNumber}`} />
-                  <DetailItem label="Monthly price" value={`$${detail.priceMonthly ? detail.priceMonthly.toFixed(2) : '0.00'}`} />
-                  {detail.priceAnnual != null && (
-                    <DetailItem label="Annual price" value={`$${detail.priceAnnual.toFixed(2)}`} />
-                  )}
-                  <DetailItem label="Billing interval" value={detail.billingInterval || 'MONTHLY'} />
+                  <DetailItem label="Available billing" value={detail.availableBillingCycles?.join(', ') || 'MONTHLY'} />
                   <DetailItem label="Trial days" value={`${detail.trialDays ?? 0} days`} />
+                  <DetailItem label="Monthly price" value={`₹${detail.priceMonthly ? detail.priceMonthly.toFixed(2) : '0.00'}`} />
+                  {detail.priceQuarterly != null && <DetailItem label="Quarterly price" value={`₹${detail.priceQuarterly.toFixed(2)}`} />}
+                  {detail.priceAnnual != null && (
+                    <DetailItem label="Annual price" value={`₹${detail.priceAnnual.toFixed(2)}`} />
+                  )}
                   <DetailItem label="Grace period" value={`${detail.gracePeriodDays ?? 0} days`} />
                   {detail.versionLocked && (
                     <div className="sm:col-span-2 lg:col-span-3">
@@ -306,6 +371,7 @@ function PlanDetailModal({ plan, onClose, onManageVersions, onToggleStatus }) {
 
         <div className="flex items-center justify-end gap-3 border-t border-slate-100 px-6 py-4">
           <Button label="Close" variant="secondary" onClick={onClose} />
+          <Button label="Edit plan" variant="secondary" onClick={onEdit} />
           <Button label="Manage versions" variant="secondary" onClick={onManageVersions} />
           {detail && (
             <Button
@@ -329,6 +395,7 @@ export default function SubscriptionPlans() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
   const [success, setSuccess] = useState(null)
+  const [editError, setEditError] = useState('')
 
   const [filters, setFilters] = useState({
     search: '',
@@ -350,6 +417,7 @@ export default function SubscriptionPlans() {
   })
 
   const [showCreateModal, setShowCreateModal] = useState(false)
+  const [showEditModal, setShowEditModal] = useState(false)
   const [showDetailModal, setShowDetailModal] = useState(false)
   const [showConfirmModal, setShowConfirmModal] = useState(false)
 
@@ -461,6 +529,35 @@ export default function SubscriptionPlans() {
     setShowDetailModal(true)
   }
 
+  const handleEditPlan = (plan) => {
+    setSelectedPlan(plan)
+    setEditError('')
+    setShowDetailModal(false)
+    setShowEditModal(true)
+  }
+
+  const handleUpdatePlan = async (planData) => {
+    try {
+      setLoading(true)
+      setEditError('')
+      const response = await adminSubscriptionPlanService.updateSubscriptionPlan(selectedPlan.id, planData)
+      if (!response.success) {
+        setEditError(response.message || 'Failed to update subscription plan')
+        return
+      }
+
+      setShowEditModal(false)
+      setSuccess(response.message || 'Subscription plan updated successfully')
+      await fetchPlans()
+      await fetchStatistics()
+      setTimeout(() => setSuccess(null), 3000)
+    } catch (err) {
+      setEditError(err.response?.data?.message || 'Error updating subscription plan')
+    } finally {
+      setLoading(false)
+    }
+  }
+
   const handleManageVersions = (plan) => {
     navigate(`/admin/subscription-plans/${plan.id}/versions`)
   }
@@ -543,7 +640,7 @@ export default function SubscriptionPlans() {
           <StatCard label="Active Plans" value={statistics.activePlans} />
           <StatCard label="Inactive Plans" value={statistics.inactivePlans} />
           <StatCard label="Total Versions" value={statistics.totalVersions} />
-          <StatCard label="Total Subscriptions" value={statistics.totalSubscriptions} />
+          <StatCard label="In-Use Versions" value={statistics.inUseVersions} />
         </div>
       )}
 
@@ -632,7 +729,7 @@ export default function SubscriptionPlans() {
                     )}
                   </td>
                   <td className="px-5 py-4 text-slate-700">
-                    {plan.priceMonthly != null ? `$${plan.priceMonthly.toFixed(2)}/mo` : (
+                    {plan.priceMonthly != null ? `₹${plan.priceMonthly.toFixed(2)}/mo` : (
                       <span className="text-slate-400">—</span>
                     )}
                   </td>
@@ -656,6 +753,7 @@ export default function SubscriptionPlans() {
                   <td className="px-5 py-4">
                     <div className="flex justify-end gap-2">
                       <Button label="View" size="sm" variant="secondary" onClick={() => handleViewDetails(plan)} />
+                      <Button label="Edit" size="sm" variant="secondary" onClick={() => handleEditPlan(plan)} />
                       <Button label="Versions" size="sm" variant="secondary" onClick={() => handleManageVersions(plan)} />
                       <Button
                         label={plan.isActive ? 'Deactivate' : 'Activate'}
@@ -707,11 +805,22 @@ export default function SubscriptionPlans() {
         />
       )}
 
+      {showEditModal && selectedPlan && (
+        <EditPlanModal
+          plan={selectedPlan}
+          onClose={() => setShowEditModal(false)}
+          onSubmit={handleUpdatePlan}
+          loading={loading}
+          error={editError}
+        />
+      )}
+
       {/* Detail modal */}
       {showDetailModal && selectedPlan && (
         <PlanDetailModal
           plan={selectedPlan}
           onClose={() => setShowDetailModal(false)}
+          onEdit={() => handleEditPlan(selectedPlan)}
           onManageVersions={() => {
             setShowDetailModal(false)
             handleManageVersions(selectedPlan)

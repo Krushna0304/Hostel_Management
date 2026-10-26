@@ -3,12 +3,14 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import { Alert, Button, PageHeader, Skeleton } from '../../components/ui'
 import subscriptionService from '../../services/subscriptionService'
 import { loadRazorpay } from '../../utils/razorpayLoader'
+import { availableBillingCycles, billingCycleLabel, billingCyclePeriod, priceForBillingCycle } from '../../utils/billingCycles'
 
 const normalizePlan = (plan) => ({
   ...plan,
   planId: plan.planId || plan.id,
   planName: plan.planName || plan.name,
   priceAnnually: plan.priceAnnually ?? plan.priceAnnual,
+  priceQuarterly: plan.priceQuarterly,
 })
 
 const SubscriptionRecovery = () => {
@@ -40,10 +42,7 @@ const SubscriptionRecovery = () => {
     else setLoading(false)
   }, [status])
 
-  const getPrice = (plan) => {
-    if (billingCycle === 'ANNUAL' && plan.priceAnnually != null) return Number(plan.priceAnnually)
-    return Number(plan.priceMonthly || 0)
-  }
+  const getPrice = (plan) => priceForBillingCycle(plan, billingCycle)
 
   const activateFreePlan = async (plan) => {
     await subscriptionService.activateFreePlan({
@@ -138,10 +137,11 @@ const SubscriptionRecovery = () => {
         description="Your previous subscription is not currently active. Select a plan to restore access to your owner workspace."
       />
       {error && <Alert tone="error">{error}</Alert>}
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center gap-3">
         <span className="text-sm font-medium text-slate-700">Billing cycle</span>
-        <Button label="Monthly" variant={billingCycle === 'MONTHLY' ? 'primary' : 'secondary'} size="sm" onClick={() => setBillingCycle('MONTHLY')} />
-        <Button label="Annual" variant={billingCycle === 'ANNUAL' ? 'primary' : 'secondary'} size="sm" onClick={() => setBillingCycle('ANNUAL')} />
+        {['MONTHLY', 'QUARTERLY', 'ANNUAL'].map((cycle) => (
+          <Button key={cycle} label={billingCycleLabel[cycle]} variant={billingCycle === cycle ? 'primary' : 'secondary'} size="sm" onClick={() => setBillingCycle(cycle)} />
+        ))}
       </div>
       {loading ? (
         <div className="grid gap-4 md:grid-cols-3"><Skeleton className="h-72" /><Skeleton className="h-72" /><Skeleton className="h-72" /></div>
@@ -152,13 +152,13 @@ const SubscriptionRecovery = () => {
               <h2 className="text-xl font-semibold text-slate-950">{plan.planName}</h2>
               <p className="mt-2 text-sm text-slate-600">{plan.description || 'Manage your hostel operations with this plan.'}</p>
               <p className="mt-5 text-3xl font-bold text-slate-950">₹{getPrice(plan).toLocaleString('en-IN')}</p>
-              <p className="text-sm text-slate-500">per {billingCycle === 'ANNUAL' ? 'year' : 'month'}</p>
+              {availableBillingCycles(plan).includes(billingCycle) ? <p className="text-sm text-slate-500">per {billingCyclePeriod[billingCycle]}</p> : <p className="text-sm text-rose-600">This billing cycle is unavailable for this plan.</p>}
               {plan.trialDays > 0 && <p className="mt-3 text-sm font-medium text-emerald-700">{plan.trialDays} days free trial</p>}
               <Button
                 label={getPrice(plan) === 0 ? 'Activate free plan' : 'Choose and pay'}
                 onClick={() => selectPlan(plan)}
                 loading={processingPlanId === plan.planId}
-                disabled={Boolean(processingPlanId)}
+                disabled={Boolean(processingPlanId) || !availableBillingCycles(plan).includes(billingCycle)}
                 fullWidth
                 className="mt-6"
               />

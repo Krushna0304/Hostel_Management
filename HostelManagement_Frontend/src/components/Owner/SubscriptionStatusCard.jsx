@@ -58,7 +58,7 @@ const SubscriptionStatusCard = ({ subscription, summary }) => {
           </div>
 
           {/* Monthly Price */}
-          {summary?.monthlyPrice && (
+          {summary?.monthlyPrice!=null && (
             <div>
               <p className="text-sm text-slate-600">Monthly Price</p>
               <p className="text-lg font-semibold text-slate-950">

@@ -68,13 +68,15 @@ public class SubscriptionTransitionService {
         BigDecimal currentPrice = priceForCycle(current.getVersion(), current.getBillingCycle());
         return versionRepository.findByIsCurrentTrueAndPlan_IsActiveTrue().stream()
                 .filter(version -> !version.getVersionId().equals(current.getVersion().getVersionId()))
+                .filter(version -> BillingCyclePricing.isAvailable(version, current.getBillingCycle()))
                 .filter(version -> upgrade
                         ? priceForCycle(version, current.getBillingCycle()).compareTo(currentPrice) > 0
                         : priceForCycle(version, current.getBillingCycle()).compareTo(currentPrice) < 0)
                 .map(version -> SubscriptionTransitionDto.TransitionOptionDto.builder()
                         .versionId(version.getVersionId()).planId(version.getPlan().getPlanId())
                         .planName(version.getPlan().getPlanName()).description(version.getPlan().getDescription())
-                        .priceMonthly(version.getPriceMonthly()).priceAnnually(version.getPriceAnnually()).build())
+                        .priceMonthly(version.getPriceMonthly()).priceQuarterly(version.getPriceQuarterly())
+                        .priceAnnually(version.getPriceAnnually()).build())
                 .toList();
     }
 
@@ -203,6 +205,10 @@ public class SubscriptionTransitionService {
     /** Replaces grants and usage counters whenever a version takes effect. */
     public void replaceEntitlements(OwnerSubscription subscription, SubscriptionPlanVersion version) {
         ownerSubscriptionFeatureRepository.deleteByOwnerSubscription_OwnerSubscriptionId(subscription.getOwnerSubscriptionId());
+        // The feature table has a unique key on subscription and feature code.
+        // Flush the delete before queueing the replacement rows so Hibernate
+        // cannot insert the new snapshot ahead of the old-row removal.
+        ownerSubscriptionFeatureRepository.flush();
         List<OwnerSubscriptionFeature> features = versionFeatureRepository.findByVersionVersionId(version.getVersionId()).stream()
                 .map(feature -> OwnerSubscriptionFeature.builder().ownerSubscription(subscription)
                         .featureCode(feature.getFeatureCode()).featureName(feature.getFeatureName())
@@ -261,7 +267,7 @@ public class SubscriptionTransitionService {
     }
 
     private BigDecimal priceForCycle(SubscriptionPlanVersion version, String billingCycle) {
-        return "ANNUAL".equalsIgnoreCase(billingCycle) && version.getPriceAnnually() != null ? version.getPriceAnnually() : version.getPriceMonthly();
+        return BillingCyclePricing.priceFor(version, billingCycle);
     }
 
     private String normalizeReason(String reason) { return reason == null || reason.isBlank() ? "Requested by owner" : reason.trim(); }

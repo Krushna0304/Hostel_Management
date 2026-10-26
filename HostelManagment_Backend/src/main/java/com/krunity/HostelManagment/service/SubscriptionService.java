@@ -50,7 +50,9 @@ public class SubscriptionService {
     private RoleRepository roleRepository;
     private CashPaymentOtpService cashPaymentOtpService;
     private SubscriptionAuditTrailService auditService;
+    private OwnerSubscriptionEntitlementService entitlementService;
 
+    @Transactional(readOnly = true) 
     public List<AdminSubscriptionPlanDto.PlanDetail> getActivePlans() {
         List<SubscriptionPlan> activePlans = adminSubscriptionPlanRepository.findByIsActive(true);
         return activePlans.stream()
@@ -225,6 +227,8 @@ public class SubscriptionService {
         if (!version.getPlan().getIsActive()) {
             throw new IllegalArgumentException("Selected plan is not active");
         }
+        String billingCycle = BillingCyclePricing.normalize(request.getBillingCycle());
+        BillingCyclePricing.priceFor(version, billingCycle);
 
         // Create user with OWNER role
         Role ownerRole = roleRepository.findByName("OWNER")
@@ -249,7 +253,7 @@ public class SubscriptionService {
         log.debug("Defaults seeded for owner - userId: {}", owner.getUserId());
 
         // Create subscription from registration
-        OwnerRegistrationResponse response = createSubscriptionFromRegistration(owner, version, request.getBillingCycle());
+        OwnerRegistrationResponse response = createSubscriptionFromRegistration(owner, version, billingCycle);
         log.info("Owner registration completed - userId: {}, subscriptionStatus: {}", 
                  owner.getUserId(), response.getSubscriptionStatus());
 
@@ -264,6 +268,8 @@ public class SubscriptionService {
         log.info("Creating subscription from registration - ownerId: {}, versionId: {}, billingCycle: {}", 
                  owner.getUserId(), version.getVersionId(), billingCycle);
 
+        billingCycle = BillingCyclePricing.normalize(billingCycle);
+        BigDecimal selectedPrice = BillingCyclePricing.priceFor(version, billingCycle);
         LocalDateTime now = LocalDateTime.now();
         LocalDate today = now.toLocalDate();
 
@@ -275,7 +281,7 @@ public class SubscriptionService {
         String razorpayKey = null;
 
         // Check if plan is free
-        if (version.getPriceMonthly().compareTo(BigDecimal.ZERO) == 0) {
+        if (selectedPrice.compareTo(BigDecimal.ZERO) == 0) {
             // FREE PLAN
             subscription = OwnerSubscription.builder()
                     .owner(owner)
@@ -290,6 +296,7 @@ public class SubscriptionService {
                     .build();
 
             subscription = subscriptionRepository.save(subscription);
+            entitlementService.replaceEntitlements(subscription, version);
             log.info("Free subscription created - subscriptionId: {}, ownerId: {}", 
                      subscription.getOwnerSubscriptionId(), owner.getUserId());
 
@@ -329,6 +336,7 @@ public class SubscriptionService {
                     .build();
 
             subscription = subscriptionRepository.save(subscription);
+            entitlementService.replaceEntitlements(subscription, version);
             log.info("Trial subscription created - subscriptionId: {}, ownerId: {}, trialEndsAt: {}", 
                      subscription.getOwnerSubscriptionId(), owner.getUserId(), trialEndsAt);
 

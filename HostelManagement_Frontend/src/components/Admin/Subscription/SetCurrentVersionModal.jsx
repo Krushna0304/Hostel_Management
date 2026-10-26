@@ -198,9 +198,8 @@ const SetCurrentVersionModal = ({ planId, currentVersionId, onClose, onSuccess, 
                         <strong>Annual Price:</strong> ${selectedVersion.priceAnnual?.toFixed(2)}
                       </p>
                     )}
-                    <p style={{ margin: '0.25rem 0' }}>
-                      <strong>Billing Interval:</strong> {selectedVersion.billingInterval}
-                    </p>
+                    {selectedVersion.priceQuarterly != null && <p style={{ margin: '0.25rem 0' }}><strong>Quarterly Price:</strong> ${selectedVersion.priceQuarterly.toFixed(2)}</p>}
+                    <p style={{ margin: '0.25rem 0' }}><strong>Available Billing:</strong> {selectedVersion.availableBillingCycles?.join(', ') || 'MONTHLY'}</p>
                     <p style={{ margin: '0.25rem 0' }}>
                       <strong>Features:</strong> {selectedVersion.includedFeatures}/{selectedVersion.totalFeatures}
                     </p>

@@ -42,8 +42,8 @@ public class AdminSubscriptionPlanDto {
         private static final long serialVersionUID = 1L;
 
         private BigDecimal priceMonthly;
+        private BigDecimal priceQuarterly;
         private BigDecimal priceAnnual;
-        private String billingInterval;
         private Integer trialDays;
         private Integer gracePeriodDays;
         private List<FeatureRequest> features;
@@ -94,8 +94,8 @@ public class AdminSubscriptionPlanDto {
         private static final long serialVersionUID = 1L;
 
         private BigDecimal priceMonthly;
+        private BigDecimal priceQuarterly;
         private BigDecimal priceAnnual;
-        private String billingInterval;
         private Integer trialDays;
         private Integer gracePeriodDays;
         private List<FeatureRequest> features;
@@ -121,8 +121,9 @@ public class AdminSubscriptionPlanDto {
         private UUID currentVersionId;
         private Integer currentVersionNumber;
         private BigDecimal priceMonthly;
+        private BigDecimal priceQuarterly;
         private BigDecimal priceAnnual;
-        private String billingInterval;
+        private List<String> availableBillingCycles;
         private Integer trialDays;
         private Integer gracePeriodDays;
         private Integer totalFeatures;
@@ -151,8 +152,9 @@ public class AdminSubscriptionPlanDto {
         private UUID currentVersionId;
         private Integer currentVersionNumber;
         private BigDecimal priceMonthly;
+        private BigDecimal priceQuarterly;
         private BigDecimal priceAnnual;
-        private String billingInterval;
+        private List<String> availableBillingCycles;
         private Integer trialDays;
         private Integer gracePeriodDays;
         private Boolean versionLocked;
@@ -173,6 +175,7 @@ public class AdminSubscriptionPlanDto {
         private static final long serialVersionUID = 1L;
 
         private UUID id;
+        private UUID featureMasterId;
         private String featureCode;
         private String featureName;
         private String description;
@@ -195,8 +198,9 @@ public class AdminSubscriptionPlanDto {
         private String planName;
         private Integer versionNumber;
         private BigDecimal priceMonthly;
+        private BigDecimal priceQuarterly;
         private BigDecimal priceAnnual;
-        private String billingInterval;
+        private List<String> availableBillingCycles;
         private Integer trialDays;
         private Integer gracePeriodDays;
         private Boolean isCurrent;
@@ -220,8 +224,9 @@ public class AdminSubscriptionPlanDto {
         private String planName;
         private Integer versionNumber;
         private BigDecimal priceMonthly;
+        private BigDecimal priceQuarterly;
         private BigDecimal priceAnnual;
-        private String billingInterval;
+        private List<String> availableBillingCycles;
         private Integer trialDays;
         private Integer gracePeriodDays;
         private Boolean isCurrent;
@@ -344,6 +349,7 @@ public class AdminSubscriptionPlanDto {
         private Integer defaultPlans;
         private Integer totalVersions;
         private Integer activeVersions;
+        private Integer inUseVersions;
         private Integer totalSubscriptions;
         private BigDecimal avgPriceMonthly;
         private LocalDateTime timestamp;

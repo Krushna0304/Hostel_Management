@@ -21,8 +21,8 @@ const SubscriptionPlanVersionCreate = () => {
 
   const [formData, setFormData] = useState({
     priceMonthly: '',
+    priceQuarterly: '',
     priceAnnual: '',
-    billingInterval: 'MONTHLY',
     trialDays: '0',
     gracePeriodDays: '0',
   });
@@ -79,6 +79,9 @@ const SubscriptionPlanVersionCreate = () => {
     if (formData.priceAnnual && parseFloat(formData.priceAnnual) < 0) {
       errors.priceAnnual = 'Annual price must be ≥ 0';
     }
+    if (formData.priceQuarterly && parseFloat(formData.priceQuarterly) < 0) {
+      errors.priceQuarterly = 'Quarterly price must be ≥ 0';
+    }
 
     if (parseInt(formData.trialDays) < 0) {
       errors.trialDays = 'Trial days must be ≥ 0';
@@ -118,8 +121,8 @@ const SubscriptionPlanVersionCreate = () => {
 
       const submitData = {
         priceMonthly: parseFloat(formData.priceMonthly),
+        priceQuarterly: formData.priceQuarterly ? parseFloat(formData.priceQuarterly) : undefined,
         priceAnnual: formData.priceAnnual ? parseFloat(formData.priceAnnual) : undefined,
-        billingInterval: formData.billingInterval,
         trialDays: parseInt(formData.trialDays) || 0,
         gracePeriodDays: parseInt(formData.gracePeriodDays) || 0,
         features: features.map(f => ({
@@ -181,6 +184,8 @@ const SubscriptionPlanVersionCreate = () => {
           <h2>Pricing</h2>
 
           <div className="form-row">
+            
+
             <div className="form-group">
               <label>Monthly Price *</label>
               <input
@@ -197,7 +202,13 @@ const SubscriptionPlanVersionCreate = () => {
                 <span className="error-message">{formErrors.priceMonthly}</span>
               )}
             </div>
-
+            
+            <div className="form-group">
+              <label>Quarterly Price</label>
+              <input type="number" name="priceQuarterly" value={formData.priceQuarterly} onChange={handleInputChange} placeholder="0.00" step="0.01" min="0" disabled={saving} />
+              {formErrors.priceQuarterly && <span className="error-message">{formErrors.priceQuarterly}</span>}
+            </div>
+            
             <div className="form-group">
               <label>Annual Price</label>
               <input
@@ -222,21 +233,6 @@ const SubscriptionPlanVersionCreate = () => {
           <h2>Billing & Trial</h2>
 
           <div className="form-row">
-            <div className="form-group">
-              <label>Billing Interval</label>
-              <select
-                name="billingInterval"
-                value={formData.billingInterval}
-                onChange={handleInputChange}
-                disabled={saving}
-              >
-                <option value="MONTHLY">Monthly</option>
-                <option value="QUARTERLY">Quarterly</option>
-                <option value="ANNUAL">Annual</option>
-                <option value="CUSTOM">Custom</option>
-              </select>
-            </div>
-
             <div className="form-group">
               <label>Trial Days</label>
               <input
@@ -310,7 +306,7 @@ const SubscriptionPlanVersionCreate = () => {
       {showConfirmModal && (
         <ConfirmActionModal
           title="Create Version"
-          message={`Create a new version with ${features.length} feature(s) at $${formData.priceMonthly}/month?`}
+          message={`Create a new version with ${features.length} feature(s) at ₹${formData.priceMonthly}/month?`}
           onConfirm={handleConfirmCreate}
           onCancel={() => setShowConfirmModal(false)}
           loading={saving}

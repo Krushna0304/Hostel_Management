@@ -98,16 +98,17 @@ public class AdminSubscriptionAssignmentService {
         // Create new subscription
         LocalDateTime now = LocalDateTime.now();
         LocalDate today = now.toLocalDate();
-        LocalDate nextRenewal = calculateNextRenewalDate(today, version.getBillingCycle());
+        String billingCycle = BillingCyclePricing.MONTHLY;
+        LocalDate nextRenewal = BillingCyclePricing.nextRenewalDate(today, billingCycle);
 
         OwnerSubscription subscription = OwnerSubscription.builder()
                 .owner(owner)
                 .version(version)
                 .status(SubscriptionStatus.ACTIVE)
-                .pricePaid(version.getPriceMonthly()) // Default to monthly price
-                .billingCycle(version.getBillingCycle())
+                .pricePaid(BillingCyclePricing.priceFor(version, billingCycle))
+                .billingCycle(billingCycle)
                 .startDate(now)
-                .endDate(calculateEndDate(now, version.getBillingCycle()))
+                .endDate(BillingCyclePricing.endDate(now, billingCycle))
                 .currentBillingPeriodStart(today)
                 .currentBillingPeriodEnd(nextRenewal.minusDays(1))
                 .nextRenewalDate(nextRenewal)

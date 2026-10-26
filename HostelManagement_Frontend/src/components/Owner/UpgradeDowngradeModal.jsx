@@ -3,6 +3,7 @@ import { CenteredModal, Button, SelectField } from '../ui'
 import { ownerSubscriptionService } from '../../services/ownerSubscriptionService'
 import subscriptionService from '../../services/subscriptionService'
 import { loadRazorpay } from '../../utils/razorpayLoader'
+import { billingCyclePeriod, priceForBillingCycle } from '../../utils/billingCycles'
 
 const getError = (error, fallback) => error.response?.data?.message || error.message || fallback
 
@@ -55,7 +56,7 @@ const UpgradeDowngradeModal = ({ type, currentPlan, billingCycle = 'MONTHLY', in
     return () => { cancelled = true }
   }, [selectedVersionId, type])
 
-  const planPrice = (plan) => Number(billingCycle === 'ANNUAL' && plan.priceAnnually != null ? plan.priceAnnually : plan.priceMonthly || 0)
+  const planPrice = (plan) => priceForBillingCycle(plan, billingCycle)
 
   const verifyUpgradePayment = async (order, versionId) => {
     await loadRazorpay()
@@ -153,7 +154,7 @@ const UpgradeDowngradeModal = ({ type, currentPlan, billingCycle = 'MONTHLY', in
               onChange={(event) => setSelectedVersionId(event.target.value)}
               options={availablePlans.map((plan) => ({
                 value: plan.versionId,
-                label: `${plan.planName} - ₹${planPrice(plan).toLocaleString('en-IN')} per ${billingCycle === 'ANNUAL' ? 'year' : 'month'}`,
+                label: `${plan.planName} - ₹${planPrice(plan).toLocaleString('en-IN')} per ${billingCyclePeriod[billingCycle] || 'period'}`,
               }))}
               hint={availablePlans.length === 0 ? `No ${type} options are available for your current plan.` : ''}
             />

@@ -19,8 +19,8 @@ public class CreateSubscriptionPaymentOrderRequest {
 
     @NotBlank(message = "Billing cycle is required")
     @Pattern(
-            regexp = "^(MONTHLY|ANNUAL)$",
-            message = "Billing cycle must be MONTHLY or ANNUAL"
+            regexp = "^(MONTHLY|QUARTERLY|ANNUAL)$",
+            message = "Billing cycle must be MONTHLY, QUARTERLY, or ANNUAL"
     )
     private String billingCycle;
 

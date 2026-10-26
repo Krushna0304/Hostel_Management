@@ -124,10 +124,8 @@ const PlanDetailModal = ({ plan, onClose, onManageVersions, onToggleStatus }) =>
                         <strong>${detail.priceAnnual.toFixed(2)}</strong>
                       </div>
                     )}
-                    <div className="detail-item">
-                      <span className="label">Billing Interval:</span>
-                      <span>{detail.billingInterval || 'MONTHLY'}</span>
-                    </div>
+                    {detail.priceQuarterly != null && <div className="detail-item"><span className="label">Quarterly Price:</span><strong>${detail.priceQuarterly.toFixed(2)}</strong></div>}
+                    <div className="detail-item"><span className="label">Available billing:</span><span>{detail.availableBillingCycles?.join(', ') || 'MONTHLY'}</span></div>
                     <div className="detail-item">
                       <span className="label">Trial Period:</span>
                       <span>{detail.trialDays || 0} days</span>

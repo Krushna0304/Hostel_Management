@@ -53,8 +53,8 @@ public class SubscriptionPlanVersion {
     @Column(name = "price_annually")
     private BigDecimal priceAnnually;
 
-    @Column(name = "billing_cycle", length = 20, nullable = false)
-    private String billingCycle;
+    @Column(name = "price_quarterly")
+    private BigDecimal priceQuarterly;
 
     @Column(name = "trial_days", nullable = false)
     @Builder.Default

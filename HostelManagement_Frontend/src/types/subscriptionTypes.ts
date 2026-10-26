@@ -58,8 +58,8 @@ export interface UpdatePlanRequest {
  */
 export interface CreatePlanVersionRequest {
   priceMonthly: number;
+  priceQuarterly?: number;
   priceAnnual?: number;
-  billingInterval: string;
   trialDays?: number;
   gracePeriodDays?: number;
   features: FeatureRequest[];
@@ -71,8 +71,8 @@ export interface CreatePlanVersionRequest {
  */
 export interface UpdatePlanVersionRequest {
   priceMonthly?: number;
+  priceQuarterly?: number;
   priceAnnual?: number;
-  billingInterval?: string;
   trialDays?: number;
   gracePeriodDays?: number;
   features?: FeatureRequest[];
@@ -109,8 +109,9 @@ export interface PlanSummary {
   currentVersionId?: string;
   currentVersionNumber?: number;
   priceMonthly?: number;
+  priceQuarterly?: number;
   priceAnnual?: number;
-  billingInterval?: string;
+  availableBillingCycles?: string[];
   trialDays?: number;
   gracePeriodDays?: number;
   totalFeatures?: number;
@@ -134,8 +135,9 @@ export interface PlanDetail {
   currentVersionId?: string;
   currentVersionNumber?: number;
   priceMonthly?: number;
+  priceQuarterly?: number;
   priceAnnual?: number;
-  billingInterval?: string;
+  availableBillingCycles?: string[];
   trialDays?: number;
   gracePeriodDays?: number;
   versionLocked?: boolean;
@@ -155,8 +157,9 @@ export interface PlanVersionSummary {
   planName: string;
   versionNumber: number;
   priceMonthly: number;
+  priceQuarterly?: number;
   priceAnnual?: number;
-  billingInterval: string;
+  availableBillingCycles: string[];
   trialDays?: number;
   gracePeriodDays?: number;
   isCurrent: boolean;
@@ -175,8 +178,9 @@ export interface PlanVersionDetail {
   planName: string;
   versionNumber: number;
   priceMonthly: number;
+  priceQuarterly?: number;
   priceAnnual?: number;
-  billingInterval: string;
+  availableBillingCycles: string[];
   trialDays?: number;
   gracePeriodDays?: number;
   isCurrent: boolean;
@@ -277,8 +281,8 @@ export interface FeatureValidationError {
  */
 export interface VersionFormState {
   priceMonthly: string;
+  priceQuarterly: string;
   priceAnnual: string;
-  billingInterval: string;
   trialDays: string;
   gracePeriodDays: string;
   features: FeatureRequest[];

@@ -230,8 +230,8 @@ const SubscriptionPlanVersionManagement = () => {
                 <tr>
                   <th>Version</th>
                   <th>Monthly Price</th>
+                  <th>Quarterly Price</th>
                   <th>Annual Price</th>
-                  <th>Billing</th>
                   <th>Features</th>
                   <th>Status</th>
                   <th>Created</th>
@@ -241,7 +241,7 @@ const SubscriptionPlanVersionManagement = () => {
               <tbody>
                 {versions.map((version) => (
                   <tr key={version.versionId} className={version.isLocked ? 'locked' : ''}>
-                    <td>
+                    <td data-label="Version">
                       <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
                         <span>v{version.versionNumber}</span>
                         {version.isCurrent && (
@@ -252,10 +252,10 @@ const SubscriptionPlanVersionManagement = () => {
                         )}
                       </div>
                     </td>
-                    <td>${version.priceMonthly?.toFixed(2) || '0.00'}</td>
-                    <td>${version.priceAnnual?.toFixed(2) || '-'}</td>
-                    <td>{version.billingInterval}</td>
-                    <td>
+                    <td data-label="Monthly price">₹{version.priceMonthly?.toFixed(2) || '0.00'}</td>
+                    <td data-label="Quarterly price">₹{version.priceQuarterly?.toFixed(2) || '-'}</td>
+                    <td data-label="Annual price">₹{version.priceAnnual?.toFixed(2) || '-'}</td>
+                    <td data-label="Features">
                       {version.totalFeatures ? (
                         <span className="badge-small">
                           {version.includedFeatures}/{version.totalFeatures}
@@ -264,20 +264,21 @@ const SubscriptionPlanVersionManagement = () => {
                         '-'
                       )}
                     </td>
-                    <td>
+                    <td data-label="Status">
                       <span className={`status-badge ${version.isCurrent ? 'active' : 'inactive'}`}>
                         {version.isCurrent ? 'Active' : 'Inactive'}
                       </span>
                     </td>
-                    <td className="text-muted">
+                    <td data-label="Created" className="text-muted">
                       {new Date(version.createdAt).toLocaleDateString()}
                     </td>
-                    <td>
+                    <td data-label="Actions" className="version-actions-cell">
                       <div className="version-actions">
                         <button
                           className="btn-small btn-info"
                           onClick={() => handleViewVersion(version)}
                           title="View Details"
+                          aria-label={`View version ${version.versionNumber} details`}
                         >
                           📋
                         </button>
@@ -286,6 +287,7 @@ const SubscriptionPlanVersionManagement = () => {
                             className="btn-small btn-success"
                             onClick={() => setShowSetCurrentModal(true) || setSelectedVersion(version)}
                             title="Set as Current"
+                            aria-label={`Set version ${version.versionNumber} as current`}
                           >
                             ⭐
                           </button>
@@ -295,6 +297,7 @@ const SubscriptionPlanVersionManagement = () => {
                           onClick={() => handleEditVersion(version)}
                           disabled={version.isLocked}
                           title={version.isLocked ? 'Locked - Cannot edit' : 'Edit'}
+                          aria-label={`Edit version ${version.versionNumber}`}
                         >
                           ✏️
                         </button>
@@ -309,6 +312,7 @@ const SubscriptionPlanVersionManagement = () => {
                               ? 'Locked - Cannot delete'
                               : 'Delete'
                           }
+                          aria-label={`Delete version ${version.versionNumber}`}
                         >
                           🗑️
                         </button>

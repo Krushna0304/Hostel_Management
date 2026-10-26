@@ -166,7 +166,7 @@ export const getSubscriptionPlanStatistics = async () => {
  * @param {Object} versionData - Version data
  * @param {number} versionData.priceMonthly - Monthly price
  * @param {number} versionData.priceAnnual - Annual price (optional)
- * @param {string} versionData.billingInterval - Billing interval
+ * @param {number} versionData.priceQuarterly - Quarterly price (optional)
  * @param {number} versionData.trialDays - Trial days (optional)
  * @param {number} versionData.gracePeriodDays - Grace period days (optional)
  * @param {Array} versionData.features - Array of features

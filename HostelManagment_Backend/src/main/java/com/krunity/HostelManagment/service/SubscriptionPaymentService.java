@@ -42,6 +42,7 @@ public class SubscriptionPaymentService {
     private final UserRepository userRepository;
     private final SubscriptionPaymentRepository subscriptionPaymentRepository;
     private final SubscriptionInvoiceRepository subscriptionInvoiceRepository;
+    private final OwnerSubscriptionEntitlementService entitlementService;
     private SubscriptionPlanVersionRepository subscriptionPlanVersionRepository;
 
     public SubscriptionPaymentService(
@@ -54,7 +55,8 @@ public class SubscriptionPaymentService {
             SubscriptionAuditTrailService auditService,
             UserRepository userRepository,
             SubscriptionPaymentRepository subscriptionPaymentRepository,
-            SubscriptionInvoiceRepository subscriptionInvoiceRepository
+            SubscriptionInvoiceRepository subscriptionInvoiceRepository,
+            OwnerSubscriptionEntitlementService entitlementService
     ) {
         this.subscriptionRepository = subscriptionRepository;
         this.versionRepository = versionRepository;
@@ -66,6 +68,7 @@ public class SubscriptionPaymentService {
         this.userRepository = userRepository;
         this.subscriptionPaymentRepository = subscriptionPaymentRepository;
         this.subscriptionInvoiceRepository = subscriptionInvoiceRepository;
+        this.entitlementService = entitlementService;
         this.subscriptionPlanVersionRepository = versionRepository;
     }
 
@@ -82,6 +85,8 @@ public class SubscriptionPaymentService {
                 .orElseThrow(() -> new NotFoundException("Owner not found: " + ownerId));
         SubscriptionPlanVersion version = versionRepository.findById(versionId)
                 .orElseThrow(() -> new NotFoundException("Subscription version not found: " + versionId));
+        billingCycle = BillingCyclePricing.normalize(billingCycle);
+        BillingCyclePricing.priceFor(version, billingCycle);
 
         OwnerSubscription subscription = subscriptionRepository.findByOwnerAndStatus(ownerId, SubscriptionStatus.PENDING_PAYMENT)
                 .orElseGet(() -> subscriptionRepository.findMostRecentByOwner_UserId(ownerId).orElse(null));
@@ -274,6 +279,9 @@ public class SubscriptionPaymentService {
                 ? transitionService.completePaidUpgrade(payment.getOwnerSubscription().getOwner().getUserId(),
                         payment.getTransitionId(), payment.getAmount(), paymentId)
                 : activateSubscription(payment.getOwnerSubscription(), payment.getVersion(), payment.getAmount(), payment.getBillingCycle());
+        if (!"UPGRADE".equals(payment.getPaymentPurpose())) {
+            entitlementService.replaceEntitlements(subscription, payment.getVersion());
+        }
         payment.setOwnerSubscription(subscription);
         payment.setPaymentReference(paymentId);
         payment.setStatus(PaymentStatus.COMPLETED);
@@ -382,6 +390,8 @@ public class SubscriptionPaymentService {
         // Fetch version
         SubscriptionPlanVersion version = versionRepository.findById(versionId)
                 .orElseThrow(() -> new NotFoundException("Subscription version not found: " + versionId));
+        billingCycle = BillingCyclePricing.normalize(billingCycle);
+        BillingCyclePricing.priceFor(version, billingCycle);
 
         // This legacy/admin path must still reject a duplicate purchase request.
         transitionService.validateDuplicatePurchase(ownerId, versionId);
@@ -400,7 +410,7 @@ public class SubscriptionPaymentService {
                      pendingSubscription.getOwnerSubscriptionId(), ownerId);
 
             // ==================== COPY FEATURES TO OWNER ====================
-            initializeOwnerFeatures(pendingSubscription, version);
+            entitlementService.replaceEntitlements(pendingSubscription, version);
 
             // ==================== INITIALIZE USAGE TRACKING ====================
             initializeFeatureUsage(pendingSubscription, version);
@@ -432,7 +442,7 @@ public class SubscriptionPaymentService {
         
         if (existingSubscription != null) {
             existingSubscription = activateSubscription(existingSubscription, version, pricePaid, billingCycle);
-            initializeOwnerFeatures(existingSubscription, version);
+            entitlementService.replaceEntitlements(existingSubscription, version);
             initializeFeatureUsage(existingSubscription, version);
             log.info("Subscription renewed or reactivated - subscriptionId: {}, ownerId: {}",
                      existingSubscription.getOwnerSubscriptionId(), ownerId);
@@ -453,7 +463,7 @@ public class SubscriptionPaymentService {
                  subscription.getOwnerSubscriptionId(), ownerId, versionId);
 
         // ==================== COPY FEATURES TO OWNER ====================
-        initializeOwnerFeatures(subscription, version);
+        entitlementService.replaceEntitlements(subscription, version);
 
         // ==================== INITIALIZE USAGE TRACKING ====================
         initializeFeatureUsage(subscription, version);
@@ -492,14 +502,16 @@ public class SubscriptionPaymentService {
     ) {
         LocalDateTime now = LocalDateTime.now();
         LocalDate today = now.toLocalDate();
-        LocalDate nextRenewal = calculateNextRenewalDate(today, billingCycle);
+        billingCycle = BillingCyclePricing.normalize(billingCycle);
+        BillingCyclePricing.priceFor(version, billingCycle);
+        LocalDate nextRenewal = BillingCyclePricing.nextRenewalDate(today, billingCycle);
 
         subscription.setVersion(version);
         subscription.setStatus(SubscriptionStatus.ACTIVE);
         subscription.setPricePaid(pricePaid);
         subscription.setBillingCycle(billingCycle);
         subscription.setStartDate(now);
-        subscription.setEndDate(calculateEndDate(now, billingCycle));
+        subscription.setEndDate(BillingCyclePricing.endDate(now, billingCycle));
         subscription.setCurrentBillingPeriodStart(today);
         subscription.setCurrentBillingPeriodEnd(nextRenewal.minusDays(1));
         subscription.setNextRenewalDate(nextRenewal);
@@ -518,7 +530,7 @@ public class SubscriptionPaymentService {
     public OwnerSubscription activateFreeSubscription(UUID ownerId, UUID versionId, String billingCycle) {
         SubscriptionPlanVersion version = versionRepository.findById(versionId)
                 .orElseThrow(() -> new NotFoundException("Subscription version not found: " + versionId));
-        if (version.getPriceMonthly().compareTo(BigDecimal.ZERO) != 0) {
+        if (BillingCyclePricing.priceFor(version, billingCycle).compareTo(BigDecimal.ZERO) != 0) {
             throw new IllegalArgumentException("Only free plans can be activated without payment");
         }
 
@@ -532,6 +544,7 @@ public class SubscriptionPaymentService {
         }
 
         subscription = activateSubscription(subscription, version, BigDecimal.ZERO, billingCycle);
+        entitlementService.replaceEntitlements(subscription, version);
         // Free plans are indefinite and must not inherit the paid-plan billing expiry.
         subscription.setEndDate(null);
         subscription.setCurrentBillingPeriodStart(null);
@@ -539,26 +552,6 @@ public class SubscriptionPaymentService {
         subscription.setNextRenewalDate(null);
         subscription.setAutoRenew(true);
         return subscriptionRepository.save(subscription);
-    }
-
-    /**
-     * Initialize owner subscription features from version
-     * Copies all features from the version into the owner subscription
-     * 
-     * This is currently a stub pending feature model finalization.
-     * When implemented, this will:
-     * 1. Fetch all SubscriptionVersionFeature records for the version
-     * 2. Create corresponding OwnerSubscriptionFeature entities
-     * 3. Link them to the owner's subscription
-     */
-    private void initializeOwnerFeatures(OwnerSubscription subscription, SubscriptionPlanVersion version) {
-        log.info("Initializing owner subscription features - subscriptionId: {}, versionId: {}, planName: {}",
-                 subscription.getOwnerSubscriptionId(), version.getVersionId(), version.getPlan().getPlanName());
-        
-        // TODO: Implement feature copying when feature model is finalized
-        // Step 1: List<SubscriptionVersionFeature> versionFeatures = versionFeatureRepository.findByVersion(version);
-        // Step 2: For each feature, create OwnerSubscriptionFeature and persist
-        log.debug("Feature initialization pending - no features copied at this time");
     }
 
     /**
@@ -583,23 +576,8 @@ public class SubscriptionPaymentService {
     /**
      * Calculate end date based on billing cycle
      */
-    private LocalDateTime calculateEndDate(LocalDateTime startDate, String billingCycle) {
-        if ("ANNUAL".equalsIgnoreCase(billingCycle)) {
-            return startDate.plusYears(1);
-        } else {
-            return startDate.plusMonths(1);
-        }
-    }
-
-    /**
-     * Calculate next renewal date
-     */
     private LocalDate calculateNextRenewalDate(LocalDate currentDate, String billingCycle) {
-        if ("ANNUAL".equalsIgnoreCase(billingCycle)) {
-            return currentDate.plusYears(1);
-        } else {
-            return currentDate.plusMonths(1);
-        }
+        return BillingCyclePricing.nextRenewalDate(currentDate, billingCycle);
     }
 
     /**
@@ -693,11 +671,7 @@ public class SubscriptionPaymentService {
 
         // Calculate amount based on billing cycle
         long amountInRupees;
-        if ("ANNUAL".equalsIgnoreCase(billingCycle) && version.getPriceAnnually() != null) {
-            amountInRupees = version.getPriceAnnually().longValue();
-        } else {
-            amountInRupees = version.getPriceMonthly().longValue();
-        }
+        amountInRupees = BillingCyclePricing.priceFor(version, billingCycle).longValue();
 
         log.debug("Calculated amount for subscription - amountInRupees: {}, billingCycle: {}", 
                   amountInRupees, billingCycle);

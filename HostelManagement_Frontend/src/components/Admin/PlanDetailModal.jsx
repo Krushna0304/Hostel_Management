@@ -92,6 +92,7 @@ const PlanDetailModal = ({ plan, onClose, onEdit, onToggleStatus }) => {
                   <span className="label">Monthly Price:</span>
                   <strong>${detail.priceMonthly ? detail.priceMonthly.toFixed(2) : '0.00'}</strong>
                 </div>
+                
                 {detail.priceAnnual && (
                   <div className="detail-item">
                     <span className="label">Annual Price:</span>
@@ -103,7 +104,7 @@ const PlanDetailModal = ({ plan, onClose, onEdit, onToggleStatus }) => {
               <div className="detail-section">
                 <h3>Trial & Grace Period</h3>
                 <div className="detail-item">
-                  <span className="label">Trial Days:</span>
+                  <span className="label">Trial Period:</span>
                   <span>{detail.trialDays || 0} days</span>
                 </div>
                 <div className="detail-item">

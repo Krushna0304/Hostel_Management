@@ -2,6 +2,9 @@ package com.krunity.HostelManagment.repository;
 
 import com.krunity.HostelManagment.model.SubscriptionVersionFeature;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import java.util.List;
 import java.util.Optional;
@@ -21,5 +24,7 @@ public interface SubscriptionVersionFeatureRepository
 
     long countByVersionVersionIdAndIsIncludedTrue(UUID versionId);
 
-    void deleteByVersionVersionId(UUID versionId);
+    @Modifying(flushAutomatically = true)
+    @Query("DELETE FROM SubscriptionVersionFeature f WHERE f.version.versionId = :versionId")
+    void deleteByVersionVersionId(@Param("versionId") UUID versionId);
 }

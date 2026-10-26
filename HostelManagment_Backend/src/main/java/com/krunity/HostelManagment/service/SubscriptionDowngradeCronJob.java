@@ -138,14 +138,12 @@ public class SubscriptionDowngradeCronJob {
         try {
             // Get new version from transition
             subscription.setVersion(transition.getToVersion());
-            subscription.setPricePaid("ANNUAL".equalsIgnoreCase(subscription.getBillingCycle())
-                    && transition.getToVersion().getPriceAnnually() != null
-                    ? transition.getToVersion().getPriceAnnually()
-                    : transition.getToVersion().getPriceMonthly());
+            subscription.setPricePaid(BillingCyclePricing.priceFor(
+                    transition.getToVersion(), subscription.getBillingCycle()));
 
             // Update billing period for next cycle
             LocalDate today = LocalDate.now();
-            LocalDate nextRenewal = calculateNextRenewalDate(today, subscription.getBillingCycle());
+            LocalDate nextRenewal = BillingCyclePricing.nextRenewalDate(today, subscription.getBillingCycle());
             
             subscription.setCurrentBillingPeriodStart(today);
             subscription.setCurrentBillingPeriodEnd(nextRenewal.minusDays(1));
@@ -194,11 +192,7 @@ public class SubscriptionDowngradeCronJob {
      * Calculate next renewal date based on billing cycle
      */
     private LocalDate calculateNextRenewalDate(LocalDate currentDate, String billingCycle) {
-        if ("ANNUAL".equalsIgnoreCase(billingCycle)) {
-            return currentDate.plusYears(1);
-        } else {
-            return currentDate.plusMonths(1);
-        }
+        return BillingCyclePricing.nextRenewalDate(currentDate, billingCycle);
     }
 
     /**

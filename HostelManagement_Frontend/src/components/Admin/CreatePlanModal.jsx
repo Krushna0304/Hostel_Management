@@ -10,6 +10,7 @@ const CreatePlanModal = ({ onClose, onSubmit, loading }) => {
     slug: '',
     description: '',
     priceMonthly: '',
+    priceQuarterly: '',
     priceAnnual: '',
     trialDays: '0',
     gracePeriodDays: '0',
@@ -21,7 +22,6 @@ const CreatePlanModal = ({ onClose, onSubmit, loading }) => {
     maxStaff: '',
     storageGb: '',
     apiRateLimitPerHour: '',
-    billingInterval: 'MONTHLY',
     isCustom: false,
     isDefaultPlan: false,
   });
@@ -117,6 +117,7 @@ const CreatePlanModal = ({ onClose, onSubmit, loading }) => {
     const submitData = {
       ...formData,
       priceMonthly: parseFloat(formData.priceMonthly) || 0,
+      priceQuarterly: formData.priceQuarterly ? parseFloat(formData.priceQuarterly) : null,
       priceAnnual: formData.priceAnnual ? parseFloat(formData.priceAnnual) : null,
       trialDays: parseInt(formData.trialDays) || 0,
       gracePeriodDays: parseInt(formData.gracePeriodDays) || 0,
@@ -224,6 +225,7 @@ const CreatePlanModal = ({ onClose, onSubmit, loading }) => {
               <h3>Pricing</h3>
 
               <div className="form-row">
+
                 <div className="form-group">
                   <label>Monthly Price *</label>
                   <input
@@ -238,7 +240,20 @@ const CreatePlanModal = ({ onClose, onSubmit, loading }) => {
                   />
                   {errors.priceMonthly && <span className="error-message">{errors.priceMonthly}</span>}
                 </div>
-
+                
+                <div className="form-group">
+                  <label>Quarterly Price</label>
+                  <input
+                    type="number"
+                    name="priceQuarterly"
+                    value={formData.priceQuarterly}
+                    onChange={handleInputChange}
+                    placeholder="0.00"
+                    step="0.01"
+                    min="0"
+                    disabled={loading}
+                  />
+                </div>
                 <div className="form-group">
                   <label>Annual Price</label>
                   <input
@@ -281,19 +296,6 @@ const CreatePlanModal = ({ onClose, onSubmit, loading }) => {
                   />
                 </div>
 
-                <div className="form-group">
-                  <label>Billing Interval</label>
-                  <select
-                    name="billingInterval"
-                    value={formData.billingInterval}
-                    onChange={handleInputChange}
-                    disabled={loading}
-                  >
-                    <option value="MONTHLY">Monthly</option>
-                    <option value="ANNUAL">Annual</option>
-                    <option value="CUSTOM">Custom</option>
-                  </select>
-                </div>
               </div>
             </div>
 

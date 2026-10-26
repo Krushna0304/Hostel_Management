@@ -7,6 +7,7 @@ import AuthLayout from '../../layouts/AuthLayout'
 import authService from '../../services/authService'
 import subscriptionService from '../../services/subscriptionService'
 import { loadRazorpay } from '../../utils/razorpayLoader'
+import { availableBillingCycles, billingCycleLabel } from '../../utils/billingCycles'
 import './OwnerRegistration.css'
 
 const OwnerRegistration = () => {
@@ -54,7 +55,9 @@ const OwnerRegistration = () => {
               versionId: plan.currentVersionId,
               versionNumber: plan.versionNumber || 1,
               priceMonthly: plan.priceMonthly,
+              priceQuarterly: plan.priceQuarterly,
               priceAnnually: plan.priceAnnually,
+              availableBillingCycles: plan.availableBillingCycles,
               trialDays: plan.trialDays || 0,
             }
           : await loadCurrentVersion(plan.planId)
@@ -66,6 +69,7 @@ const OwnerRegistration = () => {
 
         setSelectedPlan(plan)
         setSelectedVersion(version)
+        setBillingCycle(availableBillingCycles(version)[0] || 'MONTHLY')
       } catch (error) {
         setApiError(error.response?.data?.message || 'Unable to load the selected plan. Please try again.')
       } finally {
@@ -197,7 +201,7 @@ const OwnerRegistration = () => {
             required
             error={errors.phoneNumber}
           />
-          <FormSelect label="Billing Cycle" name="billingCycle" value={billingCycle} onChange={(event) => setBillingCycle(event.target.value)} options={[{ value: 'MONTHLY', label: 'Monthly' }, { value: 'ANNUAL', label: 'Annual' }]} required />
+          <FormSelect label="Billing Cycle" name="billingCycle" value={billingCycle} onChange={(event) => setBillingCycle(event.target.value)} options={availableBillingCycles(selectedVersion).map((cycle) => ({ value: cycle, label: billingCycleLabel[cycle] }))} required />
           <div className="grid gap-3 sm:grid-cols-2">
             <FormInput label="Password" name="password" type="password" value={formData.password} onChange={handleChange} placeholder="Minimum 8 characters" required error={errors.password} />
             <FormInput label="Confirm Password" name="confirmPassword" type="password" value={formData.confirmPassword} onChange={handleChange} placeholder="Repeat your password" required error={errors.confirmPassword} />
@@ -299,4 +303,5 @@ const normalizePlan = (plan) => ({
   planId: plan.planId || plan.id,
   planName: plan.planName || plan.name,
   priceAnnually: plan.priceAnnually ?? plan.priceAnnual,
+  priceQuarterly: plan.priceQuarterly,
 })

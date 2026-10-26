@@ -44,6 +44,7 @@ public class AdminSubscriptionPlanService {
         this.featureMasterRepository = featureMasterRepository;
     }
 
+    @Transactional(readOnly = true)
     public AdminSubscriptionPlanDto.PlanListResponse listPlans(
             AdminSubscriptionPlanDto.PlanFilter filter,
             String token
@@ -100,6 +101,7 @@ public class AdminSubscriptionPlanService {
                 .build();
     }
 
+    @Transactional (readOnly = true)
     public AdminSubscriptionPlanDto.PlanDetail getPlanDetail(UUID planId) {
 
         SubscriptionPlan plan = getPlan(planId);
@@ -280,8 +282,8 @@ public class AdminSubscriptionPlanService {
                         .plan(plan)
                         .versionNumber(versionNumber)
                         .priceMonthly(request.getPriceMonthly())
+                        .priceQuarterly(request.getPriceQuarterly())
                         .priceAnnually(request.getPriceAnnual())
-                        .billingCycle(request.getBillingInterval())
                         .trialDays(
                                 request.getTrialDays() != null
                                         ? request.getTrialDays()
@@ -405,8 +407,8 @@ public class AdminSubscriptionPlanService {
         validateUpdateVersionRequest(request);
 
         version.setPriceMonthly(request.getPriceMonthly());
+        version.setPriceQuarterly(request.getPriceQuarterly());
         version.setPriceAnnually(request.getPriceAnnual());
-        version.setBillingCycle(request.getBillingInterval());
 
         if (request.getTrialDays() != null) {
             version.setTrialDays(request.getTrialDays());
@@ -531,6 +533,9 @@ public class AdminSubscriptionPlanService {
         long activeVersions =
                 versionRepository.countByIsCurrentTrue();
 
+        long inUseVersions =
+                versionRepository.countByIsLockedTrue();
+
         long customPlans =
                 plans.stream()
                         .filter(p -> false)
@@ -559,6 +564,7 @@ public class AdminSubscriptionPlanService {
                 )
                 .totalVersions(Math.toIntExact(totalVersions))
                 .activeVersions(Math.toIntExact(activeVersions))
+                .inUseVersions(Math.toIntExact(inUseVersions))
                 .totalSubscriptions(0)
                 .avgPriceMonthly(averageMonthlyPrice)
                 .timestamp(LocalDateTime.now())
@@ -722,11 +728,8 @@ public class AdminSubscriptionPlanService {
                                 ? version.getPriceAnnually()
                                 : null
                 )
-                .billingInterval(
-                        version != null
-                                ? version.getBillingCycle()
-                                : null
-                )
+                .priceQuarterly(version != null ? version.getPriceQuarterly() : null)
+                .availableBillingCycles(version != null ? BillingCyclePricing.availableCycles(version) : Collections.emptyList())
                 .trialDays(
                         version != null
                                 ? version.getTrialDays()
@@ -794,11 +797,8 @@ public class AdminSubscriptionPlanService {
                                 ? version.getPriceAnnually()
                                 : null
                 )
-                .billingInterval(
-                        version != null
-                                ? version.getBillingCycle()
-                                : null
-                )
+                .priceQuarterly(version != null ? version.getPriceQuarterly() : null)
+                .availableBillingCycles(version != null ? BillingCyclePricing.availableCycles(version) : Collections.emptyList())
                 .trialDays(
                         version != null
                                 ? version.getTrialDays()
@@ -844,8 +844,9 @@ public class AdminSubscriptionPlanService {
                 .planName(version.getPlan().getPlanName())
                 .versionNumber(version.getVersionNumber())
                 .priceMonthly(version.getPriceMonthly())
+                .priceQuarterly(version.getPriceQuarterly())
                 .priceAnnual(version.getPriceAnnually())
-                .billingInterval(version.getBillingCycle())
+                .availableBillingCycles(BillingCyclePricing.availableCycles(version))
                 .trialDays(version.getTrialDays())
                 .gracePeriodDays(version.getGracePeriodDays())
                 .isCurrent(version.getIsCurrent())
@@ -874,8 +875,9 @@ public class AdminSubscriptionPlanService {
                 .planName(version.getPlan().getPlanName())
                 .versionNumber(version.getVersionNumber())
                 .priceMonthly(version.getPriceMonthly())
+                .priceQuarterly(version.getPriceQuarterly())
                 .priceAnnual(version.getPriceAnnually())
-                .billingInterval(version.getBillingCycle())
+                .availableBillingCycles(BillingCyclePricing.availableCycles(version))
                 .trialDays(version.getTrialDays())
                 .gracePeriodDays(version.getGracePeriodDays())
                 .isCurrent(version.getIsCurrent())
@@ -889,8 +891,30 @@ public class AdminSubscriptionPlanService {
     private AdminSubscriptionPlanDto.FeatureInfo convertToFeatureInfo(
             SubscriptionVersionFeature feature
     ) {
+        FeatureMaster featureMaster = feature.getFeatureMaster();
+        if (featureMaster == null && feature.getFeatureCode() != null) {
+            // Older database rows may have a missing feature_master_id while
+            // retaining the feature snapshot. Recover the link by its unique code.
+            featureMaster = featureMasterRepository
+                    .findByFeatureCode(feature.getFeatureCode())
+                    .orElse(null);
+        }
+
+        if (featureMaster == null) {
+            log.warn(
+                    "Subscription version feature {} ({}) has no matching feature master; returning snapshot without master ID",
+                    feature.getFeatureId(),
+                    feature.getFeatureCode()
+            );
+        }
+
         return AdminSubscriptionPlanDto.FeatureInfo.builder()
                 .id(feature.getFeatureId())
+                .featureMasterId(
+                        featureMaster != null
+                                ? featureMaster.getFeatureMasterId()
+                                : null
+                )
                 .featureCode(feature.getFeatureCode())
                 .featureName(feature.getFeatureName())
                 .description(feature.getFeatureDescription())
@@ -1058,13 +1082,9 @@ public class AdminSubscriptionPlanService {
                     "Annual price cannot be negative"
             );
         }
-
-        if (request.getBillingInterval() == null ||
-                request.getBillingInterval().isBlank()) {
-            errors.put(
-                    "billingInterval",
-                    "Billing interval is required"
-            );
+        if (request.getPriceQuarterly() != null &&
+                request.getPriceQuarterly().compareTo(BigDecimal.ZERO) < 0) {
+            errors.put("priceQuarterly", "Quarterly price cannot be negative");
         }
 
         if (request.getTrialDays() != null &&
@@ -1123,13 +1143,9 @@ public class AdminSubscriptionPlanService {
                     "Annual price cannot be negative"
             );
         }
-
-        if (request.getBillingInterval() == null ||
-                request.getBillingInterval().isBlank()) {
-            errors.put(
-                    "billingInterval",
-                    "Billing interval is required"
-            );
+        if (request.getPriceQuarterly() != null &&
+                request.getPriceQuarterly().compareTo(BigDecimal.ZERO) < 0) {
+            errors.put("priceQuarterly", "Quarterly price cannot be negative");
         }
 
         if (!errors.isEmpty()) {

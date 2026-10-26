@@ -437,6 +437,9 @@ export default function Landing() {
                     {plan.priceAnnually > 0 && (
                       <div className="pricing-annual">₹{Math.floor(plan.priceAnnually)}/year</div>
                     )}
+                    {plan.priceQuarterly > 0 && (
+                      <div className="pricing-annual">₹{Math.floor(plan.priceQuarterly)}/quarter</div>
+                    )}
                     {plan.description && <p className="pricing-description">{plan.description}</p>}
                   </div>
                   <ul className="pricing-features">

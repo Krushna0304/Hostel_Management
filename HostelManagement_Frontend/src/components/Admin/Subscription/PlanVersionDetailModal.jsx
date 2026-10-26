@@ -88,12 +88,15 @@ const PlanVersionDetailModal = ({ version, planId, onClose, onEdit }) => {
                 <h3>Pricing</h3>
                 <div className="detail-item">
                   <span className="label">Monthly Price:</span>
-                  <strong>${detail.priceMonthly?.toFixed(2) || '0.00'}</strong>
+                  <strong>₹{detail.priceMonthly?.toFixed(2) || '0.00'}</strong>
                 </div>
+                {detail.priceQuarterly != null && (
+                  <div className="detail-item"><span className="label">Quarterly Price:</span><strong>₹{detail.priceQuarterly.toFixed(2)}</strong></div>
+                )}
                 {detail.priceAnnual && (
                   <div className="detail-item">
                     <span className="label">Annual Price:</span>
-                    <strong>${detail.priceAnnual.toFixed(2)}</strong>
+                    <strong>₹{detail.priceAnnual.toFixed(2)}</strong>
                   </div>
                 )}
               </div>
@@ -103,13 +106,10 @@ const PlanVersionDetailModal = ({ version, planId, onClose, onEdit }) => {
             <div className="detail-column">
               <div className="detail-section">
                 <h3>Billing & Trial</h3>
+                <div className="detail-item"><span className="label">Available billing:</span><span>{detail.availableBillingCycles?.join(', ') || 'Monthly'}</span></div>
                 <div className="detail-item">
-                  <span className="label">Billing Interval:</span>
-                  <span>{detail.billingInterval}</span>
-                </div>
-                <div className="detail-item">
-                  <span className="label">Trial Days:</span>
-                  <span>{detail.trialDays || 0}</span>
+                  <span className="label">Trial Period:</span>
+                  <span>{detail.trialDays || 0} days</span>
                 </div>
                 <div className="detail-item">
                   <span className="label">Grace Period:</span>

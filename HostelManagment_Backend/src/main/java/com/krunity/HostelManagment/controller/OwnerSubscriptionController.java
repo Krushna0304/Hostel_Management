@@ -17,6 +17,7 @@ import com.krunity.HostelManagment.service.SubscriptionAuditTrailService;
 import com.krunity.HostelManagment.service.SubscriptionPaymentService;
 import com.krunity.HostelManagment.service.PaymentService;
 import com.krunity.HostelManagment.service.SubscriptionService;
+import com.krunity.HostelManagment.service.BillingCyclePricing;
 import com.krunity.HostelManagment.enums.SubscriptionAccessResult;
 import com.krunity.HostelManagment.exception.UnauthorizedException;
 import com.krunity.HostelManagment.model.SubscriptionPendingTransition;
@@ -267,6 +268,7 @@ public class OwnerSubscriptionController {
      * List pending subscription transitions
      * GET /api/owner/subscription/pending-transitions
      */
+    @Transactional(readOnly = true)
     @GetMapping("/pending-transitions")
     public ResponseEntity<Map<String, Object>> getPendingTransitions() {
         log.info("Get pending transitions request");
@@ -443,13 +445,7 @@ public class OwnerSubscriptionController {
                     .orElseThrow(() -> new NotFoundException(
                         "Subscription plan version not found: " + request.getVersionId()));
 
-            // Calculate amount based on billing cycle
-            long amountInRupees;
-            if ("ANNUAL".equalsIgnoreCase(request.getBillingCycle()) && version.getPriceAnnually() != null) {
-                amountInRupees = version.getPriceAnnually().longValue();
-            } else {
-                amountInRupees = version.getPriceMonthly().longValue();
-            }
+            long amountInRupees = BillingCyclePricing.priceFor(version, request.getBillingCycle()).longValue();
 
             log.debug("Calculated subscription payment amount - amountInRupees: {}, billingCycle: {}", 
                       amountInRupees, request.getBillingCycle());

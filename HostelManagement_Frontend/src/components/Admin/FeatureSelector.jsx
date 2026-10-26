@@ -232,6 +232,7 @@ export default function FeatureSelector({
                     </td>
                     <td className="px-6 py-4">
                       <button
+                        type="button"
                         onClick={() => handleRemoveFeature(feature.featureMasterId)}
                         disabled={disabled}
                         className="inline-block px-3 py-1 text-sm font-medium text-white bg-red-600 rounded hover:bg-red-700 transition disabled:opacity-50 disabled:cursor-not-allowed"
@@ -304,6 +305,7 @@ export default function FeatureSelector({
                 </div>
 
                 <button
+                  type="button"
                   onClick={() => handleRemoveFeature(feature.featureMasterId)}
                   disabled={disabled}
                   className="w-full px-3 py-2 text-sm font-medium text-white bg-red-600 rounded hover:bg-red-700 transition disabled:opacity-50 disabled:cursor-not-allowed"

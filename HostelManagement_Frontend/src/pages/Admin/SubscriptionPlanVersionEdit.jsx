@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import adminSubscriptionPlanService from '../../services/adminSubscriptionPlanService';
-import FeatureEditor from '../../components/Admin/Subscription/FeatureEditor';
+import FeatureSelector from '../../components/Admin/FeatureSelector';
 import ConfirmActionModal from '../../components/Admin/ConfirmActionModal';
 import './SubscriptionPlanVersion.css';
 
@@ -21,8 +21,8 @@ const SubscriptionPlanVersionEdit = () => {
 
   const [formData, setFormData] = useState({
     priceMonthly: '',
+    priceQuarterly: '',
     priceAnnual: '',
-    billingInterval: 'MONTHLY',
     trialDays: '0',
     gracePeriodDays: '0',
   });
@@ -53,8 +53,8 @@ const SubscriptionPlanVersionEdit = () => {
 
         setFormData({
           priceMonthly: v.priceMonthly?.toString() || '',
+          priceQuarterly: v.priceQuarterly?.toString() || '',
           priceAnnual: v.priceAnnual?.toString() || '',
-          billingInterval: v.billingInterval || 'MONTHLY',
           trialDays: (v.trialDays || 0).toString(),
           gracePeriodDays: (v.gracePeriodDays || 0).toString(),
         });
@@ -94,6 +94,9 @@ const SubscriptionPlanVersionEdit = () => {
 
     if (formData.priceAnnual && parseFloat(formData.priceAnnual) < 0) {
       errors.priceAnnual = 'Annual price must be ≥ 0';
+    }
+    if (formData.priceQuarterly && parseFloat(formData.priceQuarterly) < 0) {
+      errors.priceQuarterly = 'Quarterly price must be ≥ 0';
     }
 
     if (parseInt(formData.trialDays) < 0) {
@@ -135,11 +138,12 @@ const SubscriptionPlanVersionEdit = () => {
 
       const submitData = {
         priceMonthly: parseFloat(formData.priceMonthly),
+        priceQuarterly: formData.priceQuarterly ? parseFloat(formData.priceQuarterly) : undefined,
         priceAnnual: formData.priceAnnual ? parseFloat(formData.priceAnnual) : undefined,
-        billingInterval: formData.billingInterval,
         trialDays: parseInt(formData.trialDays) || 0,
         gracePeriodDays: parseInt(formData.gracePeriodDays) || 0,
         features: features.map(f => ({
+          featureMasterId: f.featureMasterId,
           featureCode: f.featureCode,
           featureName: f.featureName,
           description: f.description || undefined,
@@ -214,6 +218,8 @@ const SubscriptionPlanVersionEdit = () => {
           <h2>Pricing</h2>
 
           <div className="form-row">
+
+
             <div className="form-group">
               <label>Monthly Price *</label>
               <input
@@ -229,6 +235,12 @@ const SubscriptionPlanVersionEdit = () => {
               {formErrors.priceMonthly && (
                 <span className="error-message">{formErrors.priceMonthly}</span>
               )}
+            </div>
+
+            <div className="form-group">
+              <label>Quarterly Price</label>
+              <input type="number" name="priceQuarterly" value={formData.priceQuarterly} onChange={handleInputChange} placeholder="0.00" step="0.01" min="0" disabled={saving || isLocked} />
+              {formErrors.priceQuarterly && <span className="error-message">{formErrors.priceQuarterly}</span>}
             </div>
 
             <div className="form-group">
@@ -255,21 +267,6 @@ const SubscriptionPlanVersionEdit = () => {
           <h2>Billing & Trial</h2>
 
           <div className="form-row">
-            <div className="form-group">
-              <label>Billing Interval</label>
-              <select
-                name="billingInterval"
-                value={formData.billingInterval}
-                onChange={handleInputChange}
-                disabled={saving || isLocked}
-              >
-                <option value="MONTHLY">Monthly</option>
-                <option value="QUARTERLY">Quarterly</option>
-                <option value="ANNUAL">Annual</option>
-                <option value="CUSTOM">Custom</option>
-              </select>
-            </div>
-
             <div className="form-group">
               <label>Trial Days</label>
               <input
@@ -316,9 +313,9 @@ const SubscriptionPlanVersionEdit = () => {
             <div className="error-message">{formErrors.features}</div>
           )}
 
-          <FeatureEditor
-            features={features}
-            onChange={setFeatures}
+          <FeatureSelector
+            selectedFeatures={features}
+            onFeaturesChange={setFeatures}
             disabled={saving || isLocked}
           />
         </div>
@@ -345,7 +342,7 @@ const SubscriptionPlanVersionEdit = () => {
       {showConfirmModal && !isLocked && (
         <ConfirmActionModal
           title="Update Version"
-          message={`Update this version with ${features.length} feature(s) at $${formData.priceMonthly}/month?`}
+          message={`Update this version with ${features.length} feature(s) at ₹${formData.priceMonthly}/month?`}
           onConfirm={handleConfirmUpdate}
           onCancel={() => setShowConfirmModal(false)}
           loading={saving}

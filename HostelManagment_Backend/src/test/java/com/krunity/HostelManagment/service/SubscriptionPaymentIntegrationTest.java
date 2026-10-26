@@ -54,6 +54,9 @@ public class SubscriptionPaymentIntegrationTest {
     @Mock
     private UserRepository userRepository;
 
+    @Mock
+    private OwnerSubscriptionEntitlementService entitlementService;
+
     @InjectMocks
     private SubscriptionPaymentService paymentService;
 
@@ -99,7 +102,6 @@ public class SubscriptionPaymentIntegrationTest {
                 .versionNumber(1)
                 .priceMonthly(BigDecimal.valueOf(999.99))
                 .priceAnnually(BigDecimal.valueOf(9999.99))
-                .billingCycle("MONTHLY")
                 .trialDays(0)
                 .gracePeriodDays(7)
                 .isCurrent(true)
@@ -144,6 +146,7 @@ public class SubscriptionPaymentIntegrationTest {
         assertEquals(pricePaid, result.getPricePaid());
         assertTrue(result.getAutoRenew());
         verify(subscriptionRepository).save(any(OwnerSubscription.class));
+        verify(entitlementService).replaceEntitlements(any(OwnerSubscription.class), eq(testVersion));
         verify(versionRepository).save(any(SubscriptionPlanVersion.class));
         verify(auditService).logTransition(any(UUID.class), eq(testOwnerId), eq("CREATED"), isNull(), eq(testVersionId), isNull(), eq(pricePaid), isNull(), anyString(), eq("PAYMENT_GATEWAY"));
     }
@@ -309,7 +312,6 @@ public class SubscriptionPaymentIntegrationTest {
     @DisplayName("Should calculate next renewal date correctly for annual billing")
     void testNextRenewalDate_Annual() {
         // Arrange
-        testVersion.setBillingCycle("ANNUAL");
         LocalDate today = LocalDate.now();
 
         when(userRepository.findById(testOwnerId)).thenReturn(Optional.of(testOwner));

@@ -154,6 +154,7 @@ public class SubscriptionTransitionDto {
         private String planName;
         private String description;
         private BigDecimal priceMonthly;
+        private BigDecimal priceQuarterly;
         private BigDecimal priceAnnually;
     }
 

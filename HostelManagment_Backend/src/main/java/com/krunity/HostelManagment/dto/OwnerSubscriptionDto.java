@@ -52,6 +52,7 @@ public class OwnerSubscriptionDto {
 
         // Pricing
         private BigDecimal monthlyPrice;
+        private BigDecimal quarterlyPrice;
         private BigDecimal annualPrice;
         private BigDecimal amountPaid;
         private BigDecimal amountDue;
@@ -77,6 +78,7 @@ public class OwnerSubscriptionDto {
         private String planSlug;
         private String description;
         private BigDecimal priceMonthly;
+        private BigDecimal priceQuarterly;
         private BigDecimal priceAnnually;
         private Integer trialDays;
         private Integer gracePeriodDays;
@@ -243,7 +245,7 @@ public class OwnerSubscriptionDto {
         private static final long serialVersionUID = 1L;
 
         private UUID subscriptionId;
-        private String billingCycle; // MONTHLY or ANNUAL
+        private String billingCycle; // MONTHLY, QUARTERLY, or ANNUAL
         private Boolean autoRenew;
     }
 

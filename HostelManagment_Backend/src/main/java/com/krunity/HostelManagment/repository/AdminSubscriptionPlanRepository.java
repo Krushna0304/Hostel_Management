@@ -34,14 +34,12 @@ public interface AdminSubscriptionPlanRepository extends JpaRepository<Subscript
 
     /**
      * Search plans by name or slug with optional filters
-     * Supports searching across name, slug, and description
      * Can filter by active status
      */
     @Query("SELECT p FROM SubscriptionPlan p WHERE " +
             "(:search IS NULL OR :search = '' OR " +
             "LOWER(p.planName) LIKE CONCAT('%', LOWER(:search), '%') OR " +
-            "LOWER(p.planSlug) LIKE CONCAT('%', LOWER(:search), '%') OR " +
-            "LOWER(p.description) LIKE CONCAT('%', LOWER(:search), '%')) AND " +
+            "LOWER(p.planSlug) LIKE CONCAT('%', LOWER(:search), '%')) AND " +
             "(:isActive IS NULL OR p.isActive = :isActive) " +
             "ORDER BY p.createdAt DESC")
     List<SubscriptionPlan> filterPlans(

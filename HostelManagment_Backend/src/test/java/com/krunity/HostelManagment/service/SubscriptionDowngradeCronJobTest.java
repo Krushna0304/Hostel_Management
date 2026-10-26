@@ -78,7 +78,6 @@ public class SubscriptionDowngradeCronJobTest {
                 .versionId(testFromVersionId)
                 .versionNumber(2)
                 .priceMonthly(BigDecimal.valueOf(999.99))
-                .billingCycle("MONTHLY")
                 .isCurrent(true)
                 .isLocked(false)
                 .build();
@@ -87,7 +86,6 @@ public class SubscriptionDowngradeCronJobTest {
                 .versionId(testToVersionId)
                 .versionNumber(1)
                 .priceMonthly(BigDecimal.valueOf(499.99))
-                .billingCycle("MONTHLY")
                 .isCurrent(true)
                 .isLocked(false)
                 .build();
