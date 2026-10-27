@@ -187,12 +187,71 @@ public class SubscriptionTransitionService {
                 .scheduledDate(pending.getScheduledDate()).createdAt(LocalDateTime.now()).build();
     }
 
+    /**
+     * Creates one checkout for the next paid period.  The active subscription is deliberately
+     * untouched until that checkout is verified, and the change is then applied at renewal.
+     */
+    public BillingCycleChangeResult beginBillingCycleChange(UUID ownerId, String requestedCycle) {
+        OwnerSubscription current = getActiveSubscriptionForUpdate(ownerId);
+        String targetCycle = BillingCyclePricing.normalize(requestedCycle);
+        String currentCycle = BillingCyclePricing.normalize(current.getBillingCycle());
+        if (targetCycle.equals(currentCycle)) throw new ValidationException("This billing cycle is already active");
+        BigDecimal targetPrice = priceForCycle(current.getVersion(), targetCycle);
+        LocalDate scheduledDate = current.getNextRenewalDate();
+        if (scheduledDate == null || !scheduledDate.isAfter(LocalDate.now())) {
+            throw new ValidationException("The current subscription has no valid renewal date for a billing-cycle change");
+        }
+        var existing = pendingTransitionRepository.findPendingBillingCycleChangeByOwnerSubscriptionId(current.getOwnerSubscriptionId());
+        if (existing.isPresent()) {
+            SubscriptionPendingTransition transition = existing.get();
+            if ("PENDING".equals(transition.getStatus())) {
+                throw new ValidationException("A paid billing-cycle change is already scheduled for " + transition.getScheduledDate());
+            }
+            if (!targetCycle.equals(transition.getToBillingCycle())) {
+                throw new ValidationException("A billing-cycle change is already awaiting payment. Complete or cancel it before choosing another cycle.");
+            }
+            return BillingCycleChangeResult.builder().pendingTransitionId(transition.getTransitionId())
+                    .subscriptionId(current.getOwnerSubscriptionId()).fromBillingCycle(currentCycle).toBillingCycle(targetCycle)
+                    .scheduledDate(scheduledDate).chargeAmount(targetPrice).build();
+        }
+        SubscriptionPendingTransition transition = pendingTransitionRepository.save(SubscriptionPendingTransition.builder()
+                .ownerSubscription(current).owner(current.getOwner()).transitionType("BILLING_CYCLE_CHANGE")
+                .fromVersion(current.getVersion()).toVersion(current.getVersion()).fromBillingCycle(currentCycle)
+                .toBillingCycle(targetCycle).scheduledDate(scheduledDate).status("PENDING_PAYMENT")
+                .reason("Requested by owner").build());
+        auditService.logTransition(current.getOwnerSubscriptionId(), ownerId, "BILLING_CYCLE_CHANGE_PAYMENT_PENDING",
+                current.getVersion().getVersionId(), current.getVersion().getVersionId(),
+                priceForCycle(current.getVersion(), currentCycle), targetPrice, targetPrice,
+                currentCycle + " to " + targetCycle + " effective " + scheduledDate, "OWNER");
+        return BillingCycleChangeResult.builder().pendingTransitionId(transition.getTransitionId())
+                .subscriptionId(current.getOwnerSubscriptionId()).fromBillingCycle(currentCycle).toBillingCycle(targetCycle)
+                .scheduledDate(scheduledDate).chargeAmount(targetPrice).build();
+    }
+
+    /** Called only after gateway signature validation; period ownership remains unchanged until renewal. */
+    public void completePaidBillingCycleChange(UUID ownerId, UUID transitionId, BigDecimal paidAmount, String paymentReference) {
+        SubscriptionPendingTransition transition = pendingTransitionRepository.findById(transitionId)
+                .orElseThrow(() -> new NotFoundException("Billing-cycle transition not found"));
+        if (!transition.getOwner().getUserId().equals(ownerId) || !"BILLING_CYCLE_CHANGE".equals(transition.getTransitionType())
+                || !"PENDING_PAYMENT".equals(transition.getStatus())) {
+            throw new ValidationException("This billing-cycle change is no longer awaiting payment");
+        }
+        transition.setStatus("PENDING");
+        pendingTransitionRepository.save(transition);
+        OwnerSubscription subscription = transition.getOwnerSubscription();
+        auditService.logTransition(subscription.getOwnerSubscriptionId(), ownerId, "BILLING_CYCLE_CHANGE_SCHEDULED",
+                subscription.getVersion().getVersionId(), subscription.getVersion().getVersionId(), subscription.getPricePaid(), paidAmount,
+                paidAmount, transition.getFromBillingCycle() + " to " + transition.getToBillingCycle()
+                        + " paid; effective " + transition.getScheduledDate() + " (payment: " + paymentReference + ")", "PAYMENT_GATEWAY");
+    }
+
     public void cancelPendingDowngrade(UUID ownerId, UUID transitionId, String reason) {
         SubscriptionPendingTransition transition = pendingTransitionRepository.findById(transitionId)
                 .orElseThrow(() -> new NotFoundException("Pending transition not found"));
         if (!transition.getOwner().getUserId().equals(ownerId)) throw new ValidationException("This pending transition does not belong to the current owner");
-        if (!"DOWNGRADE".equals(transition.getTransitionType()) || !"PENDING".equals(transition.getStatus())) {
-            throw new ValidationException("Only a pending downgrade can be cancelled");
+        if (!("DOWNGRADE".equals(transition.getTransitionType()) || "BILLING_CYCLE_CHANGE".equals(transition.getTransitionType()))
+                || !"PENDING".equals(transition.getStatus())) {
+            throw new ValidationException("Only a pending subscription change can be cancelled");
         }
         transition.setStatus("CANCELLED");
         transition.setReason(normalizeReason(reason));
@@ -280,5 +339,9 @@ public class SubscriptionTransitionService {
     }
     @Data @Builder public static class PendDowngradeResult {
         private UUID pendingTransitionId; private UUID fromVersionId; private UUID toVersionId; private LocalDate scheduledDate; private LocalDateTime createdAt;
+    }
+    @Data @Builder public static class BillingCycleChangeResult {
+        private UUID pendingTransitionId; private UUID subscriptionId; private String fromBillingCycle; private String toBillingCycle;
+        private LocalDate scheduledDate; private BigDecimal chargeAmount;
     }
 }

@@ -8,7 +8,7 @@ This repository contains a full-stack hostel management application with:
 ## Tech Stack
 
 - Frontend: React 18, Vite, Tailwind CSS, Axios, React Router
-- Backend: Java 17, Spring Boot 3, Spring Security, Spring Data JPA
+- Backend: Java 21, Spring Boot 3, Spring Security, Spring Data JPA
 - Databases: PostgreSQL and MongoDB
 
 ## Repository Structure
@@ -29,7 +29,7 @@ Install the following before running the project:
 
 - Node.js 18+ recommended
 - npm 9+ recommended
-- Java 17
+- Java 21
 - Maven 3.9+ or use the included Maven wrapper
 - PostgreSQL 14+ recommended
 - MongoDB 6+ recommended

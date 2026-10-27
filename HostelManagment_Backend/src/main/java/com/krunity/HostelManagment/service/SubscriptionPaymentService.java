@@ -43,6 +43,7 @@ public class SubscriptionPaymentService {
     private final SubscriptionPaymentRepository subscriptionPaymentRepository;
     private final SubscriptionInvoiceRepository subscriptionInvoiceRepository;
     private final OwnerSubscriptionEntitlementService entitlementService;
+    private final AutoRenewalService autoRenewalService;
     private SubscriptionPlanVersionRepository subscriptionPlanVersionRepository;
 
     public SubscriptionPaymentService(
@@ -56,7 +57,8 @@ public class SubscriptionPaymentService {
             UserRepository userRepository,
             SubscriptionPaymentRepository subscriptionPaymentRepository,
             SubscriptionInvoiceRepository subscriptionInvoiceRepository,
-            OwnerSubscriptionEntitlementService entitlementService
+            OwnerSubscriptionEntitlementService entitlementService,
+            AutoRenewalService autoRenewalService
     ) {
         this.subscriptionRepository = subscriptionRepository;
         this.versionRepository = versionRepository;
@@ -69,6 +71,7 @@ public class SubscriptionPaymentService {
         this.subscriptionPaymentRepository = subscriptionPaymentRepository;
         this.subscriptionInvoiceRepository = subscriptionInvoiceRepository;
         this.entitlementService = entitlementService;
+        this.autoRenewalService = autoRenewalService;
         this.subscriptionPlanVersionRepository = versionRepository;
     }
 
@@ -160,6 +163,31 @@ public class SubscriptionPaymentService {
                     }
                     return payment;
                 });
+    }
+
+    public Optional<SubscriptionPayment> findOpenBillingCycleChangePaymentAttempt(UUID ownerId, UUID transitionId) {
+        return subscriptionPaymentRepository.findByTransitionIdAndStatus(transitionId, PaymentStatus.PENDING)
+                .map(payment -> {
+                    if (!"BILLING_CYCLE_CHANGE".equals(payment.getPaymentPurpose())
+                            || !payment.getOwnerSubscription().getOwner().getUserId().equals(ownerId)) {
+                        throw new IllegalArgumentException("This payment order does not belong to the current owner");
+                    }
+                    return payment;
+                });
+    }
+
+    public SubscriptionPayment createBillingCycleChangePaymentAttempt(UUID ownerId, UUID subscriptionId,
+            String targetBillingCycle, BigDecimal amount, String providerOrderId, String paymentMethod, UUID transitionId) {
+        OwnerSubscription subscription = subscriptionRepository.findByOwnerSubscriptionIdAndOwner_UserId(subscriptionId, ownerId)
+                .orElseThrow(() -> new NotFoundException("Active subscription not found for billing-cycle payment"));
+        LocalDate start = subscription.getNextRenewalDate();
+        if (start == null) throw new IllegalStateException("Subscription has no renewal date");
+        return subscriptionPaymentRepository.save(SubscriptionPayment.builder().ownerSubscription(subscription)
+                .version(subscription.getVersion()).plan(subscription.getVersion().getPlan()).amount(amount).currency("INR")
+                .billingCycle(targetBillingCycle).billingPeriodStart(start)
+                .billingPeriodEnd(BillingCyclePricing.nextRenewalDate(start, targetBillingCycle).minusDays(1)).dueDate(start)
+                .status(PaymentStatus.PENDING).paymentMethod(paymentMethod).providerOrderId(providerOrderId)
+                .paymentPurpose("BILLING_CYCLE_CHANGE").transitionId(transitionId).build());
     }
 
     /**
@@ -278,8 +306,10 @@ public class SubscriptionPaymentService {
         OwnerSubscription subscription = "UPGRADE".equals(payment.getPaymentPurpose())
                 ? transitionService.completePaidUpgrade(payment.getOwnerSubscription().getOwner().getUserId(),
                         payment.getTransitionId(), payment.getAmount(), paymentId)
+                : "BILLING_CYCLE_CHANGE".equals(payment.getPaymentPurpose())
+                ? completePaidBillingCycleChange(payment, paymentId)
                 : activateSubscription(payment.getOwnerSubscription(), payment.getVersion(), payment.getAmount(), payment.getBillingCycle());
-        if (!"UPGRADE".equals(payment.getPaymentPurpose())) {
+        if (!"UPGRADE".equals(payment.getPaymentPurpose()) && !"BILLING_CYCLE_CHANGE".equals(payment.getPaymentPurpose())) {
             entitlementService.replaceEntitlements(subscription, payment.getVersion());
         }
         payment.setOwnerSubscription(subscription);
@@ -289,13 +319,22 @@ public class SubscriptionPaymentService {
         subscriptionPaymentRepository.save(payment);
         createPaidInvoice(payment, subscription);
 
-        if (!"UPGRADE".equals(payment.getPaymentPurpose())) {
+        if (!"UPGRADE".equals(payment.getPaymentPurpose()) && !"BILLING_CYCLE_CHANGE".equals(payment.getPaymentPurpose())) {
             auditService.logTransition(
                     subscription.getOwnerSubscriptionId(), subscription.getOwner().getUserId(), "ACTIVATED_AFTER_PAYMENT",
                     null, payment.getVersion().getVersionId(), null, payment.getAmount(), null,
                     "Payment received via gateway: " + paymentId, "PAYMENT_GATEWAY"
             );
         }
+        return subscription;
+    }
+
+    private OwnerSubscription completePaidBillingCycleChange(SubscriptionPayment payment, String paymentId) {
+        OwnerSubscription subscription = payment.getOwnerSubscription();
+        // Stop the old mandate immediately after verified payment, not at the boundary, so it
+        // cannot independently debit the old frequency alongside this prepaid new period.
+        autoRenewalService.prepareForBillingCycleChange(subscription);
+        transitionService.completePaidBillingCycleChange(subscription.getOwner().getUserId(), payment.getTransitionId(), payment.getAmount(), paymentId);
         return subscription;
     }
 
@@ -313,12 +352,13 @@ public class SubscriptionPaymentService {
         if (payment.getStatus() == PaymentStatus.COMPLETED) {
             return;
         }
-        if ("UPGRADE".equals(payment.getPaymentPurpose()) && payment.getStatus() == PaymentStatus.PENDING) {
+        if (("UPGRADE".equals(payment.getPaymentPurpose()) || "BILLING_CYCLE_CHANGE".equals(payment.getPaymentPurpose()))
+                && payment.getStatus() == PaymentStatus.PENDING) {
             // Razorpay orders support another payment attempt; preserve this order to avoid duplicate charges.
             payment.setFailedAt(LocalDateTime.now());
             payment.setFailureReason(reason == null || reason.isBlank() ? "Payment was not completed" : reason);
             subscriptionPaymentRepository.save(payment);
-            logPaymentFailure(payment, reason, "UPGRADE_PAYMENT_FAILED");
+            logPaymentFailure(payment, reason, payment.getPaymentPurpose() + "_PAYMENT_FAILED");
             return;
         }
         markPaymentFailed(payment, reason);

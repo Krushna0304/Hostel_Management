@@ -130,6 +130,11 @@ export const cancelPendingDowngrade = async (transitionId, reason) => {
   return response.data
 }
 
+export const changeBillingCycle = async (targetBillingCycle) => {
+  const response = await apiClient.post(`${API_BASE_URL}/billing-cycle-change`, { targetBillingCycle })
+  return response.data
+}
+
 /**
  * Get payment history
  * @param {Object} params - Query parameters (page, size, etc.)
@@ -207,6 +212,7 @@ const ownerSubscriptionService = {
   getChangeOptions,
   getPendingTransitions,
   cancelPendingDowngrade,
+  changeBillingCycle,
   getPaymentHistory,
   getInvoices,
   downloadInvoice,

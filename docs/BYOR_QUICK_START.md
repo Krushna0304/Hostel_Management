@@ -6,7 +6,7 @@ This guide will help you set up and test the "Bring Your Own Razorpay" feature l
 
 ## Prerequisites
 
-- Java 17+
+- Java 21
 - PostgreSQL database
 - Maven
 - Razorpay test account (get from https://razorpay.com)
@@ -422,5 +422,4 @@ For issues or questions:
 ---
 
 **Happy Testing! 🚀**
-
 

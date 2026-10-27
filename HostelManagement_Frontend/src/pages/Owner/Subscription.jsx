@@ -17,6 +17,7 @@ import SubscriptionStatusCard from '../../components/Owner/SubscriptionStatusCar
 import UsageCard from '../../components/Owner/UsageCard'
 import PlanDetailsCard from '../../components/Owner/PlanDetailsCard'
 import UpgradeDowngradeModal from '../../components/Owner/UpgradeDowngradeModal'
+import BillingCycleChangeModal from '../../components/Owner/BillingCycleChangeModal'
 import PaymentHistoryTable from '../../components/Owner/PaymentHistoryTable'
 import InvoicesTable from '../../components/Owner/InvoicesTable'
 import { loadRazorpay } from '../../utils/razorpayLoader'
@@ -41,6 +42,7 @@ const Subscription = () => {
   // Modal states
   const [showUpgradeModal, setShowUpgradeModal] = useState(false)
   const [showDowngradeModal, setShowDowngradeModal] = useState(false)
+  const [showBillingCycleModal, setShowBillingCycleModal] = useState(false)
   const [upgradeVersionToResume, setUpgradeVersionToResume] = useState('')
 
   // Refresh trigger
@@ -130,7 +132,7 @@ const Subscription = () => {
       setError(null)
       const response = await ownerSubscriptionService.cancelPendingDowngrade(transitionId, 'Cancelled by owner')
       if (!response.success) throw new Error(response.message || 'Unable to cancel the scheduled downgrade.')
-      setSuccess('Scheduled downgrade cancelled. Your current plan will continue.')
+      setSuccess('Scheduled subscription change cancelled. Your current subscription will continue.')
       setRefreshTrigger((prev) => prev + 1)
     } catch (requestError) {
       setError(requestError.response?.data?.message || requestError.message || 'Unable to cancel the scheduled downgrade.')
@@ -342,6 +344,9 @@ const Subscription = () => {
                     variant="secondary"
                   />
                 )}
+                {summary?.status === 'ACTIVE' && (
+                  <Button label="Change billing cycle" onClick={() => setShowBillingCycleModal(true)} variant="secondary" />
+                )}
                 {!changeAvailability.upgrade && !changeAvailability.downgrade && summary?.status !== 'EXPIRED' && (
                   <span className="text-sm text-slate-600">
                     No actions available for your current subscription status
@@ -379,6 +384,10 @@ const Subscription = () => {
             </Card>
           ))}
 
+          {pendingTransitions.filter((transition) => transition.transitionType === 'BILLING_CYCLE_CHANGE' && ['PENDING', 'PENDING_PAYMENT'].includes(transition.status)).map((transition) => (
+            <Card key={transition.transitionId}><CardContent className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between"><div><p className="font-semibold text-slate-950">{transition.toBillingCycle?.toLowerCase()} billing is {transition.status === 'PENDING' ? 'scheduled' : 'awaiting payment'}</p><p className="mt-1 text-sm text-slate-600">{transition.status === 'PENDING' ? `Your current billing cycle stays in place until ${new Date(transition.scheduledDate).toLocaleDateString()}.` : 'Use Change billing cycle to resume the existing secure checkout; no second order will be created.'}</p></div>{transition.status === 'PENDING' && <Button label="Cancel change" variant="secondary" onClick={() => handleCancelDowngrade(transition.transitionId)} />}</CardContent></Card>
+          ))}
+
           {/* Row 5: Payment History */}
           <PaymentHistoryTable />
 
@@ -414,6 +423,7 @@ const Subscription = () => {
           onSuccess={handleDowngradeSuccess}
         />
       )}
+      {showBillingCycleModal && <BillingCycleChangeModal subscription={subscription} onClose={() => setShowBillingCycleModal(false)} onSuccess={(message) => { setShowBillingCycleModal(false); setSuccess(message); setRefreshTrigger((value) => value + 1) }} />}
     </div>
   )
 }

@@ -1,10 +1,10 @@
 ﻿# Hostel Management Backend
 
-Spring Boot 3 REST API for the Hostel Management System. The application targets Java 17 and uses Maven, PostgreSQL, and MongoDB.
+Spring Boot 3 REST API for the Hostel Management System. The application targets Java 21 and uses Maven, PostgreSQL, and MongoDB.
 
 ## Requirements
 
-- Java 17
+- Java 21
 - PostgreSQL and MongoDB
 - Use the included Maven Wrapper (`mvnw` / `mvnw.cmd`)
 

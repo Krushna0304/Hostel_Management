@@ -251,6 +251,37 @@ public class OwnerSubscriptionController {
         return ResponseEntity.ok(result);
     }
 
+    /** Starts (or resumes) the single payment-backed billing-cycle change for this subscription. */
+    @PostMapping("/billing-cycle-change")
+    @Transactional
+    public ResponseEntity<Map<String, Object>> changeBillingCycle(
+            @Valid @RequestBody SubscriptionTransitionDto.BillingCycleChangeRequest request) {
+        UUID ownerId = ApplicationContext.getUser().getUserId();
+        ensurePurchaseAllowed(ownerId);
+        SubscriptionTransitionService.BillingCycleChangeResult change = transitionService.beginBillingCycleChange(ownerId, request.getTargetBillingCycle());
+        var existing = subscriptionPaymentService.findOpenBillingCycleChangePaymentAttempt(ownerId, change.getPendingTransitionId());
+        long amountInPaise;
+        CreateOrderResponse order;
+        if (existing.isPresent()) {
+            var payment = existing.get();
+            amountInPaise = payment.getAmount().movePointRight(2).setScale(0, RoundingMode.HALF_UP).longValueExact();
+            order = paymentService.resumeSubscriptionPaymentOrder(payment.getProviderOrderId(), amountInPaise,
+                    payment.getCurrency(), "SUBC-" + change.getPendingTransitionId().toString().replace("-", ""));
+        } else {
+            amountInPaise = change.getChargeAmount().movePointRight(2).setScale(0, RoundingMode.HALF_UP).longValueExact();
+            order = paymentService.createSubscriptionPaymentOrderInPaise(amountInPaise, "INR", ownerId,
+                    subscriptionService.getActiveSubscription(ownerId).getVersion().getVersionId(), change.getPendingTransitionId());
+            subscriptionPaymentService.createBillingCycleChangePaymentAttempt(ownerId, change.getSubscriptionId(), change.getToBillingCycle(),
+                    BigDecimal.valueOf(amountInPaise, 2), order.getOrderId(), order.getProvider(), change.getPendingTransitionId());
+        }
+        SubscriptionTransitionDto.BillingCycleChangeResponse response = SubscriptionTransitionDto.BillingCycleChangeResponse.builder()
+                .pendingTransitionId(change.getPendingTransitionId()).fromBillingCycle(change.getFromBillingCycle())
+                .toBillingCycle(change.getToBillingCycle()).scheduledDate(change.getScheduledDate())
+                .chargeAmount(BigDecimal.valueOf(amountInPaise, 2)).paymentOrder(order)
+                .message("Complete payment to schedule the billing-cycle change.").build();
+        return ResponseEntity.ok(Map.of("success", true, "data", response, "timestamp", LocalDateTime.now()));
+    }
+
     /**
      * Request subscription downgrade to lower tier (scheduled for next cycle)
      * POST /api/owner/subscription/downgrade
@@ -316,6 +347,8 @@ public class OwnerSubscriptionController {
                         .scheduledDate(p.getScheduledDate())
                         .status(p.getStatus())
                         .reason(p.getReason())
+                        .fromBillingCycle(p.getFromBillingCycle())
+                        .toBillingCycle(p.getToBillingCycle())
                         .createdAt(p.getCreatedAt())
                         .build())
                 .collect(Collectors.toList());

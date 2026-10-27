@@ -312,6 +312,7 @@ public class OwnerSubscriptionService {
             
             planInfo = OwnerSubscriptionDto.PlanInfo.builder()
                     .planId(plan.getPlanId())
+                    .versionId(version.getVersionId())
                     .planName(plan.getPlanName())
                     .planSlug(plan.getPlanSlug())
                     .description(plan.getDescription())

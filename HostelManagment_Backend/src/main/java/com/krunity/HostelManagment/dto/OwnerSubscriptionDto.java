@@ -74,6 +74,7 @@ public class OwnerSubscriptionDto {
         private static final long serialVersionUID = 1L;
 
         private UUID planId;
+        private UUID versionId;
         private String planName;
         private String planSlug;
         private String description;

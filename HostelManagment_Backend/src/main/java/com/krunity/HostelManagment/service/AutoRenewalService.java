@@ -149,6 +149,30 @@ public class AutoRenewalService {
         audit(subscription, "AUTO_RENEW_DISABLED", "Owner cancelled recurring billing at the end of the current cycle");
     }
 
+    /** Stops the old mandate at its natural boundary before a paid frequency change takes effect. */
+    @Transactional
+    public void prepareForBillingCycleChange(OwnerSubscription subscription) {
+        if (!Boolean.TRUE.equals(subscription.getAutoRenew())) return;
+        if (subscription.getProviderSubscriptionId() == null) {
+            subscription.setAutoRenew(false);
+            subscription.setCancellationRequestedAt(java.time.LocalDateTime.now());
+            subscription.setCancellationReason("Billing cycle changed; enable auto-renewal for the new cycle after it takes effect");
+            return;
+        }
+        requireGatewayCredentials();
+        try {
+            JSONObject request = new JSONObject();
+            request.put("cancel_at_cycle_end", true);
+            client().subscriptions.cancel(subscription.getProviderSubscriptionId(), request);
+            subscription.setProviderSubscriptionStatus("cancel_scheduled");
+            subscription.setAutoRenew(false);
+            subscription.setCancellationRequestedAt(java.time.LocalDateTime.now());
+            subscription.setCancellationReason("Billing cycle changed; authorise a new mandate for future renewals");
+        } catch (Exception exception) {
+            throw new IllegalStateException("Unable to stop the previous auto-renewal mandate: " + exception.getMessage(), exception);
+        }
+    }
+
     /** Reconciles a signed Razorpay subscription event. It is idempotent by provider invoice ID. */
     @Transactional
     public void reconcileWebhook(String event, JSONObject subscriptionPayload, JSONObject paymentPayload, JSONObject invoicePayload) {

@@ -1,6 +1,6 @@
 {
   "project_type": "Spring Boot 3.5.9 backend + React 18 frontend, JWT-based auth, PostgreSQL + MongoDB hybrid",
-  "language": "Java 17 backend, JavaScript (React) frontend",
+  "language": "Java 21 backend, JavaScript (React) frontend",
   "build_system": "Maven (backend), Vite (frontend). ddl-auto=update for new entities, Flyway for altering existing tables",
   "test_framework": "JUnit 5 + Mockito + @SpringBootTest for backend, Vitest for frontend",
   "build_command": "cd HostelManagment_Backend && mvn clean install",

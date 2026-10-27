@@ -1,6 +1,6 @@
 {
   "project_type": "Spring Boot 3 monolith with JPA (PostgreSQL) and MongoDB",
-  "language": "Java 17",
+  "language": "Java 21",
   "build_system": "Maven 3.9+ with Maven wrapper (./mvnw or .\\mvnw.cmd on Windows)",
   "test_framework": "JUnit 5 with MockMvc for controller tests, Mockito for service tests",
   "build_command": "./mvnw clean package (or .\\mvnw.cmd clean package on Windows)",

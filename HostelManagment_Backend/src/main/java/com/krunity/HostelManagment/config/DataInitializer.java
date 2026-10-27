@@ -17,7 +17,7 @@ public class DataInitializer implements CommandLineRunner {
 
     @Override
     public void run(String... args) throws Exception {
-        //initializeRoles();
+        initializeRoles();
     }
 
     private void initializeRoles() {

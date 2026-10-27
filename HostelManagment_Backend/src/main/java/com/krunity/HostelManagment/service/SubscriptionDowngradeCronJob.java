@@ -136,10 +136,14 @@ public class SubscriptionDowngradeCronJob {
         }
 
         try {
-            // Get new version from transition
-            subscription.setVersion(transition.getToVersion());
-            subscription.setPricePaid(BillingCyclePricing.priceFor(
-                    transition.getToVersion(), subscription.getBillingCycle()));
+            boolean billingCycleChange = "BILLING_CYCLE_CHANGE".equals(transition.getTransitionType());
+            // A paid cycle change keeps the same plan; a downgrade replaces the plan at renewal.
+            if (billingCycleChange) {
+                subscription.setBillingCycle(transition.getToBillingCycle());
+            } else {
+                subscription.setVersion(transition.getToVersion());
+            }
+            subscription.setPricePaid(BillingCyclePricing.priceFor(subscription.getVersion(), subscription.getBillingCycle()));
 
             // Update billing period for next cycle
             LocalDate today = LocalDate.now();
@@ -155,18 +159,18 @@ public class SubscriptionDowngradeCronJob {
                      subscription.getOwnerSubscriptionId());
 
             // A downgrade must replace grants as well as the version, otherwise premium access survives.
-            transitionService.replaceEntitlements(subscription, transition.getToVersion());
+            if (!billingCycleChange) transitionService.replaceEntitlements(subscription, transition.getToVersion());
 
             // Log audit trail
             auditService.logTransition(
                     subscription.getOwnerSubscriptionId(),
                     subscription.getOwner().getUserId(),
-                    "DOWNGRADED",
+                    billingCycleChange ? "BILLING_CYCLE_CHANGED" : "DOWNGRADED",
                     transition.getFromVersion().getVersionId(),
                     transition.getToVersion().getVersionId(),
-                    transition.getFromVersion().getPriceMonthly(),
-                    transition.getToVersion().getPriceMonthly(),
-                    null,  // No pro-ration on downgrade
+                    BillingCyclePricing.priceFor(transition.getFromVersion(), billingCycleChange ? transition.getFromBillingCycle() : subscription.getBillingCycle()),
+                    BillingCyclePricing.priceFor(transition.getToVersion(), subscription.getBillingCycle()),
+                    billingCycleChange ? subscription.getPricePaid() : null,
                     transition.getReason(),
                     "SYSTEM"  // System-triggered, not user/admin
             );

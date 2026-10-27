@@ -140,7 +140,28 @@ public class SubscriptionTransitionDto {
         private LocalDate scheduledDate;
         private String status;
         private String reason;
+        private String fromBillingCycle;
+        private String toBillingCycle;
+        private BigDecimal chargeAmount;
         private LocalDateTime createdAt;
+    }
+
+    /** Request to move the current plan to another available billing frequency. */
+    @Data @Builder @NoArgsConstructor @AllArgsConstructor
+    public static class BillingCycleChangeRequest implements Serializable {
+        @NotNull(message = "Billing cycle is required")
+        private String targetBillingCycle;
+    }
+
+    @Data @Builder @NoArgsConstructor @AllArgsConstructor
+    public static class BillingCycleChangeResponse implements Serializable {
+        private UUID pendingTransitionId;
+        private String fromBillingCycle;
+        private String toBillingCycle;
+        private LocalDate scheduledDate;
+        private BigDecimal chargeAmount;
+        private CreateOrderResponse paymentOrder;
+        private String message;
     }
 
     /** A plan-version that is eligible for a specific owner transition. */

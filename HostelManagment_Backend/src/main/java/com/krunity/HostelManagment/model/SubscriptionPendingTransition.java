@@ -109,6 +109,13 @@ public class SubscriptionPendingTransition {
     @Column(name = "reason", columnDefinition = "TEXT")
     private String reason;
 
+    /** Populated for a billing-frequency transition; null for a plan-only transition. */
+    @Column(name = "from_billing_cycle", length = 20)
+    private String fromBillingCycle;
+
+    @Column(name = "to_billing_cycle", length = 20)
+    private String toBillingCycle;
+
     /**
      * Timestamp when transition was applied (null if not yet applied)
      */

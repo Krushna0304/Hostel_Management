@@ -320,7 +320,7 @@ Project Root/
 ## 🚀 Deployment Ready
 
 ### Prerequisites
-- Java 17+ (for backend)
+- Java 21 (for backend)
 - Spring Boot 3.x
 - Node.js 18+ (for frontend)
 - MySQL database
@@ -373,7 +373,7 @@ These are enhancements that can be added in future versions.
 - **Implementation Version**: 1.0.0
 - **Release Date**: September 27, 2026
 - **Compatibility**: Admin Dashboard 1.0+
-- **Java Target**: Java 17+
+- **Java Target**: Java 21
 - **Node Target**: Node.js 18+
 - **Browser Support**: All modern browsers (Chrome, Firefox, Safari, Edge)
 
@@ -458,5 +458,4 @@ The Admin Owners module has been successfully implemented with:
 **Report Generated**: September 27, 2026  
 **Prepared By**: Kiro AI Development Environment  
 **Next Review**: After first deployment to staging
-
 
