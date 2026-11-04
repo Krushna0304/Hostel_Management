@@ -340,6 +340,22 @@ public class PaymentService {
         return response;
     }
 
+    /** Refunds the complete, unused payment for a cancelled future subscription transition. */
+    public RefundResponse refundSubscriptionTransitionPayment(SubscriptionPayment payment, String reason) {
+        if (payment == null || payment.getStatus() != PaymentStatus.COMPLETED || payment.getPaymentReference() == null) {
+            throw new IllegalStateException("Only a completed subscription transition payment can be refunded");
+        }
+        RefundRequest request = RefundRequest.builder()
+                .paymentId(payment.getPaymentReference())
+                .amount(payment.getAmount().movePointRight(2).longValueExact())
+                .reason(reason)
+                .build();
+        RefundResponse response = defaultPaymentGateway.refund(request);
+        payment.setStatus(PaymentStatus.REFUNDED);
+        subscriptionPaymentRepository.save(payment);
+        return response;
+    }
+
     /**
      * Initiates a refund for a payment using owner-specific credentials.
      */

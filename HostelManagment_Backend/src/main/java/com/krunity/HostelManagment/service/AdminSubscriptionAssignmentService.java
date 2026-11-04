@@ -112,7 +112,7 @@ public class AdminSubscriptionAssignmentService {
                 .currentBillingPeriodStart(today)
                 .currentBillingPeriodEnd(nextRenewal.minusDays(1))
                 .nextRenewalDate(nextRenewal)
-                .autoRenew(true)
+                .autoRenew(false)
                 .isActive(true)
                 .build();
 

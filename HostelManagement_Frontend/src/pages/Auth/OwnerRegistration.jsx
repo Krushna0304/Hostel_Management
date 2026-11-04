@@ -243,7 +243,19 @@ const SubscriptionCheckout = ({ billingCycle, paymentToken, plan, versionId }) =
         prefill: { contact: '' },
         theme: { color: '#0284c7' },
       })
-      checkout.on('payment.failed', () => setApiError('Payment was not completed. You can try again.'))
+      checkout.on('payment.failed', async (response) => {
+        const reason = response?.error?.description || 'Payment was not completed.'
+        try {
+          await subscriptionService.recordPaymentFailure({
+            orderId: orderData.orderId,
+            reason,
+            paymentId: response?.error?.metadata?.payment_id || response?.error?.payment_id,
+          }, paymentToken)
+        } catch (failureError) {
+          console.error('Unable to record subscription payment failure:', failureError)
+        }
+        setApiError(`${reason} You can try again.`)
+      })
       checkout.open()
     } catch (error) {
       setApiError(error.response?.data?.message || error.message || 'Failed to create payment order.')

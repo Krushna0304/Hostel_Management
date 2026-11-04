@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ownerSubscriptionService } from '../../services/ownerSubscriptionService'
+import subscriptionService from '../../services/subscriptionService'
 import {
   Alert,
   Badge,
@@ -43,10 +44,16 @@ const Subscription = () => {
   const [showUpgradeModal, setShowUpgradeModal] = useState(false)
   const [showDowngradeModal, setShowDowngradeModal] = useState(false)
   const [showBillingCycleModal, setShowBillingCycleModal] = useState(false)
+  const [billingCycleToResume, setBillingCycleToResume] = useState('')
   const [upgradeVersionToResume, setUpgradeVersionToResume] = useState('')
+  const [upgradePlanNameToResume, setUpgradePlanNameToResume] = useState('')
 
   // Refresh trigger
   const [refreshTrigger, setRefreshTrigger] = useState(0)
+
+  const hasPendingUpgrade = pendingTransitions.some(
+    (transition) => transition.transitionType === 'UPGRADE' && ['PENDING', 'PENDING_PAYMENT'].includes(transition.status),
+  )
 
   // Load subscription data on mount and when refresh triggered
   useEffect(() => {
@@ -113,6 +120,7 @@ const Subscription = () => {
     setSuccess(message)
     setShowUpgradeModal(false)
     setUpgradeVersionToResume('')
+    setUpgradePlanNameToResume('')
     setRefreshTrigger((prev) => prev + 1)
     setTimeout(() => setSuccess(null), 3000)
   }
@@ -127,15 +135,66 @@ const Subscription = () => {
     setTimeout(() => setSuccess(null), 3000)
   }
 
-  const handleCancelDowngrade = async (transitionId) => {
+  const handleCancelPendingTransition = async (transitionId) => {
     try {
       setError(null)
       const response = await ownerSubscriptionService.cancelPendingDowngrade(transitionId, 'Cancelled by owner')
-      if (!response.success) throw new Error(response.message || 'Unable to cancel the scheduled downgrade.')
-      setSuccess('Scheduled subscription change cancelled. Your current subscription will continue.')
+      if (!response.success) throw new Error(response.message || 'Unable to cancel the pending subscription change.')
+      setSuccess('Pending subscription change cancelled. Your current subscription will continue.')
       setRefreshTrigger((prev) => prev + 1)
     } catch (requestError) {
-      setError(requestError.response?.data?.message || requestError.message || 'Unable to cancel the scheduled downgrade.')
+      setError(requestError.response?.data?.message || requestError.message || 'Unable to cancel the pending subscription change.')
+    }
+  }
+
+  const handleConfirmPendingTransition = async (transition) => {
+    try {
+      setError(null)
+      const response = await ownerSubscriptionService.confirmPendingTransition(transition.transitionId)
+      const checkoutOrder = response.data?.paymentOrder
+      if (!response.success || !checkoutOrder?.orderId) throw new Error(response.message || 'Unable to start secure checkout.')
+      await loadRazorpay()
+      await new Promise((resolve, reject) => {
+        let settled = false
+        const checkout = new window.Razorpay({
+          key: checkoutOrder.providerKey || import.meta.env.VITE_RAZORPAY_KEY_ID,
+          amount: checkoutOrder.amount,
+          currency: checkoutOrder.currency || 'INR',
+          order_id: checkoutOrder.orderId,
+          name: 'Krunity',
+          description: 'Prepay scheduled subscription change',
+          handler: async (payment) => {
+            if (settled) return
+            settled = true
+            try {
+              const verification = await subscriptionService.verifyPayment({
+                orderId: checkoutOrder.orderId,
+                paymentId: payment.razorpay_payment_id,
+                signature: payment.razorpay_signature,
+                versionId: response.data.toVersionId,
+                billingCycle: response.data.billingCycle,
+              })
+              if (!verification.data?.data?.verified) throw new Error('Payment verification failed.')
+              resolve()
+            } catch (verificationError) { reject(verificationError) }
+          },
+          modal: { ondismiss: () => !settled && reject(new Error('Checkout was closed. You can resume payment when ready.')) },
+          theme: { color: '#0284c7' },
+        })
+        checkout.on('payment.failed', async (failure) => {
+          if (settled) return
+          settled = true
+          const reason = failure?.error?.description || 'Payment was not completed.'
+          try { await subscriptionService.recordPaymentFailure({ orderId: checkoutOrder.orderId, reason }) } catch (_) { /* order stays resumable */ }
+          reject(new Error(reason))
+        })
+        checkout.open()
+      })
+      setSuccess('Payment verified. Your change is locked and will take effect at the next renewal.')
+      setRefreshTrigger((prev) => prev + 1)
+    } catch (requestError) {
+      setError(requestError.response?.data?.message || requestError.message || 'Unable to confirm the pending subscription change.')
+      setRefreshTrigger((prev) => prev + 1)
     }
   }
 
@@ -144,8 +203,11 @@ const Subscription = () => {
       setAutoRenewProcessing(true)
       setError(null)
       if (subscription.autoRenew) {
-        await ownerSubscriptionService.disableAutoRenewal()
-        setSuccess('Auto-renewal is off. Your subscription remains active until the current period ends.')
+        const response = await ownerSubscriptionService.disableAutoRenewal()
+        if (!response.success || !response.data?.mandateCancelled) {
+          throw new Error(response.message || 'Razorpay did not confirm cancellation of the auto-renewal mandate.')
+        }
+        setSuccess(`Auto-renewal mandate cancelled in Razorpay (${response.data.providerStatus}). Your subscription remains active until the current period ends.`)
         setRefreshTrigger((value) => value + 1)
         return
       }
@@ -199,13 +261,20 @@ const Subscription = () => {
   const handleUpgradeClick = () => {
     if (summary?.canUpgrade && changeAvailability.upgrade) {
       setUpgradeVersionToResume('')
+      setUpgradePlanNameToResume('')
       setShowUpgradeModal(true)
     }
   }
 
-  const handleResumeUpgrade = (targetVersionId) => {
-    setUpgradeVersionToResume(targetVersionId)
+  const handleResumeUpgrade = (transition) => {
+    setUpgradeVersionToResume(transition.toVersionId)
+    setUpgradePlanNameToResume(transition.toPlanName || '')
     setShowUpgradeModal(true)
+  }
+
+  const handleResumeBillingCycleChange = (billingCycle) => {
+    setBillingCycleToResume(billingCycle)
+    setShowBillingCycleModal(true)
   }
 
   /**
@@ -322,7 +391,7 @@ const Subscription = () => {
                     variant="primary"
                   />
                 )}
-                {subscription.endDate && (
+                {subscription.endDate && summary?.status === 'ACTIVE' && (
                   <Button
                     label={subscription.autoRenew ? 'Turn off auto-renewal' : 'Turn on auto-renewal'}
                     onClick={handleAutoRenewal}
@@ -344,7 +413,7 @@ const Subscription = () => {
                     variant="secondary"
                   />
                 )}
-                {summary?.status === 'ACTIVE' && (
+                {summary?.status === 'ACTIVE' && !hasPendingUpgrade && (
                   <Button label="Change billing cycle" onClick={() => setShowBillingCycleModal(true)} variant="secondary" />
                 )}
                 {!changeAvailability.upgrade && !changeAvailability.downgrade && summary?.status !== 'EXPIRED' && (
@@ -356,36 +425,50 @@ const Subscription = () => {
             </CardContent>
           </Card>
 
-          {pendingTransitions.filter((transition) => transition.transitionType === 'DOWNGRADE' && transition.status === 'PENDING').map((transition) => (
+          {pendingTransitions.filter((transition) => transition.transitionType === 'DOWNGRADE' && ['PENDING', 'PENDING_PAYMENT'].includes(transition.status)).map((transition) => (
             <Card key={transition.transitionId}>
               <CardContent className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                 <div>
-                  <p className="font-semibold text-slate-950">Downgrade to {transition.toPlanName} is scheduled</p>
+                  <p className="font-semibold text-slate-950">Downgrade to {transition.toPlanName} ({transition.toBillingCycle}) is {transition.status === 'PENDING' ? 'scheduled' : 'awaiting payment'}</p>
                   <p className="mt-1 text-sm text-slate-600">
-                    Your current plan stays active until {new Date(transition.scheduledDate).toLocaleDateString()}.
+                    {transition.status === 'PENDING'
+                      ? `Your current plan stays active until ${new Date(transition.scheduledDate).toLocaleDateString()}.`
+                      : 'Complete or cancel this checkout before requesting another subscription change.'}
                   </p>
                 </div>
-                <Button label="Cancel downgrade" variant="secondary" onClick={() => handleCancelDowngrade(transition.transitionId)} />
+                <div className="flex flex-wrap gap-3">
+                  {!transition.isConfirmed && <Button label={transition.status === 'PENDING_PAYMENT' ? 'Resume payment' : 'Confirm & pay'} variant="primary" onClick={() => handleConfirmPendingTransition(transition)} />}
+                  {!transition.isConfirmed && <Button label="Cancel downgrade" variant="secondary" onClick={() => handleCancelPendingTransition(transition.transitionId)} />}
+                </div>
               </CardContent>
             </Card>
           ))}
 
-          {pendingTransitions.filter((transition) => transition.transitionType === 'UPGRADE' && transition.status === 'PENDING_PAYMENT').map((transition) => (
+          {pendingTransitions.filter((transition) => transition.transitionType === 'UPGRADE' && ['PENDING', 'PENDING_PAYMENT'].includes(transition.status)).map((transition) => (
             <Card key={transition.transitionId}>
               <CardContent className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                 <div>
-                  <p className="font-semibold text-slate-950">Upgrade to {transition.toPlanName} is awaiting payment</p>
+                  <p className="font-semibold text-slate-950">Upgrade to {transition.toPlanName} {transition.toBillingCycle} is {transition.status === 'PENDING' ? 'scheduled' : 'awaiting payment'}</p>
                   <p className="mt-1 text-sm text-slate-600">
-                    Your current plan remains active. Resume the existing checkout to complete the upgrade without creating another payment order.
+                    {transition.status === 'PENDING'
+                      ? `Your current plan stays active until ${new Date(transition.scheduledDate).toLocaleDateString()}.`
+                      : 'Your current plan remains active. Resume the existing checkout to complete the upgrade without creating another payment order.'}
                   </p>
                 </div>
-                <Button label="Resume checkout" variant="primary" onClick={() => handleResumeUpgrade(transition.toVersionId)} />
+                <div className="flex flex-wrap gap-3">
+                  {transition.status === 'PENDING_PAYMENT' && <Button label="Resume checkout" variant="primary" onClick={() => handleResumeUpgrade(transition)} />}
+                  <Button label="Cancel upgrade" variant="secondary" onClick={() => handleCancelPendingTransition(transition.transitionId)} />
+                </div>
               </CardContent>
             </Card>
           ))}
 
           {pendingTransitions.filter((transition) => transition.transitionType === 'BILLING_CYCLE_CHANGE' && ['PENDING', 'PENDING_PAYMENT'].includes(transition.status)).map((transition) => (
-            <Card key={transition.transitionId}><CardContent className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between"><div><p className="font-semibold text-slate-950">{transition.toBillingCycle?.toLowerCase()} billing is {transition.status === 'PENDING' ? 'scheduled' : 'awaiting payment'}</p><p className="mt-1 text-sm text-slate-600">{transition.status === 'PENDING' ? `Your current billing cycle stays in place until ${new Date(transition.scheduledDate).toLocaleDateString()}.` : 'Use Change billing cycle to resume the existing secure checkout; no second order will be created.'}</p></div>{transition.status === 'PENDING' && <Button label="Cancel change" variant="secondary" onClick={() => handleCancelDowngrade(transition.transitionId)} />}</CardContent></Card>
+            <Card key={transition.transitionId}>
+            <CardContent className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <p className="font-semibold text-slate-950">{transition.toPlanName?.toLowerCase()} ({transition.toBillingCycle?.toLowerCase()}) billing is the {transition.status === 'PENDING' ? 'scheduled' : 'awaiting payment'}</p>
+              <p className="mt-1 text-sm text-slate-600">{transition.isConfirmed ? `Payment received. This change is locked and will apply on ${new Date(transition.scheduledDate).toLocaleDateString()}.` : transition.status === 'PENDING' ? `Your current billing cycle stays in place until ${new Date(transition.scheduledDate).toLocaleDateString()}.` : 'Complete or cancel this checkout before requesting another subscription change.'}</p></div><div className="flex flex-wrap gap-3">{!transition.isConfirmed && <Button label={transition.status === 'PENDING_PAYMENT' ? 'Resume payment' : 'Confirm & pay'} variant="primary" onClick={() => handleConfirmPendingTransition(transition)} />}{!transition.isConfirmed && <Button label="Cancel change" variant="secondary" onClick={() => handleCancelPendingTransition(transition.transitionId)} />}</div></CardContent></Card>
           ))}
 
           {/* Row 5: Payment History */}
@@ -410,7 +493,8 @@ const Subscription = () => {
           currentPlan={subscription?.plan}
           billingCycle={subscription?.billingCycle}
           initialVersionId={upgradeVersionToResume}
-          onClose={() => { setShowUpgradeModal(false); setUpgradeVersionToResume('') }}
+          initialVersionName={upgradePlanNameToResume}
+          onClose={() => { setShowUpgradeModal(false); setUpgradeVersionToResume(''); setUpgradePlanNameToResume('') }}
           onSuccess={handleUpgradeSuccess}
         />
       )}
@@ -423,7 +507,7 @@ const Subscription = () => {
           onSuccess={handleDowngradeSuccess}
         />
       )}
-      {showBillingCycleModal && <BillingCycleChangeModal subscription={subscription} onClose={() => setShowBillingCycleModal(false)} onSuccess={(message) => { setShowBillingCycleModal(false); setSuccess(message); setRefreshTrigger((value) => value + 1) }} />}
+      {showBillingCycleModal && <BillingCycleChangeModal subscription={subscription} initialCycle={billingCycleToResume} resumePendingPayment={Boolean(billingCycleToResume)} onClose={() => { setShowBillingCycleModal(false); setBillingCycleToResume('') }} onSuccess={(message) => { setShowBillingCycleModal(false); setBillingCycleToResume(''); setSuccess(message); setRefreshTrigger((value) => value + 1) }} />}
     </div>
   )
 }

@@ -4,6 +4,8 @@ import com.krunity.HostelManagment.model.SubscriptionPendingTransition;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import jakarta.persistence.LockModeType;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDate;
@@ -19,11 +21,23 @@ import java.util.UUID;
 @Repository
 public interface SubscriptionPendingTransitionRepository extends JpaRepository<SubscriptionPendingTransition, UUID> {
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT t FROM SubscriptionPendingTransition t WHERE t.transitionId = :transitionId")
+    Optional<SubscriptionPendingTransition> findByIdForUpdate(@Param("transitionId") UUID transitionId);
+
     /**
      * Find pending transitions for an owner
      */
     @Query("SELECT spt FROM SubscriptionPendingTransition spt WHERE spt.owner.userId = :ownerId AND spt.status IN ('PENDING', 'PENDING_PAYMENT')")
     List<SubscriptionPendingTransition> findByOwnerIdAndStatus(@Param("ownerId") UUID ownerId);
+
+    @Query("SELECT t FROM SubscriptionPendingTransition t WHERE t.ownerSubscription.ownerSubscriptionId = :subscriptionId AND t.status IN ('PENDING', 'PENDING_PAYMENT')")
+    List<SubscriptionPendingTransition> findOpenByOwnerSubscriptionId(@Param("subscriptionId") UUID subscriptionId);
+
+    /** Locks the effective row so two browser requests cannot create conflicting transitions. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT t FROM SubscriptionPendingTransition t WHERE t.ownerSubscription.ownerSubscriptionId = :subscriptionId AND t.status IN ('PENDING', 'PENDING_PAYMENT')")
+    List<SubscriptionPendingTransition> findOpenByOwnerSubscriptionIdForUpdate(@Param("subscriptionId") UUID subscriptionId);
 
     /**
      * Find all pending transitions for an owner (including cancelled and applied)
@@ -34,7 +48,7 @@ public interface SubscriptionPendingTransitionRepository extends JpaRepository<S
     /**
      * Find pending transitions due for processing (scheduled date <= today)
      */
-    @Query("SELECT spt FROM SubscriptionPendingTransition spt WHERE spt.scheduledDate <= :date AND spt.status = 'PENDING'")
+    @Query("SELECT spt FROM SubscriptionPendingTransition spt WHERE spt.scheduledDate <= :date AND spt.status = 'PENDING' AND spt.isConfirmed = true")
     List<SubscriptionPendingTransition> findDueForProcessing(@Param("date") LocalDate date);
 
     /**

@@ -99,7 +99,12 @@ public class OwnerSubscription {
 
     @Column(name = "auto_renew", nullable = false)
     @Builder.Default
-    private Boolean autoRenew = true;
+    private Boolean autoRenew = false;
+
+    /** Prevents replacement/cancellation of a prepaid change until it is applied at renewal. */
+    @Column(name = "is_future_transition_exist", nullable = false, columnDefinition = "boolean default false")
+    @Builder.Default
+    private Boolean isFutureTransitionExist = false;
 
     /** Razorpay mandate subscription used for unattended renewals. */
     @Column(name = "provider_subscription_id", length = 100, unique = true)

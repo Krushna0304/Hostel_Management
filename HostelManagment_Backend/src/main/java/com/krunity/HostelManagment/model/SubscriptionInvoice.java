@@ -29,8 +29,8 @@ public class SubscriptionInvoice {
     @JoinColumn(name = "owner_subscription_id", nullable = false)
     private OwnerSubscription ownerSubscription;
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "payment_id")
+    @OneToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "payment_id",unique = true,nullable = false)
     private SubscriptionPayment payment;
 
     @Column(name = "invoice_number", length = 50, nullable = false, unique = true)

@@ -76,7 +76,11 @@ public class SubscriptionPaymentWebhookController {
         if ("payment.captured".equals(event)) {
             subscriptionPaymentService.completePaymentFromWebhook(orderId, payment.getString("id"));
         } else if ("payment.failed".equals(event)) {
-            subscriptionPaymentService.recordPaymentFailureFromWebhook(orderId, payment.optString("error_description", "Payment failed"));
+            subscriptionPaymentService.recordPaymentFailureFromWebhook(
+                    orderId,
+                    payment.optString("id", null),
+                    payment.optString("error_description", "Payment failed")
+            );
         }
         return ResponseEntity.ok().build();
     }

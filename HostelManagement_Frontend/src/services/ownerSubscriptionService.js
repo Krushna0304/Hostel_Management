@@ -130,8 +130,18 @@ export const cancelPendingDowngrade = async (transitionId, reason) => {
   return response.data
 }
 
+export const confirmPendingTransition = async (transitionId) => {
+  const response = await apiClient.post(`${API_BASE_URL}/pendingTransition/confirm/${transitionId}`)
+  return response.data
+}
+
 export const changeBillingCycle = async (targetBillingCycle) => {
-  const response = await apiClient.post(`${API_BASE_URL}/billing-cycle-change`, { targetBillingCycle })
+  const response = await apiClient.post(`${API_BASE_URL}/billing-cycle-change`, targetBillingCycle)
+  return response.data
+}
+
+export const getTransitionPreview = async (payload) => {
+  const response = await apiClient.post(`${API_BASE_URL}/transition-preview`, payload)
   return response.data
 }
 
@@ -212,7 +222,9 @@ const ownerSubscriptionService = {
   getChangeOptions,
   getPendingTransitions,
   cancelPendingDowngrade,
+  confirmPendingTransition,
   changeBillingCycle,
+  getTransitionPreview,
   getPaymentHistory,
   getInvoices,
   downloadInvoice,

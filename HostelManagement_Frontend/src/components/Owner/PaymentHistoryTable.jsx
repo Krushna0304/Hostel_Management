@@ -89,6 +89,11 @@ const PaymentHistoryTable = () => {
                       <span className={`inline-block rounded-full px-3 py-1 text-xs font-medium ${getStatusBadgeClass(payment.paymentStatus)}`}>
                         {payment.paymentStatus}
                       </span>
+                      {payment.paymentStatus === 'PENDING' && payment.failedAttemptCount > 0 && (
+                        <p className="mt-1 text-xs text-rose-600">
+                          {payment.failedAttemptCount} failed {payment.failedAttemptCount === 1 ? 'attempt' : 'attempts'}
+                        </p>
+                      )}
                     </td>
                     <td className="px-4 py-3 text-slate-950">{payment.paymentMethod || '—'}</td>
                     <td className="px-4 py-3 font-mono text-xs text-slate-600">

@@ -12,4 +12,7 @@ public class RecordSubscriptionPaymentFailureRequest {
 
     @Size(max = 1000, message = "Failure reason must not exceed 1000 characters")
     private String reason;
+
+    @Size(max = 100, message = "Payment ID must not exceed 100 characters")
+    private String paymentId;
 }

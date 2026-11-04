@@ -45,6 +45,8 @@ public class OwnerSubscriptionDto {
         private LocalDate currentBillingPeriodStart;
         private LocalDate currentBillingPeriodEnd;
         private LocalDate nextRenewalDate;
+        /** Null for free subscriptions; present for paid subscriptions eligible for recurring billing. */
+        private LocalDateTime endDate;
         private LocalDateTime trialStartedAt;
         private LocalDateTime trialEndsAt;
         private LocalDateTime gracePeriodEndsAt;

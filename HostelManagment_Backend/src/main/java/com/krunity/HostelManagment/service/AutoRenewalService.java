@@ -5,6 +5,8 @@ import com.krunity.HostelManagment.enums.PaymentStatus;
 import com.krunity.HostelManagment.enums.SubscriptionStatus;
 import com.krunity.HostelManagment.enums.InvoiceStatus;
 import com.krunity.HostelManagment.exception.NotFoundException;
+import com.krunity.HostelManagment.exception.UnauthorizedException;
+import com.krunity.HostelManagment.exception.ValidationException;
 import com.krunity.HostelManagment.model.OwnerSubscription;
 import com.krunity.HostelManagment.model.SubscriptionPayment;
 import com.krunity.HostelManagment.model.SubscriptionPlanVersion;
@@ -40,6 +42,7 @@ import java.util.UUID;
 @Slf4j
 public class AutoRenewalService {
     private static final ZoneId BILLING_ZONE = ZoneId.of("Asia/Kolkata");
+    private static final int AUTO_RENEWAL_YEARS = 5;
 
     private final OwnerSubscriptionRepository subscriptionRepository;
     private final SubscriptionPlanVersionRepository versionRepository;
@@ -74,6 +77,13 @@ public class AutoRenewalService {
         if (subscription.getEndDate() == null) {
             throw new IllegalStateException("Free subscriptions do not require auto-renewal");
         }
+        // A prior checkout that never completed remains in Razorpay's `created`
+        // state. Replace it so configuration changes, such as the mandate
+        // duration correction, take effect on the next owner attempt.
+        if (subscription.getProviderSubscriptionId() != null
+                && "created".equalsIgnoreCase(subscription.getProviderSubscriptionStatus())) {
+            cancelUnconfirmedMandate(subscription);
+        }
         if (subscription.getProviderSubscriptionId() != null
                 && !"cancelled".equalsIgnoreCase(subscription.getProviderSubscriptionStatus())
                 && !"halted".equalsIgnoreCase(subscription.getProviderSubscriptionStatus())
@@ -97,8 +107,9 @@ public class AutoRenewalService {
             notes.put("owner_id", ownerId.toString());
             request.put("notes", notes);
             Subscription providerSubscription = client().subscriptions.create(request);
+            String providerStatus = providerSubscription.get("status");
             subscription.setProviderSubscriptionId(providerSubscription.get("id"));
-            subscription.setProviderSubscriptionStatus(String.valueOf(providerSubscription.get("status")));
+            subscription.setProviderSubscriptionStatus(providerStatus);
             subscription.setAutoRenew(false); // enable only after the owner completes mandate authorisation
             subscriptionRepository.save(subscription);
             return AutoRenewDtos.CheckoutResponse.builder().subscriptionId(providerSubscription.get("id"))
@@ -117,8 +128,21 @@ public class AutoRenewalService {
         if (!validCheckoutSignature(request.getRazorpaySubscriptionId(), request.getRazorpayPaymentId(), request.getRazorpaySignature())) {
             throw new IllegalArgumentException("Invalid auto-renewal payment signature");
         }
+        requireGatewayCredentials();
+        try {
+            Subscription providerSubscription = client().subscriptions.fetch(subscription.getProviderSubscriptionId());
+            String providerStatus = providerSubscription.get("status");
+            if (isTerminalProviderStatus(providerStatus)) {
+                throw new IllegalStateException("Razorpay mandate is " + providerStatus + " and cannot be enabled");
+            }
+            subscription.setProviderSubscriptionStatus(providerStatus);
+        } catch (IllegalStateException exception) {
+            throw exception;
+        } catch (Exception exception) {
+            throw new IllegalStateException("Unable to verify auto-renewal mandate with Razorpay: "
+                    + exception.getMessage(), exception);
+        }
         subscription.setAutoRenew(true);
-        subscription.setProviderSubscriptionStatus("authorized");
         subscription.setCancellationRequestedAt(null);
         subscription.setCancellationReason(null);
         subscriptionRepository.save(subscription);
@@ -126,27 +150,28 @@ public class AutoRenewalService {
     }
 
     @Transactional
-    public void disable(UUID ownerId) {
+    public AutoRenewDtos.DisableResponse disable(UUID ownerId) {
         OwnerSubscription subscription = subscriptionRepository.findActiveByOwnerId(ownerId);
         if (subscription == null) throw new NotFoundException("Active subscription not found");
-        if (subscription.getProviderSubscriptionId() != null) {
-            requireGatewayCredentials();
-            try {
-                JSONObject request = new JSONObject();
-                request.put("cancel_at_cycle_end", true);
-                client().subscriptions.cancel(subscription.getProviderSubscriptionId(), request);
-                // Razorpay keeps an active subscription active until the cycle closes. Track the
-                // requested cancellation explicitly so a later re-enable creates a fresh mandate.
-                subscription.setProviderSubscriptionStatus("cancel_scheduled");
-            } catch (Exception exception) {
-                throw new IllegalStateException("Unable to stop auto-renewal at the payment provider: " + exception.getMessage(), exception);
+        String providerSubscriptionId = subscription.getProviderSubscriptionId();
+        if (providerSubscriptionId == null || providerSubscriptionId.isBlank()) {
+            if (Boolean.TRUE.equals(subscription.getAutoRenew())) {
+                throw new IllegalStateException("Auto-renewal is enabled locally but no Razorpay mandate is recorded. "
+                        + "Do not mark it disabled until the mandate is reconciled.");
             }
+            return AutoRenewDtos.DisableResponse.builder().providerStatus(subscription.getProviderSubscriptionStatus())
+                    .mandateCancelled(false).alreadyDisabled(true).build();
         }
+
+        String providerStatus = cancelProviderMandate(providerSubscriptionId);
         subscription.setAutoRenew(false);
         subscription.setCancellationRequestedAt(java.time.LocalDateTime.now());
         subscription.setCancellationReason("Auto-renewal disabled by owner");
+        subscription.setProviderSubscriptionStatus(providerStatus);
         subscriptionRepository.save(subscription);
-        audit(subscription, "AUTO_RENEW_DISABLED", "Owner cancelled recurring billing at the end of the current cycle");
+        audit(subscription, "AUTO_RENEW_DISABLED", "Razorpay recurring mandate cancelled by owner");
+        return AutoRenewDtos.DisableResponse.builder().providerSubscriptionId(providerSubscriptionId)
+                .providerStatus(providerStatus).mandateCancelled(true).alreadyDisabled(false).build();
     }
 
     /** Stops the old mandate at its natural boundary before a paid frequency change takes effect. */
@@ -262,13 +287,56 @@ public class AutoRenewalService {
         return date.atStartOfDay(BILLING_ZONE).toEpochSecond();
     }
 
+    /** Creates a mandate for the same five-year term for every supported billing cycle. */
     private int totalCount(String billingCycle) {
         return switch (BillingCyclePricing.normalize(billingCycle)) {
-            case BillingCyclePricing.MONTHLY -> 1200;
-            case BillingCyclePricing.QUARTERLY -> 400;
-            case BillingCyclePricing.ANNUAL -> 100;
-            default -> throw new IllegalStateException();
+            case BillingCyclePricing.MONTHLY -> AUTO_RENEWAL_YEARS * 12;
+            case BillingCyclePricing.QUARTERLY -> AUTO_RENEWAL_YEARS * 4;
+            case BillingCyclePricing.ANNUAL -> AUTO_RENEWAL_YEARS;
+            default -> throw new IllegalStateException("Unsupported billing cycle for auto-renewal");
         };
+    }
+
+    private void cancelUnconfirmedMandate(OwnerSubscription subscription) {
+        requireGatewayCredentials();
+        try {
+            client().subscriptions.cancel(subscription.getProviderSubscriptionId(), new JSONObject());
+            subscription.setProviderSubscriptionId(null);
+            subscription.setProviderSubscriptionStatus("cancelled");
+        } catch (Exception exception) {
+            throw new IllegalStateException("Unable to replace the incomplete auto-renewal authorisation: "
+                    + exception.getMessage(), exception);
+        }
+    }
+
+    private String cancelProviderMandate(String providerSubscriptionId) {
+        requireGatewayCredentials();
+        try {
+            Subscription providerSubscription = client().subscriptions.fetch(providerSubscriptionId);
+            String currentStatus = providerSubscription.get("status");
+            if (isTerminalProviderStatus(currentStatus)) return currentStatus;
+
+            // Immediate cancellation revokes the provider mandate. The locally paid service period
+            // is retained by this application through its existing end date.
+            JSONObject request = new JSONObject();
+            request.put("cancel_at_cycle_end", false);
+            Subscription cancelled = client().subscriptions.cancel(providerSubscriptionId, request);
+            String cancelledStatus = cancelled.get("status");
+            if (!"cancelled".equalsIgnoreCase(cancelledStatus)) {
+                throw new IllegalStateException("Razorpay returned unexpected mandate status: " + cancelledStatus);
+            }
+            return cancelledStatus;
+        } catch (IllegalStateException exception) {
+            throw exception;
+        } catch (Exception exception) {
+            throw new IllegalStateException("Unable to cancel the Razorpay auto-renewal mandate: "
+                    + exception.getMessage(), exception);
+        }
+    }
+
+    private boolean isTerminalProviderStatus(String status) {
+        return "cancelled".equalsIgnoreCase(status) || "completed".equalsIgnoreCase(status)
+                || "expired".equalsIgnoreCase(status) || "halted".equalsIgnoreCase(status);
     }
 
     private RazorpayClient client() throws Exception { return new RazorpayClient(keyId, keySecret); }
@@ -298,5 +366,15 @@ public class AutoRenewalService {
         auditService.logTransition(subscription.getOwnerSubscriptionId(), subscription.getOwner().getUserId(), type,
                 subscription.getVersion().getVersionId(), subscription.getVersion().getVersionId(), subscription.getPricePaid(),
                 subscription.getPricePaid(), BigDecimal.ZERO, reason, "OWNER");
+    }
+
+    public void ensureNoRenewMandate(UUID ownerId){
+        OwnerSubscription ownerSubscription = subscriptionRepository.findActiveByOwnerId(ownerId);
+        
+        if(ownerSubscription != null){   
+            if(ownerSubscription.getAutoRenew()){
+                throw new ValidationException("You should first disable auto-renew to proceed.");
+            }
+        }
     }
 }

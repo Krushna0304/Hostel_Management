@@ -17,16 +17,6 @@ import java.util.UUID;
 @Entity
 @Table(
     name = "subscription_pending_transitions",
-    uniqueConstraints = {
-        @UniqueConstraint(
-            columnNames = {
-                "owner_subscription_id",
-                "transition_type",
-                "status"
-            },
-            name = "uk_pending_transition_unique"
-        )
-    },
     indexes = {
         @Index(
             name = "idx_pending_transitions_subscription",
@@ -103,6 +93,11 @@ public class SubscriptionPendingTransition {
     @Builder.Default
     private String status = "PENDING";
 
+    /** True only after the owner has successfully prepaid this scheduled transition. */
+    @Column(name = "is_confirmed", nullable = false, columnDefinition = "boolean default false")
+    @Builder.Default
+    private Boolean isConfirmed = false;
+
     /**
      * Reason for the transition
      */
@@ -115,6 +110,10 @@ public class SubscriptionPendingTransition {
 
     @Column(name = "to_billing_cycle", length = 20)
     private String toBillingCycle;
+
+    /** Payment amount for a scheduled billing-cycle purchase; retained for decision cards and audit. */
+    @Column(name = "charge_amount", precision = 19, scale = 2)
+    private java.math.BigDecimal chargeAmount;
 
     /**
      * Timestamp when transition was applied (null if not yet applied)

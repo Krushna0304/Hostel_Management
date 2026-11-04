@@ -96,6 +96,8 @@ public class SubscriptionTransitionDto {
         private UUID targetVersionId;
         @Size(max = 500, message = "Reason must not exceed 500 characters")
         private String reason;
+        /** REPLACE creates the requested transition alone; COMBINE keeps the other scheduled attribute. */
+        private String pendingResolution;
     }
 
     /**
@@ -143,7 +145,18 @@ public class SubscriptionTransitionDto {
         private String fromBillingCycle;
         private String toBillingCycle;
         private BigDecimal chargeAmount;
+        private Boolean isConfirmed;
         private LocalDateTime createdAt;
+    }
+
+    @Data @Builder @NoArgsConstructor @AllArgsConstructor
+    public static class ConfirmPendingTransitionResponse implements Serializable {
+        private UUID transitionId;
+        private UUID toVersionId;
+        private String billingCycle;
+        private BigDecimal chargeAmount;
+        private CreateOrderResponse paymentOrder;
+        private String message;
     }
 
     /** Request to move the current plan to another available billing frequency. */
@@ -151,17 +164,47 @@ public class SubscriptionTransitionDto {
     public static class BillingCycleChangeRequest implements Serializable {
         @NotNull(message = "Billing cycle is required")
         private String targetBillingCycle;
+        private String pendingResolution;
     }
 
     @Data @Builder @NoArgsConstructor @AllArgsConstructor
     public static class BillingCycleChangeResponse implements Serializable {
         private UUID pendingTransitionId;
+        private UUID toVersionId;
         private String fromBillingCycle;
         private String toBillingCycle;
         private LocalDate scheduledDate;
         private BigDecimal chargeAmount;
         private CreateOrderResponse paymentOrder;
         private String message;
+    }
+
+    /** Read-only decision model used to render the replacement/combine confirmation cards. */
+    @Data @Builder @NoArgsConstructor @AllArgsConstructor
+    public static class TransitionPreviewRequest implements Serializable {
+        @NotNull private String requestedType; // DOWNGRADE or BILLING_CYCLE_CHANGE
+        private UUID targetVersionId;
+        private String targetBillingCycle;
+    }
+
+    @Data @Builder @NoArgsConstructor @AllArgsConstructor
+    public static class TransitionPreviewResponse implements Serializable {
+        private boolean decisionRequired;
+        private boolean blockedByPendingPayment;
+        private String message;
+        private TransitionChoiceDto replace;
+        private TransitionChoiceDto combine;
+    }
+
+    @Data @Builder @NoArgsConstructor @AllArgsConstructor
+    public static class TransitionChoiceDto implements Serializable {
+        private String resolution;
+        private String planName;
+        private UUID versionId;
+        private String billingCycle;
+        private LocalDate effectiveDate;
+        private BigDecimal price;
+        private String description;
     }
 
     /** A plan-version that is eligible for a specific owner transition. */

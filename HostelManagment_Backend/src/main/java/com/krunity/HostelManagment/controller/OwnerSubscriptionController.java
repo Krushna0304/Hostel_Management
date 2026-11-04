@@ -1,5 +1,6 @@
 package com.krunity.HostelManagment.controller;
 
+import com.krunity.HostelManagment.model.*;
 import com.krunity.HostelManagment.dto.OwnerSubscriptionDto;
 import com.krunity.HostelManagment.dto.SubscriptionTransitionDto;
 import com.krunity.HostelManagment.dto.SubscriptionAuditDto;
@@ -22,7 +23,7 @@ import com.krunity.HostelManagment.service.AutoRenewalService;
 import com.krunity.HostelManagment.dto.AutoRenewDtos;
 import com.krunity.HostelManagment.enums.SubscriptionAccessResult;
 import com.krunity.HostelManagment.exception.UnauthorizedException;
-import com.krunity.HostelManagment.model.SubscriptionPendingTransition;
+
 import jakarta.validation.Valid;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -131,6 +132,7 @@ public class OwnerSubscriptionController {
     @PostMapping("/auto-renew/enable")
     public ResponseEntity<Map<String, Object>> beginAutoRenewal() {
         UUID ownerId = ApplicationContext.getUser().getUserId();
+        transitionService.ensureNoFuturePendingTransitions(ownerId);
         AutoRenewDtos.CheckoutResponse checkout = autoRenewalService.beginEnable(ownerId);
         return ResponseEntity.ok(Map.of("success", true, "data", checkout, "timestamp", LocalDateTime.now()));
     }
@@ -146,8 +148,8 @@ public class OwnerSubscriptionController {
     /** Disables future provider debits while preserving service through the already-paid period. */
     @PostMapping("/auto-renew/disable")
     public ResponseEntity<Map<String, Object>> disableAutoRenewal() {
-        autoRenewalService.disable(ApplicationContext.getUser().getUserId());
-        return ResponseEntity.ok(Map.of("success", true, "timestamp", LocalDateTime.now()));
+        AutoRenewDtos.DisableResponse result = autoRenewalService.disable(ApplicationContext.getUser().getUserId());
+        return ResponseEntity.ok(Map.of("success", true, "data", result, "timestamp", LocalDateTime.now()));
     }
 
     /**
@@ -187,7 +189,9 @@ public class OwnerSubscriptionController {
         log.info("Upgrade subscription request - targetVersionId: {}", request.getTargetVersionId());
 
         UUID ownerId = ApplicationContext.getUser().getUserId();
-        ensurePurchaseAllowed(ownerId);
+        ensureUpgradeAllowed(ownerId);
+        autoRenewalService.ensureNoRenewMandate(ownerId);
+        subscriptionAccessService.ensureNoFutureConfirmedTransitionExist(ownerId);
 
         try {
             SubscriptionTransitionService.UpgradeResult result = transitionService.beginUpgrade(
@@ -196,12 +200,12 @@ public class OwnerSubscriptionController {
                     request.getReason()
             );
 
-            Optional<com.krunity.HostelManagment.model.SubscriptionPayment> existingPayment =
+            Optional<SubscriptionPayment> existingPayment =
                     subscriptionPaymentService.findOpenUpgradePaymentAttempt(ownerId, result.getPendingTransitionId());
             long amountInPaise;
             CreateOrderResponse order;
             if (existingPayment.isPresent()) {
-                com.krunity.HostelManagment.model.SubscriptionPayment payment = existingPayment.get();
+                SubscriptionPayment payment = existingPayment.get();
                 amountInPaise = payment.getAmount().movePointRight(2).setScale(0, RoundingMode.HALF_UP).longValueExact();
                 order = paymentService.resumeSubscriptionPaymentOrder(payment.getProviderOrderId(), amountInPaise,
                         payment.getCurrency(), "SUBU-" + result.getPendingTransitionId().toString().replace("-", ""));
@@ -243,7 +247,7 @@ public class OwnerSubscriptionController {
     @GetMapping("/upgrade/quote")
     public ResponseEntity<Map<String, Object>> getUpgradeQuote(@RequestParam UUID targetVersionId) {
         UUID ownerId = ApplicationContext.getUser().getUserId();
-        ensurePurchaseAllowed(ownerId);
+        ensureUpgradeAllowed(ownerId);
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("success", true);
         result.put("data", transitionService.quoteUpgrade(ownerId, targetVersionId));
@@ -251,14 +255,26 @@ public class OwnerSubscriptionController {
         return ResponseEntity.ok(result);
     }
 
-    /** Starts (or resumes) the single payment-backed billing-cycle change for this subscription. */
+    /** Schedules a billing-cycle change for the next renewal; legacy pending payments can still resume. */
     @PostMapping("/billing-cycle-change")
     @Transactional
     public ResponseEntity<Map<String, Object>> changeBillingCycle(
             @Valid @RequestBody SubscriptionTransitionDto.BillingCycleChangeRequest request) {
         UUID ownerId = ApplicationContext.getUser().getUserId();
         ensurePurchaseAllowed(ownerId);
-        SubscriptionTransitionService.BillingCycleChangeResult change = transitionService.beginBillingCycleChange(ownerId, request.getTargetBillingCycle());
+        autoRenewalService.ensureNoRenewMandate(ownerId);
+        subscriptionAccessService.ensureNoFutureConfirmedTransitionExist(ownerId);
+
+        SubscriptionTransitionService.BillingCycleChangeResult change = transitionService.beginBillingCycleChange(ownerId,
+                request.getTargetBillingCycle(), request.getPendingResolution());
+        if (!change.isPaymentRequired()) {
+            SubscriptionTransitionDto.BillingCycleChangeResponse response = SubscriptionTransitionDto.BillingCycleChangeResponse.builder()
+                    .pendingTransitionId(change.getPendingTransitionId()).fromBillingCycle(change.getFromBillingCycle())
+                    .toVersionId(change.getToVersionId()).toBillingCycle(change.getToBillingCycle()).scheduledDate(change.getScheduledDate())
+                    .chargeAmount(change.getChargeAmount())
+                    .message("Billing-cycle change scheduled for the next renewal.").build();
+            return ResponseEntity.ok(Map.of("success", true, "data", response, "timestamp", LocalDateTime.now()));
+        }
         var existing = subscriptionPaymentService.findOpenBillingCycleChangePaymentAttempt(ownerId, change.getPendingTransitionId());
         long amountInPaise;
         CreateOrderResponse order;
@@ -270,13 +286,13 @@ public class OwnerSubscriptionController {
         } else {
             amountInPaise = change.getChargeAmount().movePointRight(2).setScale(0, RoundingMode.HALF_UP).longValueExact();
             order = paymentService.createSubscriptionPaymentOrderInPaise(amountInPaise, "INR", ownerId,
-                    subscriptionService.getActiveSubscription(ownerId).getVersion().getVersionId(), change.getPendingTransitionId());
-            subscriptionPaymentService.createBillingCycleChangePaymentAttempt(ownerId, change.getSubscriptionId(), change.getToBillingCycle(),
+                    change.getToVersionId(), change.getPendingTransitionId());
+            subscriptionPaymentService.createBillingCycleChangePaymentAttempt(ownerId, change.getSubscriptionId(), change.getToVersionId(), change.getToBillingCycle(),
                     BigDecimal.valueOf(amountInPaise, 2), order.getOrderId(), order.getProvider(), change.getPendingTransitionId());
         }
         SubscriptionTransitionDto.BillingCycleChangeResponse response = SubscriptionTransitionDto.BillingCycleChangeResponse.builder()
                 .pendingTransitionId(change.getPendingTransitionId()).fromBillingCycle(change.getFromBillingCycle())
-                .toBillingCycle(change.getToBillingCycle()).scheduledDate(change.getScheduledDate())
+                .toVersionId(change.getToVersionId()).toBillingCycle(change.getToBillingCycle()).scheduledDate(change.getScheduledDate())
                 .chargeAmount(BigDecimal.valueOf(amountInPaise, 2)).paymentOrder(order)
                 .message("Complete payment to schedule the billing-cycle change.").build();
         return ResponseEntity.ok(Map.of("success", true, "data", response, "timestamp", LocalDateTime.now()));
@@ -293,12 +309,14 @@ public class OwnerSubscriptionController {
         log.info("Downgrade subscription request - targetVersionId: {}", request.getTargetVersionId());
 
         UUID ownerId = ApplicationContext.getUser().getUserId();
+        autoRenewalService.ensureNoRenewMandate(ownerId);
+        subscriptionAccessService.ensureNoFutureConfirmedTransitionExist(ownerId);
 
         try {
             SubscriptionTransitionService.PendDowngradeResult result = transitionService.pendDowngrade(
                     ownerId,
                     request.getTargetVersionId(),
-                    request.getReason()
+                    request.getReason(), request.getPendingResolution()
             );
 
             SubscriptionTransitionDto.DowngradeResponse response = SubscriptionTransitionDto.DowngradeResponse.builder()
@@ -321,6 +339,15 @@ public class OwnerSubscriptionController {
             log.error("Downgrade failed: {}", e.getMessage(), e);
             throw e;
         }
+    }
+
+    /** Supplies server-calculated replacement and combination choices before a scheduled change is replaced. */
+    @PostMapping("/transition-preview")
+    public ResponseEntity<Map<String, Object>> previewTransition(
+            @Valid @RequestBody SubscriptionTransitionDto.TransitionPreviewRequest request) {
+        UUID ownerId = ApplicationContext.getUser().getUserId();
+        return ResponseEntity.ok(Map.of("success", true,
+                "data", transitionService.previewScheduledChange(ownerId, request), "timestamp", LocalDateTime.now()));
     }
 
     /**
@@ -349,6 +376,8 @@ public class OwnerSubscriptionController {
                         .reason(p.getReason())
                         .fromBillingCycle(p.getFromBillingCycle())
                         .toBillingCycle(p.getToBillingCycle())
+                        .chargeAmount(p.getChargeAmount())
+                        .isConfirmed(p.getIsConfirmed())
                         .createdAt(p.getCreatedAt())
                         .build())
                 .collect(Collectors.toList());
@@ -360,6 +389,45 @@ public class OwnerSubscriptionController {
         result.put("timestamp", LocalDateTime.now());
 
         return ResponseEntity.ok(result);
+    }
+
+    /**
+     * Starts or resumes checkout for a scheduled downgrade/billing-cycle change.
+     * The transition itself stays pending and is applied only by the renewal cron after payment verification.
+     * POST /api/owner/subscription/pendingTransition/confirm/{transitionId}
+     */
+    @PostMapping("/pendingTransition/confirm/{transitionId}")
+    @Transactional
+    public ResponseEntity<Map<String, Object>> confirmPendingTransition(@PathVariable UUID transitionId) {
+        UUID ownerId = ApplicationContext.getUser().getUserId();
+        autoRenewalService.ensureNoRenewMandate(ownerId);
+        SubscriptionTransitionService.ConfirmPendingTransitionResult transition =
+                transitionService.beginFutureTransitionConfirmation(ownerId, transitionId);
+
+        Optional<SubscriptionPayment> existing = subscriptionPaymentService
+                .findOpenFutureTransitionPaymentAttempt(ownerId, transitionId);
+        long amountInPaise;
+        CreateOrderResponse order;
+        if (existing.isPresent()) {
+            SubscriptionPayment payment = existing.get();
+            amountInPaise = payment.getAmount().movePointRight(2).setScale(0, RoundingMode.HALF_UP).longValueExact();
+            order = paymentService.resumeSubscriptionPaymentOrder(payment.getProviderOrderId(), amountInPaise,
+                    payment.getCurrency(), "SUBF-" + transitionId.toString().replace("-", ""));
+        } else {
+            amountInPaise = transition.getChargeAmount().movePointRight(2).setScale(0, RoundingMode.HALF_UP).longValueExact();
+            order = paymentService.createSubscriptionPaymentOrderInPaise(amountInPaise, "INR", ownerId,
+                    transition.getToVersionId(), transitionId);
+            subscriptionPaymentService.createFutureTransitionPaymentAttempt(ownerId, transition.getSubscriptionId(),
+                    transition.getToVersionId(), transition.getBillingCycle(), BigDecimal.valueOf(amountInPaise, 2),
+                    order.getOrderId(), order.getProvider(), transitionId);
+        }
+
+        SubscriptionTransitionDto.ConfirmPendingTransitionResponse response =
+                SubscriptionTransitionDto.ConfirmPendingTransitionResponse.builder()
+                        .transitionId(transitionId).toVersionId(transition.getToVersionId())
+                        .billingCycle(transition.getBillingCycle()).chargeAmount(BigDecimal.valueOf(amountInPaise, 2))
+                        .paymentOrder(order).message("Complete payment to lock this change for the next renewal.").build();
+        return ResponseEntity.ok(Map.of("success", true, "data", response, "timestamp", LocalDateTime.now()));
     }
 
     /**
@@ -382,7 +450,7 @@ public class OwnerSubscriptionController {
                     .success(true)
                     .transitionId(transitionId)
                     .cancelledAt(LocalDateTime.now())
-                    .message("Pending downgrade cancelled successfully")
+                    .message("Pending subscription change cancelled successfully")
                     .build();
 
             Map<String, Object> result = new LinkedHashMap<>();
@@ -401,11 +469,14 @@ public class OwnerSubscriptionController {
     @GetMapping("/change-options")
     public ResponseEntity<Map<String, Object>> getChangeOptions(@RequestParam String type) {
         UUID ownerId = ApplicationContext.getUser().getUserId();
-        List<SubscriptionTransitionDto.TransitionOptionDto> options = transitionService.getEligibleOptions(ownerId, type);
+        ensurePurchaseAllowed(ownerId);
+        SubscriptionTransitionService.ChangeOptionsResult changeOptions = transitionService.getChangeOptions(ownerId, type);
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("success", true);
-        result.put("data", options);
-        result.put("count", options.size());
+        result.put("data", changeOptions.options());
+        result.put("count", changeOptions.options().size());
+        result.put("actionAvailable", changeOptions.actionAvailable());
+        if (changeOptions.message() != null) result.put("message", changeOptions.message());
         return ResponseEntity.ok(result);
     }
 
@@ -593,7 +664,7 @@ public class OwnerSubscriptionController {
                 log.info("Subscription activated after payment verification - ownerId: {}, versionId: {}", 
                          ownerId, request.getVersionId());
             } else {
-                subscriptionPaymentService.recordPaymentFailure(ownerId, request.getOrderId(), verifyResponse.getMessage());
+                subscriptionPaymentService.recordPaymentFailure(ownerId, request.getOrderId(), verifyResponse.getMessage(), null);
             }
 
             Map<String, Object> result = new LinkedHashMap<>();
@@ -615,7 +686,7 @@ public class OwnerSubscriptionController {
     ) {
         UUID ownerId = ApplicationContext.getUser().getUserId();
         ensurePurchaseAllowed(ownerId);
-        subscriptionPaymentService.recordPaymentFailure(ownerId, request.getOrderId(), request.getReason());
+        subscriptionPaymentService.recordPaymentFailure(ownerId, request.getOrderId(), request.getReason(), request.getPaymentId());
         return ResponseEntity.ok(Map.of("success", true, "timestamp", LocalDateTime.now()));
     }
 
@@ -657,5 +728,12 @@ public class OwnerSubscriptionController {
         if (subscriptionAccessService.checkAccess(ownerId).result() == SubscriptionAccessResult.SUSPENDED) {
             throw new UnauthorizedException("Your subscription is suspended. Please contact support for assistance.");
         }
+    }
+
+
+    private void ensureUpgradeAllowed(UUID  ownerId) {
+     if(!subscriptionAccessService.ensureUpgradeAllowed(ownerId).allowed()) {
+            throw new UnauthorizedException("You Have no Active subscription to Upgrade. Please contact support for assistance.");
+     }
     }
 }

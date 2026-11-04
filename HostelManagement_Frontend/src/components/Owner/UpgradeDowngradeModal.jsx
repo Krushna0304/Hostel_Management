@@ -4,11 +4,12 @@ import { ownerSubscriptionService } from '../../services/ownerSubscriptionServic
 import subscriptionService from '../../services/subscriptionService'
 import { loadRazorpay } from '../../utils/razorpayLoader'
 import { billingCyclePeriod, priceForBillingCycle } from '../../utils/billingCycles'
+import TransitionDecisionCards from './TransitionDecisionCards'
 
 const getError = (error, fallback) => error.response?.data?.message || error.message || fallback
 
 /** Lets an owner choose an eligible version and, for upgrades, finish verified checkout. */
-const UpgradeDowngradeModal = ({ type, currentPlan, billingCycle = 'MONTHLY', initialVersionId = '', onClose, onSuccess }) => {
+const UpgradeDowngradeModal = ({ type, currentPlan, billingCycle = 'MONTHLY', initialVersionId = '', initialVersionName = '', onClose, onSuccess }) => {
   const [selectedVersionId, setSelectedVersionId] = useState(initialVersionId)
   const [availablePlans, setAvailablePlans] = useState([])
   const [quote, setQuote] = useState(null)
@@ -16,13 +17,23 @@ const UpgradeDowngradeModal = ({ type, currentPlan, billingCycle = 'MONTHLY', in
   const [loading, setLoading] = useState(true)
   const [loadingAction, setLoadingAction] = useState(false)
   const [error, setError] = useState('')
+  const [availabilityMessage, setAvailabilityMessage] = useState('')
+  const [decisionPreview, setDecisionPreview] = useState(null)
+  const resumingPendingUpgrade = type === 'upgrade' && Boolean(initialVersionId)
 
   useEffect(() => {
     const loadOptions = async () => {
       try {
         setLoading(true)
         const response = await ownerSubscriptionService.getChangeOptions(type.toUpperCase())
-        setAvailablePlans(response.data || [])
+        const options = response.data || []
+        const hasSelectedPlan = options.some((plan) => plan.versionId === initialVersionId)
+        setAvailablePlans(resumingPendingUpgrade && !hasSelectedPlan
+          ? [...options, { versionId: initialVersionId, planName: initialVersionName || 'Selected plan', pendingCheckout: true }]
+          : options)
+        setAvailabilityMessage(!resumingPendingUpgrade && response.actionAvailable === false
+          ? response.message || 'Complete the pending checkout before choosing another plan.'
+          : '')
       } catch (requestError) {
         setError(getError(requestError, 'Unable to load eligible plans.'))
       } finally {
@@ -30,7 +41,7 @@ const UpgradeDowngradeModal = ({ type, currentPlan, billingCycle = 'MONTHLY', in
       }
     }
     loadOptions()
-  }, [type])
+  }, [type, initialVersionId, initialVersionName, resumingPendingUpgrade])
 
   useEffect(() => {
     if (type !== 'upgrade' || !selectedVersionId) {
@@ -62,15 +73,24 @@ const UpgradeDowngradeModal = ({ type, currentPlan, billingCycle = 'MONTHLY', in
     await loadRazorpay()
     return new Promise((resolve, reject) => {
       let settled = false
-      const recordCheckoutFailure = async (reason) => {
+      const recordCheckoutFailure = async (reason, paymentId) => {
         if (settled) return
         settled = true
         try {
-          await subscriptionService.recordPaymentFailure({ orderId: order.orderId, reason })
+          await subscriptionService.recordPaymentFailure({
+            orderId: order.orderId,
+            reason,
+            paymentId,
+          })
         } catch (failureError) {
           console.error('Unable to record failed upgrade payment:', failureError)
         }
         reject(new Error(reason))
+      }
+      const dismissCheckout = () => {
+        if (settled) return
+        settled = true
+        reject(new Error('Checkout was closed. You can resume payment when you are ready.'))
       }
       const checkout = new window.Razorpay({
         key: order.providerKey || import.meta.env.VITE_RAZORPAY_KEY_ID,
@@ -96,24 +116,32 @@ const UpgradeDowngradeModal = ({ type, currentPlan, billingCycle = 'MONTHLY', in
             reject(verificationError)
           }
         },
-        modal: { ondismiss: () => recordCheckoutFailure('Payment was cancelled. Your current plan has not changed.') },
+        modal: { ondismiss: dismissCheckout },
         theme: { color: '#0284c7' },
       })
       checkout.on('payment.failed', async (response) => {
         const reason = response?.error?.description || 'Payment was not completed.'
-        await recordCheckoutFailure(reason)
+        await recordCheckoutFailure(
+          reason,
+          response?.error?.metadata?.payment_id || response?.error?.payment_id,
+        )
       })
       checkout.open()
     })
   }
 
-  const handleChangePlan = async () => {
+  const handleChangePlan = async (pendingResolution = null) => {
     if (!selectedVersionId) return setError('Please select a plan.')
     try {
       setLoadingAction(true)
       setError('')
       if (type === 'downgrade') {
-        const response = await ownerSubscriptionService.downgradeSubscription({ targetVersionId: selectedVersionId })
+        if (!pendingResolution) {
+          const preview = await ownerSubscriptionService.getTransitionPreview({ requestedType: 'DOWNGRADE', targetVersionId: selectedVersionId })
+          if (preview.data?.blockedByPendingPayment) throw new Error(preview.data.message)
+          if (preview.data?.decisionRequired) { setDecisionPreview(preview.data); return }
+        }
+        const response = await ownerSubscriptionService.downgradeSubscription({ targetVersionId: selectedVersionId, pendingResolution })
         if (!response.success) throw new Error(response.message || 'Unable to schedule downgrade.')
         onSuccess(`Downgrade scheduled for ${new Date(response.data.scheduledDate).toLocaleDateString()}.`)
         return
@@ -145,8 +173,9 @@ const UpgradeDowngradeModal = ({ type, currentPlan, billingCycle = 'MONTHLY', in
           </p>
         </div>
         {error && <div className="mt-5 rounded-2xl bg-rose-50 p-4 text-sm text-rose-700">{error}</div>}
+        {availabilityMessage && <div className="mt-5 rounded-2xl bg-amber-50 p-4 text-sm text-amber-800">{availabilityMessage}</div>}
         {loading ? <div className="py-10 text-center text-slate-600">Loading eligible plans...</div> : (
-          <div className="mt-6 space-y-4">
+          decisionPreview ? <TransitionDecisionCards preview={decisionPreview} onChoose={(resolution) => { setDecisionPreview(null); handleChangePlan(resolution) }} onBack={() => setDecisionPreview(null)} /> : <div className="mt-6 space-y-4">
             {currentPlan && <div className="rounded-2xl bg-sky-50 p-4 text-sm text-sky-800">Current plan: <strong>{currentPlan.planName}</strong></div>}
             <SelectField
               label="Select plan"
@@ -154,7 +183,9 @@ const UpgradeDowngradeModal = ({ type, currentPlan, billingCycle = 'MONTHLY', in
               onChange={(event) => setSelectedVersionId(event.target.value)}
               options={availablePlans.map((plan) => ({
                 value: plan.versionId,
-                label: `${plan.planName} - ₹${planPrice(plan).toLocaleString('en-IN')} per ${billingCyclePeriod[billingCycle] || 'period'}`,
+                label: plan.pendingCheckout
+                  ? `${plan.planName} (pending checkout)`
+                  : `${plan.planName} - ₹${planPrice(plan).toLocaleString('en-IN')} per ${billingCyclePeriod[billingCycle] || 'period'}`,
               }))}
               hint={availablePlans.length === 0 ? `No ${type} options are available for your current plan.` : ''}
             />
@@ -170,11 +201,10 @@ const UpgradeDowngradeModal = ({ type, currentPlan, billingCycle = 'MONTHLY', in
                 ) : <p>Unable to calculate the upgrade amount. Please choose the plan again.</p>}
               </div>
             )}
-          </div>
-        )}
+          </div>)}
         <div className="mt-8 flex gap-3">
           <Button label="Cancel" variant="secondary" onClick={onClose} disabled={loadingAction} className="flex-1" />
-          <Button label={actionLabel} onClick={handleChangePlan} loading={loadingAction} disabled={loading || !selectedVersionId || loadingQuote || (type === 'upgrade' && !quote)} className="flex-1" />
+          {!decisionPreview && <Button label={actionLabel} onClick={() => handleChangePlan()} loading={loadingAction} disabled={loading || Boolean(availabilityMessage) || !selectedVersionId || loadingQuote || (type === 'upgrade' && !quote)} className="flex-1" />}
         </div>
       </div>
     </CenteredModal>

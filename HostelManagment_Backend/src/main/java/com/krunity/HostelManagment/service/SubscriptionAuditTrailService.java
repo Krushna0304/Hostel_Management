@@ -86,6 +86,14 @@ public class SubscriptionAuditTrailService {
                     .orElseThrow(() -> new NotFoundException("Subscription plan version " + fromVersionId + " not found"));
         }
 
+        // `to_price` is a database invariant. State-only events (for example a
+        // cancellation) may not supply a new price, so retain the current paid
+        // price rather than attempting to persist a null audit value.
+        BigDecimal resolvedToPrice = toPrice != null ? toPrice : ownerSubscription.getPricePaid();
+        if (resolvedToPrice == null) {
+            resolvedToPrice = BigDecimal.ZERO;
+        }
+
         // Build and persist audit trail
         SubscriptionAuditTrail audit = SubscriptionAuditTrail.builder()
                 .ownerSubscription(ownerSubscription)
@@ -94,7 +102,7 @@ public class SubscriptionAuditTrailService {
                 .fromVersion(fromVersion)
                 .toVersion(toVersion)
                 .fromPrice(fromPrice)
-                .toPrice(toPrice)
+                .toPrice(resolvedToPrice)
                 .proratedAmount(proratedAmount)
                 .reason(reason)
                 .actor(actor)

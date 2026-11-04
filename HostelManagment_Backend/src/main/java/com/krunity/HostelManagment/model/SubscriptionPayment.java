@@ -53,6 +53,7 @@ public class SubscriptionPayment {
     @Enumerated(EnumType.STRING)
     @Column(name = "status", length = 50, nullable = false)
     @Builder.Default
+    /** Status of the provider order. Individual gateway outcomes are in SubscriptionPaymentAttempt. */
     private PaymentStatus status = PaymentStatus.PENDING;
 
     @Column(name = "payment_method", length = 50)
@@ -87,6 +88,9 @@ public class SubscriptionPayment {
 
     @Column(name = "failure_reason", columnDefinition = "TEXT")
     private String failureReason;
+
+    @OneToOne(mappedBy = "payment")
+    private SubscriptionInvoice invoice;
 
     @CreationTimestamp
     @Column(name = "created_at", updatable = false, nullable = false)

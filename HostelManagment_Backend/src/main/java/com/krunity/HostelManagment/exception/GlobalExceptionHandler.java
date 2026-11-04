@@ -36,7 +36,11 @@ public class GlobalExceptionHandler {
     public ResponseEntity<Map<String, String>> handleCustomValidationException(
             ValidationException ex) {
         log.warn("Custom validation error: {}", ex.getErrors());
-        return new ResponseEntity<>(ex.getErrors(), HttpStatus.BAD_REQUEST);
+        Map<String, String> errors = new HashMap<>(ex.getErrors());
+        if (errors.isEmpty()) {
+            errors.put("message", ex.getMessage());
+        }
+        return new ResponseEntity<>(errors, HttpStatus.BAD_REQUEST);
     }
 
     @ExceptionHandler(AlreadyExistException.class)

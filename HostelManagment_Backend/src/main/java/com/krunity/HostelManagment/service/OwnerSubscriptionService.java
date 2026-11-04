@@ -335,6 +335,7 @@ public class OwnerSubscriptionService {
                 .currentBillingPeriodStart(subscription.getCurrentBillingPeriodStart())
                 .currentBillingPeriodEnd(subscription.getCurrentBillingPeriodEnd())
                 .nextRenewalDate(subscription.getNextRenewalDate())
+                .endDate(subscription.getEndDate())
                 .trialStartedAt(subscription.getTrialStartedAt())
                 .trialEndsAt(subscription.getTrialEndsAt())
                 .gracePeriodEndsAt(subscription.getGracePeriodEndsAt())

@@ -92,7 +92,11 @@ const SubscriptionRecovery = () => {
     checkout.on('payment.failed', async (response) => {
       const reason = response?.error?.description || 'Payment was not completed.'
       try {
-        await subscriptionService.recordPaymentFailure({ orderId: order.orderId, reason })
+        await subscriptionService.recordPaymentFailure({
+          orderId: order.orderId,
+          reason,
+          paymentId: response?.error?.metadata?.payment_id || response?.error?.payment_id,
+        })
       } catch (failureError) {
         console.error('Unable to record subscription payment failure:', failureError)
       }

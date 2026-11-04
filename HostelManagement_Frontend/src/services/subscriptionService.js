@@ -29,8 +29,10 @@ export const subscriptionService = {
       headers: { Authorization: `Bearer ${accessToken}` },
     }),
 
-  recordPaymentFailure: (failureData) =>
-    apiClient.post('/api/owner/subscription/payment-failed', failureData),
+  recordPaymentFailure: (failureData, accessToken) =>
+    apiClient.post('/api/owner/subscription/payment-failed', failureData, {
+      headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined,
+    }),
 
   activateFreePlan: (planData) =>
     apiClient.post('/api/owner/subscription/activate-free', planData),

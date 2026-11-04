@@ -140,6 +140,10 @@ public class SubscriptionDowngradeCronJob {
             // A paid cycle change keeps the same plan; a downgrade replaces the plan at renewal.
             if (billingCycleChange) {
                 subscription.setBillingCycle(transition.getToBillingCycle());
+                if (!subscription.getVersion().getVersionId().equals(transition.getToVersion().getVersionId())) {
+                    subscription.setVersion(transition.getToVersion());
+                    transitionService.replaceEntitlements(subscription, transition.getToVersion());
+                }
             } else {
                 subscription.setVersion(transition.getToVersion());
             }
@@ -152,6 +156,7 @@ public class SubscriptionDowngradeCronJob {
             subscription.setCurrentBillingPeriodStart(today);
             subscription.setCurrentBillingPeriodEnd(nextRenewal.minusDays(1));
             subscription.setNextRenewalDate(nextRenewal);
+            subscription.setIsFutureTransitionExist(false);
 
             // Save updated subscription
             subscriptionRepository.save(subscription);

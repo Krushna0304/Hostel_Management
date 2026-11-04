@@ -10,6 +10,7 @@ import com.krunity.HostelManagment.enums.SubscriptionStatus;
 import com.krunity.HostelManagment.enums.SubscriptionTier;
 import com.krunity.HostelManagment.exception.NotFoundException;
 import com.krunity.HostelManagment.exception.AlreadyExistException;
+import com.krunity.HostelManagment.exception.ValidationException;
 import com.krunity.HostelManagment.model.OwnerSubscription;
 import com.krunity.HostelManagment.model.SubscriptionPlan;
 import com.krunity.HostelManagment.model.SubscriptionPlanVersion;
@@ -188,6 +189,71 @@ public class SubscriptionService {
     );
 }
 
+    public SubscriptionAccessDecision ensureUpgradeAllowed(UUID  ownerId) {
+        OwnerSubscription subscription =
+                subscriptionRepository.findActiveByOwnerId(ownerId);
+
+        if (subscription == null) {
+            return new SubscriptionAccessDecision(
+                    false,
+                    SubscriptionAccessResult.NO_SUBSCRIPTION,
+                    "No active subscription found"
+            );
+        }
+
+        LocalDateTime now = LocalDateTime.now();
+
+        SubscriptionAccessResult result = switch (subscription.getStatus()) {
+
+            case ACTIVE, EXPIRING ->
+                // Free plans do not have an end date and remain active indefinitely.
+                    subscription.getEndDate() == null || now.isBefore(subscription.getEndDate())
+                            ? SubscriptionAccessResult.ALLOWED
+                            : SubscriptionAccessResult.EXPIRED;
+
+            case GRACE_PERIOD ->
+                    subscription.getGracePeriodEndsAt() != null && now.isBefore(subscription.getGracePeriodEndsAt())
+                            ? SubscriptionAccessResult.ALLOWED
+                            : SubscriptionAccessResult.GRACE_PERIOD_EXPIRED;
+
+            case PENDING_PAYMENT ->
+                    SubscriptionAccessResult.PAYMENT_REQUIRED;
+
+            case EXPIRED ->
+                    SubscriptionAccessResult.EXPIRED;
+
+            case CANCELLED ->
+                    SubscriptionAccessResult.CANCELLED;
+
+            case SUSPENDED ->
+                    SubscriptionAccessResult.SUSPENDED;
+            case TRIAL ->
+                    subscription.getTrialEndsAt() != null && now.isBefore(subscription.getTrialEndsAt())
+                            ? SubscriptionAccessResult.NO_SUBSCRIPTION
+                            : SubscriptionAccessResult.TRIAL_EXPIRED;
+
+        };
+
+        boolean allowed = result == SubscriptionAccessResult.ALLOWED;
+
+        String message = switch (result) {
+            case ALLOWED -> "Subscription is active";
+            case PAYMENT_REQUIRED -> "Payment is required";
+            case TRIAL_EXPIRED -> "Your trial has expired";
+            case EXPIRED -> "Your subscription has expired";
+            case GRACE_PERIOD_EXPIRED -> "Your grace period has expired";
+            case CANCELLED -> "Your subscription has been cancelled";
+            case SUSPENDED -> "Your subscription has been suspended";
+            case NO_SUBSCRIPTION -> "No subscription found";
+        };
+
+        return new SubscriptionAccessDecision(
+                allowed,
+                result,
+                message
+        );
+    }
+
         public void assignDefaultSubscriptionPlan(User owner) {
             SubscriptionPlan defaultPlan = adminSubscriptionPlanRepository.findByIsDefaultPlanTrue()
                     .orElseThrow(() -> new NotFoundException("No default subscription plan configured"));
@@ -291,7 +357,7 @@ public class SubscriptionService {
                     .billingCycle(billingCycle)
                     .startDate(now)
                     .endDate(null)
-                    .autoRenew(true)
+                    .autoRenew(false)
                     .isActive(true)
                     .build();
 
@@ -331,7 +397,7 @@ public class SubscriptionService {
                     .startDate(now)
                     .trialStartedAt(now)
                     .trialEndsAt(trialEndsAt)
-                    .autoRenew(true)
+                    .autoRenew(false)
                     .isActive(true)
                     .build();
 
@@ -368,7 +434,7 @@ public class SubscriptionService {
                     .billingCycle(billingCycle)
                     .startDate(now)
                     .autoRenew(false)
-                    .isActive(true)
+                    .isActive(false)
                     .build();
 
             subscription = subscriptionRepository.save(subscription);
@@ -403,5 +469,13 @@ public class SubscriptionService {
                 .razorpayKey(razorpayKey)
                 .nextStep(nextStep)
                 .build();
+    }
+
+    public void ensureNoFutureConfirmedTransitionExist(UUID ownerId){
+
+        OwnerSubscription ownerSubscription = subscriptionRepository.findActiveByOwnerId(ownerId);
+        if(ownerSubscription != null && ownerSubscription.getIsFutureTransitionExist()){
+            throw new ValidationException("Prepaid future Subscription Already Exist.Not allow to upgrade /Downgrade /change billing cycle");
+        }
     }
 }

@@ -32,4 +32,14 @@ public final class AutoRenewDtos {
         private String planName;
         private String billingCycle;
     }
+
+    /** Result returned only after the provider mandate has been cancelled or was already terminal. */
+    @Data
+    @Builder
+    public static class DisableResponse {
+        private String providerSubscriptionId;
+        private String providerStatus;
+        private boolean mandateCancelled;
+        private boolean alreadyDisabled;
+    }
 }
