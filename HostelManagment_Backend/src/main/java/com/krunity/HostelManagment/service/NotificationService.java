@@ -23,6 +23,9 @@ public class NotificationService {
     
     @Autowired
     private SmsService smsService;
+
+    @Autowired
+    private NotificationManagementService notificationManagementService;
     
     @Value("${app.frontend.url:https://hostel-management-dashboard.onrender.com}")
     private String frontendUrl;
@@ -271,15 +274,10 @@ public class NotificationService {
     }
     
     public void sendCashPaymentOtp(User owner, String otp) {
-        // Send OTP via SMS using Twilio
+        // OTP verification remains application-owned; MSG91 only delivers the rendered SMS.
         smsService.sendOtp(owner.getPhoneNumber(), otp);
-        
-        // Also log to console for debugging
-        log.info("💰 Cash Payment OTP sent to owner %s (%s). OTP: %s",
-            owner.getDisplayName(),
-            owner.getPhoneNumber(),
-            otp
-        );
+        log.info("Cash payment OTP submitted for delivery to owner {} (phone ending {})",
+            owner.getUserId(), maskPhone(owner.getPhoneNumber()));
     }
     
     /**
@@ -302,25 +300,10 @@ public class NotificationService {
      * Send email notification
      */
     public void sendEmail(String toEmail, String subject, String body) {
-        if (!emailEnabled || mailSender == null) {
-            log.info("📧 Email notification disabled. Would send to %s: %s",
-                toEmail,
-                subject
-            );;
-            return;
-        }
-        
         try {
-            SimpleMailMessage message = new SimpleMailMessage();
-            message.setTo(toEmail);
-            message.setSubject(subject);
-            message.setText(body);
-            
-            mailSender.send(message);
-            log.info("📧 Email sent to %s: %s",
-                toEmail,
-                subject
-            );
+            notificationManagementService.enqueueLegacyEmail(
+                    toEmail, subject, body, "legacy-email:" + java.util.UUID.randomUUID());
+            log.info("Email notification queued for {}", toEmail);
         } catch (Exception e) {
             log.error("{}", "Failed to send email: " + e.getMessage());
             throw e;
@@ -609,6 +592,11 @@ public class NotificationService {
         } catch (Exception e) {
             log.error("Failed to send {} SMS to {}: {}", context, phone, e.getMessage());
         }
+    }
+
+    private String maskPhone(String phone) {
+        if (phone == null || phone.length() < 4) return "***";
+        return "***" + phone.substring(phone.length() - 4);
     }
 
     public void sendSettlementCompletionNotification(User owner, User tenant, com.krunity.HostelManagment.model.SettlementRequest settlement) {

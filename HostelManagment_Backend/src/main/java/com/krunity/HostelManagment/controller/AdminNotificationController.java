@@ -1,6 +1,7 @@
 package com.krunity.HostelManagment.controller;
 
 import com.krunity.HostelManagment.enums.NotificationType;
+import com.krunity.HostelManagment.enums.DeliveryStatus;
 import com.krunity.HostelManagment.model.PlanExpiryNotification;
 import com.krunity.HostelManagment.repository.PlanExpiryNotificationRepository;
 import jakarta.transaction.Transactional;
@@ -23,6 +24,7 @@ import java.util.UUID;
 /** Read-only platform-wide notification delivery monitoring for administrators. */
 @RestController
 @RequestMapping("/admin/notifications")
+@PreAuthorize("hasRole('ADMIN')")
 @CrossOrigin(origins = "${app.cors.allowed-origins}", allowCredentials = "true")
 public class AdminNotificationController {
     private final PlanExpiryNotificationRepository repository;
@@ -34,17 +36,16 @@ public class AdminNotificationController {
     @GetMapping("/summary")
     @PreAuthorize("hasRole('ADMIN')")
     public DeliverySummary summary() {
-        return new DeliverySummary(repository.count(), count(PlanExpiryNotification.DeliveryStatus.PENDING),
-                count(PlanExpiryNotification.DeliveryStatus.SENT), count(PlanExpiryNotification.DeliveryStatus.DELIVERED),
-                count(PlanExpiryNotification.DeliveryStatus.FAILED), count(PlanExpiryNotification.DeliveryStatus.CANCELLED));
+        return new DeliverySummary(repository.count(), count(DeliveryStatus.PENDING),
+                count(DeliveryStatus.SENT), count(DeliveryStatus.DELIVERED),
+                count(DeliveryStatus.FAILED), count(DeliveryStatus.CANCELLED));
     }
 
     @GetMapping
-    @PreAuthorize("hasRole('ADMIN')")
     @Transactional
     public DeliveryPage list(
             @RequestParam(required = false) String query,
-            @RequestParam(required = false) PlanExpiryNotification.DeliveryStatus status,
+            @RequestParam(required = false) DeliveryStatus status,
             @RequestParam(required = false) NotificationType type,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
@@ -77,14 +78,14 @@ public class AdminNotificationController {
                 result.getTotalPages(), result.hasNext(), result.hasPrevious());
     }
 
-    private long count(PlanExpiryNotification.DeliveryStatus status) {
+    private long count(DeliveryStatus status) {
         return repository.countByDeliveryStatus(status);
     }
 
     public record DeliverySummary(long total, long pending, long sent, long delivered, long failed, long cancelled) {}
     public record DeliveryRecord(UUID notificationId, String tenantName, String agreementId,
                                  NotificationType type, LocalDate scheduledDate, LocalDateTime sentAt,
-                                 PlanExpiryNotification.DeliveryStatus status, Integer retryCount,
+                                 DeliveryStatus status, Integer retryCount,
                                  Integer maxRetries, LocalDateTime createdAt, LocalDateTime updatedAt) {}
     public record DeliveryPage(List<DeliveryRecord> notifications, int currentPage, int pageSize,
                                long totalElements, int totalPages, boolean hasNextPage,

@@ -2,22 +2,22 @@ import apiClient from './apiClient'
 
 export const otherChargeService = {
   // Owner endpoints
-  createCharge: (chargeData) => apiClient.post('/api/other-charges', chargeData),
+  createCharge: (chargeData) => apiClient.post('/owner/other-charges', chargeData),
   
   getOwnerCharges: () => apiClient.get('/owner/other-charges'),
   
-  getOwnerChargesPaginated: (params) => apiClient.get('/api/other-charges/owner/paginated', { params }),
+  getOwnerChargesPaginated: (params) => apiClient.get('/owner/other-charges/paginated', { params }),
   
-  updateCharge: (chargeId, chargeData) => apiClient.put(`/api/other-charges/${chargeId}`, chargeData),
+  updateCharge: (chargeId, chargeData) => apiClient.put(`/owner/other-charges/${chargeId}`, chargeData),
   
-  deleteCharge: (chargeId) => apiClient.delete(`/api/other-charges/${chargeId}`),
+  deleteCharge: (chargeId) => apiClient.delete(`/owner/other-charges/${chargeId}`),
   
   getChargeById: (chargeId) => apiClient.get(`/api/other-charges/${chargeId}`),
 
   // Tenant endpoints
   getTenantCharges: () => apiClient.get('/tenant/other-charges'),
   
-  getTenantChargeDetails: (chargeId) => apiClient.get(`/tenant/other-charges/${chargeId}`),
+  getTenantChargeDetails: (chargeId) => apiClient.get(`/api/other-charges/${chargeId}`),
 
   // Payment endpoints
   createChargePaymentOrder: (orderData) => apiClient.post('/api/payments/create-other-charge-order', orderData),

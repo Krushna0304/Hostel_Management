@@ -13,7 +13,11 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
@@ -796,4 +800,37 @@ public class SubscriptionPaymentService {
         // This is just a validation layer - the real implementation is in PaymentService
         return null;  // Will be implemented via PaymentService injection in controller
     }
+
+    public boolean validSignature(String payload, String signature,String webhookSecret) {
+        if (signature == null || signature.isBlank()) {
+            return false;
+        }
+        try {
+            Mac mac = Mac.getInstance("HmacSHA256");
+            mac.init(new SecretKeySpec(webhookSecret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+            byte[] expected = mac.doFinal(payload.getBytes(StandardCharsets.UTF_8));
+            byte[] supplied = hexToBytes(signature);
+            return MessageDigest.isEqual(expected, supplied);
+        } catch (Exception exception) {
+            log.error("Unable to validate Razorpay webhook signature", exception);
+            return false;
+        }
+    }
+
+    public byte[] hexToBytes(String value) {
+        if (value.length() % 2 != 0) {
+            return new byte[0];
+        }
+        byte[] result = new byte[value.length() / 2];
+        for (int index = 0; index < value.length(); index += 2) {
+            int high = Character.digit(value.charAt(index), 16);
+            int low = Character.digit(value.charAt(index + 1), 16);
+            if (high < 0 || low < 0) {
+                return new byte[0];
+            }
+            result[index / 2] = (byte) ((high << 4) + low);
+        }
+        return result;
+    }
+
 }

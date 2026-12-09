@@ -11,11 +11,13 @@ import com.krunity.HostelManagment.dto.InstallmentResponse;
 import com.krunity.HostelManagment.dto.PaymentLedgerResponse;
 import com.krunity.HostelManagment.dto.RecordPaymentRequest;
 import com.krunity.HostelManagment.enums.TransactionMode;
+import com.krunity.HostelManagment.enums.RoomAllotmentStatus;
 import com.krunity.HostelManagment.exception.NotFoundException;
 import com.krunity.HostelManagment.repository.PaymentRequestScheduleRepository;
 import com.krunity.HostelManagment.repository.TenantPaymentPlanRepository;
 import com.krunity.HostelManagment.repository.TransactionRepository;
 import com.krunity.HostelManagment.repository.RoomAllotmentRepository;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -261,67 +263,82 @@ public class PaymentScheduleService {
      * Supports full and partial payments with both CASH (OTP) and ONLINE (Razorpay) modes.
      */
     @Transactional
-    public InstallmentResponse recordPayment(UUID scheduleId, RecordPaymentRequest request, User tenant, User owner) {
-        System.out.println("=== PAYMENT SCHEDULE SERVICE START ===");
-        System.out.println("Schedule ID: " + scheduleId);
-        System.out.println("Request: " + request);
-        System.out.println("Tenant: " + tenant.getUsername());
-        System.out.println("Owner: " + owner.getUsername());
-        
+    public InstallmentResponse recordTenantPayment(
+            UUID scheduleId,
+            RecordPaymentRequest request,
+            User tenant) {
         PaymentRequestSchedule schedule = scheduleRepository.findById(scheduleId)
                 .orElseThrow(() -> new NotFoundException("Installment not found"));
 
-        System.out.println("Found schedule - Installment #" + schedule.getInstallmentNumber());
-        System.out.println("Schedule status: " + schedule.getPaymentStatus());
-        System.out.println("Schedule amount: " + schedule.getAmount());
-        System.out.println("Already paid: " + schedule.getPaidAmount());
-        System.out.println("Late fee: " + schedule.getLateFeeApplied());
+        if (schedule.getTenantPaymentPlan() == null
+                || schedule.getTenantPaymentPlan().getTenant() == null
+                || !tenant.getUserId().equals(schedule.getTenantPaymentPlan().getTenant().getUserId())) {
+            throw new AccessDeniedException("You are not authorized to pay this installment");
+        }
 
+        RoomAllotment allotment = roomAllotmentRepository
+                .findByTenant_UserIdAndRoomAllotmentStatusIn(
+                        tenant.getUserId(),
+                        RoomAllotmentStatus.occupyingStatuses())
+                .stream()
+                .findFirst()
+                .orElseThrow(() -> new NotFoundException("No active allotment found"));
+
+        if (allotment.getRoom() == null
+                || allotment.getRoom().getHostel() == null
+                || allotment.getRoom().getHostel().getOwner() == null) {
+            throw new NotFoundException("No owner found for tenant's active allotment");
+        }
+
+        User owner = allotment.getRoom().getHostel().getOwner();
+        return recordPayment(schedule, request, tenant, owner);
+    }
+
+    @Transactional
+    public InstallmentResponse recordPayment(UUID scheduleId, RecordPaymentRequest request, User tenant, User owner) {
+        PaymentRequestSchedule schedule = scheduleRepository.findById(scheduleId)
+                .orElseThrow(() -> new NotFoundException("Installment not found"));
+        return recordPayment(schedule, request, tenant, owner);
+    }
+
+    private InstallmentResponse recordPayment(
+            PaymentRequestSchedule schedule,
+            RecordPaymentRequest request,
+            User tenant,
+            User owner) {
         if (schedule.getPaymentStatus() == TransactionStatus.COMPLETED) {
             throw new IllegalStateException("This installment is already fully paid");
         }
 
         long totalDue = schedule.getAmount() + schedule.getLateFeeApplied() - schedule.getPaidAmount();
         long paying = request.getAmount();
-        
-        System.out.println("Total due: " + totalDue);
-        System.out.println("Paying amount: " + paying);
 
         if (paying <= 0 || paying > totalDue) {
-            System.out.println("Invalid payment amount - must be between 1 and " + totalDue);
             throw new IllegalArgumentException("Payment amount must be between 1 and " + totalDue);
         }
 
         // Determine payment mode
         TransactionMode paymentMode = request.getPaymentMode() != null ? request.getPaymentMode() : TransactionMode.CASH;
-        System.out.println("Payment mode: " + paymentMode);
         boolean otpVerified = false;
         
         // Handle payment verification based on mode
         if (paymentMode == TransactionMode.CASH) {
-            System.out.println("Processing CASH payment...");
             // Special handling for owner collections
             if ("OWNER_COLLECTION".equals(request.getOtp())) {
-                System.out.println("Owner collection - skipping OTP verification");
                 otpVerified = true;
             } else {
-                System.out.println("Regular tenant payment - verifying OTP");
                 if (request.getOtp() == null || request.getOtp().trim().isEmpty()) {
-                    System.out.println("OTP is null or empty");
-                    throw new IllegalStateException("OTP is required for cash payment");
+                    throw new IllegalArgumentException("OTP is required for cash payment");
                 }
-                System.out.println("Verifying OTP: " + request.getOtp() + " for schedule: " + scheduleId);
-                otpVerified = cashPaymentOtpService.verifyInstallmentOtp(scheduleId, request.getOtp());
-                System.out.println("OTP verification result: " + otpVerified);
+                otpVerified = cashPaymentOtpService.verifyInstallmentOtp(schedule.getScheduleId(), request.getOtp());
                 if (!otpVerified) {
-                    throw new IllegalStateException("Invalid or expired OTP");
+                    throw new IllegalArgumentException("Invalid or expired OTP");
                 }
             }
         } else if (paymentMode == TransactionMode.ONLINE) {
-            System.out.println("Processing ONLINE payment...");
             // Verify online payment
             if (request.getRazorpayOrderId() == null || request.getRazorpayPaymentId() == null) {
-                throw new IllegalStateException("Payment details are required for online payment");
+                throw new IllegalArgumentException("Payment details are required for online payment");
             }
             
             // Verify payment signature
@@ -335,19 +352,16 @@ public class PaymentScheduleService {
                 paymentService.verifyInstallmentPayment(verifyRequest);
             
             if (!verifyResponse.isVerified()) {
-                throw new IllegalStateException("Payment verification failed");
+                throw new IllegalArgumentException("Payment verification failed");
             }
             otpVerified = true; // Mark as verified for online payments
         }
-
-        System.out.println("Payment verification completed. OTP verified: " + otpVerified);
 
         // Record transaction
         String transactionReason = "OWNER_COLLECTION".equals(request.getOtp()) 
             ? "Installment #" + schedule.getInstallmentNumber() + " payment (collected by owner)"
             : "Installment #" + schedule.getInstallmentNumber() + " payment";
-            
-        System.out.println("Creating transaction: " + transactionReason);
+
         Transaction transaction = Transaction.builder()
                 .planId(schedule.getTenantPaymentPlan())
                 .fromUser(tenant)
@@ -359,7 +373,6 @@ public class PaymentScheduleService {
                 .otpVerified(otpVerified)
                 .build();
         transaction = transactionRepository.save(transaction);
-        System.out.println("Transaction saved with ID: " + transaction.getTransactionId());
 
         // Update schedule
         schedule.setPaidAmount(schedule.getPaidAmount() + paying);
@@ -368,22 +381,17 @@ public class PaymentScheduleService {
         if (schedule.getPaidAmount() >= schedule.getAmount() + schedule.getLateFeeApplied()) {
             schedule.setPaymentStatus(TransactionStatus.COMPLETED);
             schedule.setPaidAt(LocalDateTime.now());
-            System.out.println("Installment fully paid - marking as COMPLETED");
             // Decrement pending installments on the plan
             TenantPaymentPlan plan = schedule.getTenantPaymentPlan();
             if (plan.getPendingInstallments() != null && plan.getPendingInstallments() > 0) {
                 plan.setPendingInstallments(plan.getPendingInstallments() - 1);
                 paymentPlanRepository.save(plan);
-                System.out.println("Decremented pending installments to: " + (plan.getPendingInstallments() - 1));
             }
         } else {
             schedule.setPaymentStatus(TransactionStatus.PARTIALLY_PAID);
-            System.out.println("Partial payment - marking as PARTIALLY_PAID");
         }
 
         schedule = scheduleRepository.save(schedule);
-        System.out.println("Schedule updated and saved");
-        System.out.println("=== PAYMENT SCHEDULE SERVICE END ===");
         return toInstallmentResponse(schedule);
     }
 
@@ -416,5 +424,19 @@ public class PaymentScheduleService {
                     .ifPresent(tx -> r.setPaymentMode(tx.getMode().name()));
         }
         return r;
+    }
+
+    public List<PaymentRequestSchedule> getPaymentSchedules(UUID planId) {
+        return scheduleRepository
+                .findByTenantPaymentPlan_PlanIdOrderByInstallmentNumber(planId);
+    }
+
+    public List<PaymentRequestSchedule> getPaymentSchedulesByPlan(TenantPaymentPlan paymentPlan) {
+        return
+                scheduleRepository.findByTenantPaymentPlan(paymentPlan);
+    }
+
+    public void updateSchedules(List<PaymentRequestSchedule> schedules) {
+        scheduleRepository.saveAll(schedules);
     }
 }

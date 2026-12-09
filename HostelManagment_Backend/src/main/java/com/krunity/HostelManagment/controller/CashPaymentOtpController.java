@@ -1,12 +1,9 @@
 package com.krunity.HostelManagment.controller;
 
-import com.krunity.HostelManagment.util.ApplicationContext;
-import com.krunity.HostelManagment.dto.CashPaymentAllowDto;
-import com.krunity.HostelManagment.model.User;
+import com.krunity.HostelManagment.dto.*;
 import com.krunity.HostelManagment.service.CashPaymentOtpService;
-import lombok.Data;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -16,22 +13,23 @@ import java.util.UUID;
 @RequestMapping("/api/cash-payment-otp")
 public class CashPaymentOtpController {
 
-    @Autowired
-    private CashPaymentOtpService otpService;
+    private final CashPaymentOtpService otpService;
+
+    public CashPaymentOtpController(CashPaymentOtpService otpService) {
+        this.otpService = otpService;
+    }
 
     // ── Owner cash-payment settings ─────────────────────────────────────────
     @GetMapping("/settings")
+    @PreAuthorize("hasRole('OWNER')")
     public ResponseEntity<List<CashPaymentAllowDto>> getCashPaymentSettings() {
-        User owner = ApplicationContext.getUser();
-        return ResponseEntity.ok(otpService.getOwnerSettings(owner.getUserId()));
+        return ResponseEntity.ok(otpService.getOwnerSettings());
     }
 
     @PutMapping("/settings")
     public ResponseEntity<CashPaymentAllowDto> updateCashPaymentSetting(
             @RequestBody UpdateSettingRequest request) {
-        User owner = ApplicationContext.getUser();
-        return ResponseEntity.ok(
-                otpService.updateOwnerSetting(owner.getUserId(), request.getMethod(), request.isAllowed()));
+        return ResponseEntity.ok(otpService.updateOwnerSetting(request.method(), request.isAllowed()));
     }
 
     @PostMapping("/send/{agreementId}")
@@ -91,31 +89,7 @@ public class CashPaymentOtpController {
     
     @PostMapping("/verify")
     public ResponseEntity<?> verifyOtp(@RequestBody VerifyOtpRequest request) {
-        boolean isValid = otpService.verifyOtp(request.getAgreementId(), request.getOtp());
+        boolean isValid = otpService.verifyOtp(request.agreementId(), request.otp());
         return ResponseEntity.ok(new VerificationResponse(isValid));
-    }
-    
-    @Data
-    private static class OtpResponse {
-        private String message;
-        public OtpResponse(String message) { this.message = message; }
-    }
-    
-    @Data
-    private static class VerifyOtpRequest {
-        private String agreementId;
-        private String otp;
-    }
-
-    @Data
-    private static class UpdateSettingRequest {
-        private String method;   // CashPaymentMethod enum name
-        private boolean allowed;
-    }
-    
-    @Data
-    private static class VerificationResponse {
-        private boolean valid;
-        public VerificationResponse(boolean valid) { this.valid = valid; }
     }
 }

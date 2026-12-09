@@ -1,14 +1,16 @@
 package com.krunity.HostelManagment.controller;
 
+import com.krunity.HostelManagment.dto.NotificationConfigRequest;
+import com.krunity.HostelManagment.dto.ScheduleNotificationRequest;
+import com.krunity.HostelManagment.dto.UrgentNotificationRequest;
+import com.krunity.HostelManagment.enums.DeliveryStatus;
 import com.krunity.HostelManagment.enums.NotificationType;
 import com.krunity.HostelManagment.model.PlanExpiryNotification;
 import com.krunity.HostelManagment.model.User;
 import com.krunity.HostelManagment.service.PlanExpiryNotificationService;
 import com.krunity.HostelManagment.util.ApplicationContext;
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.NotNull;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -32,9 +34,13 @@ import java.util.stream.Collectors;
 @RequestMapping("/api/v1/notifications/plan-expiry")
 public class PlanExpiryNotificationController {
 
-    @Autowired
-    private PlanExpiryNotificationService planExpiryNotificationService;
+    
+    public final PlanExpiryNotificationService planExpiryNotificationService;
 
+    public PlanExpiryNotificationController(PlanExpiryNotificationService planExpiryNotificationService) {
+        this.planExpiryNotificationService = planExpiryNotificationService;
+    }
+    
     private static final DateTimeFormatter DATE_FORMATTER = DateTimeFormatter.ofPattern("dd MMM yyyy");
 
     // ─── Tenant Notification Endpoints ───────────────────────────────────────
@@ -60,12 +66,12 @@ public class PlanExpiryNotificationController {
             tenant.setUserId(tenantId);
 
             // Parse status filter
-            PlanExpiryNotification.DeliveryStatus deliveryStatus = null;
+            DeliveryStatus deliveryStatus = null;
             if (status != null && !status.isEmpty()) {
                 try {
-                    deliveryStatus = PlanExpiryNotification.DeliveryStatus.valueOf(status.toUpperCase());
+                    deliveryStatus = DeliveryStatus.valueOf(status.toUpperCase());
                 } catch (IllegalArgumentException e) {
-                    return ResponseEntity.badRequest().body(createErrorResponse("INVALID_STATUS", 
+                    return ResponseEntity.badRequest().body(planExpiryNotificationService.createErrorResponse("INVALID_STATUS", 
                             "Invalid status: " + status + ". Valid values: PENDING, SENT, DELIVERED, FAILED, CANCELLED"));
                 }
             }
@@ -81,7 +87,7 @@ public class PlanExpiryNotificationController {
                             .filter(n -> n.getNotificationType() == typeFilter)
                             .collect(Collectors.toList());
                 } catch (IllegalArgumentException e) {
-                    return ResponseEntity.badRequest().body(createErrorResponse("INVALID_NOTIFICATION_TYPE", 
+                    return ResponseEntity.badRequest().body(planExpiryNotificationService.createErrorResponse("INVALID_NOTIFICATION_TYPE", 
                             "Invalid notification type: " + notificationType));
                 }
             }
@@ -99,7 +105,7 @@ public class PlanExpiryNotificationController {
             }
 
             Map<String, Object> response = new HashMap<>();
-            response.put("notifications", notifications.stream().map(this::createNotificationSummary).collect(Collectors.toList()));
+            response.put("notifications", notifications.stream().map(planExpiryNotificationService::createNotificationSummary).collect(Collectors.toList()));
             response.put("count", notifications.size());
             response.put("tenantId", tenantId);
 
@@ -108,7 +114,7 @@ public class PlanExpiryNotificationController {
         } catch (Exception e) {
             log.error("Failed to fetch tenant notifications for {}: {}", tenantId, e.getMessage(), e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(createErrorResponse("NOTIFICATIONS_RETRIEVAL_FAILED", e.getMessage()));
+                    .body(planExpiryNotificationService.createErrorResponse("NOTIFICATIONS_RETRIEVAL_FAILED", e.getMessage()));
         }
     }
 
@@ -125,7 +131,7 @@ public class PlanExpiryNotificationController {
             List<PlanExpiryNotification> notifications = planExpiryNotificationService.getAgreementNotifications(agreementId);
 
             Map<String, Object> response = new HashMap<>();
-            response.put("notifications", notifications.stream().map(this::createNotificationSummary).collect(Collectors.toList()));
+            response.put("notifications", notifications.stream().map(planExpiryNotificationService::createNotificationSummary).collect(Collectors.toList()));
             response.put("count", notifications.size());
             response.put("agreementId", agreementId);
 
@@ -134,7 +140,7 @@ public class PlanExpiryNotificationController {
         } catch (Exception e) {
             log.error("Failed to fetch agreement notifications for {}: {}", agreementId, e.getMessage(), e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(createErrorResponse("NOTIFICATIONS_RETRIEVAL_FAILED", e.getMessage()));
+                    .body(planExpiryNotificationService.createErrorResponse("NOTIFICATIONS_RETRIEVAL_FAILED", e.getMessage()));
         }
     }
 
@@ -166,15 +172,15 @@ public class PlanExpiryNotificationController {
         } catch (SecurityException e) {
             log.warn("Unauthorized notification scheduling attempt: {}", e.getMessage());
             return ResponseEntity.status(HttpStatus.FORBIDDEN)
-                    .body(createErrorResponse("ACCESS_DENIED", e.getMessage()));
+                    .body(planExpiryNotificationService.createErrorResponse("ACCESS_DENIED", e.getMessage()));
         } catch (IllegalArgumentException e) {
             log.warn("Invalid notification scheduling request: {}", e.getMessage());
             return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                    .body(createErrorResponse("INVALID_REQUEST", e.getMessage()));
+                    .body(planExpiryNotificationService.createErrorResponse("INVALID_REQUEST", e.getMessage()));
         } catch (Exception e) {
             log.error("Failed to schedule notifications: {}", e.getMessage(), e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(createErrorResponse("SCHEDULING_FAILED", e.getMessage()));
+                    .body(planExpiryNotificationService.createErrorResponse("SCHEDULING_FAILED", e.getMessage()));
         }
     }
 
@@ -207,7 +213,7 @@ public class PlanExpiryNotificationController {
         } catch (Exception e) {
             log.error("Failed to send urgent notification: {}", e.getMessage(), e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(createErrorResponse("URGENT_NOTIFICATION_FAILED", e.getMessage()));
+                    .body(planExpiryNotificationService.createErrorResponse("URGENT_NOTIFICATION_FAILED", e.getMessage()));
         }
     }
 
@@ -241,7 +247,7 @@ public class PlanExpiryNotificationController {
         } catch (Exception e) {
             log.error("Failed to resend notification {}: {}", id, e.getMessage(), e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(createErrorResponse("RESEND_FAILED", e.getMessage()));
+                    .body(planExpiryNotificationService.createErrorResponse("RESEND_FAILED", e.getMessage()));
         }
     }
 
@@ -273,7 +279,7 @@ public class PlanExpiryNotificationController {
         } catch (Exception e) {
             log.error("Failed to cancel notification {}: {}", id, e.getMessage(), e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(createErrorResponse("CANCEL_FAILED", e.getMessage()));
+                    .body(planExpiryNotificationService.createErrorResponse("CANCEL_FAILED", e.getMessage()));
         }
     }
 
@@ -300,7 +306,7 @@ public class PlanExpiryNotificationController {
         } catch (Exception e) {
             log.error("Failed to cancel agreement notifications for {}: {}", agreementId, e.getMessage(), e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(createErrorResponse("CANCEL_AGREEMENT_NOTIFICATIONS_FAILED", e.getMessage()));
+                    .body(planExpiryNotificationService.createErrorResponse("CANCEL_AGREEMENT_NOTIFICATIONS_FAILED", e.getMessage()));
         }
     }
 
@@ -334,7 +340,7 @@ public class PlanExpiryNotificationController {
         } catch (Exception e) {
             log.error("Failed to fetch delivery statistics: {}", e.getMessage(), e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(createErrorResponse("STATISTICS_RETRIEVAL_FAILED", e.getMessage()));
+                    .body(planExpiryNotificationService.createErrorResponse("STATISTICS_RETRIEVAL_FAILED", e.getMessage()));
         }
     }
 
@@ -361,7 +367,7 @@ public class PlanExpiryNotificationController {
         } catch (Exception e) {
             log.error("Failed to manually process notifications: {}", e.getMessage(), e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(createErrorResponse("MANUAL_PROCESSING_FAILED", e.getMessage()));
+                    .body(planExpiryNotificationService.createErrorResponse("MANUAL_PROCESSING_FAILED", e.getMessage()));
         }
     }
 
@@ -384,7 +390,7 @@ public class PlanExpiryNotificationController {
         } catch (Exception e) {
             log.error("Failed to fetch notification configuration: {}", e.getMessage(), e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(createErrorResponse("CONFIG_RETRIEVAL_FAILED", e.getMessage()));
+                    .body(planExpiryNotificationService.createErrorResponse("CONFIG_RETRIEVAL_FAILED", e.getMessage()));
         }
     }
 
@@ -411,7 +417,7 @@ public class PlanExpiryNotificationController {
         } catch (Exception e) {
             log.error("Failed to update notification configuration: {}", e.getMessage(), e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(createErrorResponse("CONFIG_UPDATE_FAILED", e.getMessage()));
+                    .body(planExpiryNotificationService.createErrorResponse("CONFIG_UPDATE_FAILED", e.getMessage()));
         }
     }
 
@@ -434,119 +440,7 @@ public class PlanExpiryNotificationController {
         } catch (Exception e) {
             log.error("Failed to fetch pending notifications summary: {}", e.getMessage(), e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(createErrorResponse("PENDING_SUMMARY_FAILED", e.getMessage()));
+                    .body(planExpiryNotificationService.createErrorResponse("PENDING_SUMMARY_FAILED", e.getMessage()));
         }
-    }
-
-    // ─── Helper Methods ───────────────────────────────────────────────────────
-
-    private Map<String, Object> createNotificationSummary(PlanExpiryNotification notification) {
-        Map<String, Object> summary = new HashMap<>();
-        summary.put("notificationId", notification.getNotificationId());
-        summary.put("agreementId", notification.getAgreementId());
-        summary.put("tenantName", notification.getTenant() != null ? notification.getTenant().getDisplayName() : "Unknown");
-        summary.put("notificationType", notification.getNotificationType());
-        summary.put("scheduledDate", notification.getScheduledDate());
-        summary.put("deliveryStatus", notification.getDeliveryStatus());
-        summary.put("sentAt", notification.getSentAt());
-        summary.put("leadTimeDays", notification.getLeadTimeDays());
-        summary.put("retryCount", notification.getRetryCount());
-        summary.put("maxRetries", notification.getMaxRetries());
-        summary.put("createdAt", notification.getCreatedAt());
-
-        // Include message if available
-        if (notification.getActualMessage() != null && !notification.getActualMessage().isEmpty()) {
-            summary.put("message", notification.getActualMessage());
-        }
-
-        return summary;
-    }
-
-    private Map<String, Object> createErrorResponse(String errorCode, String message) {
-        Map<String, Object> response = new HashMap<>();
-        response.put("status", "error");
-        response.put("error", errorCode);
-        response.put("message", message);
-        response.put("timestamp", java.time.LocalDateTime.now());
-        return response;
-    }
-
-    // ─── Request/Response DTOs ────────────────────────────────────────────────
-
-    /**
-     * DTO for scheduling notification requests
-     */
-    public static class ScheduleNotificationRequest {
-        @NotNull
-        private String agreementId;
-
-        private List<Integer> leadTimes; // Days before expiry
-
-        // Getters and setters
-        public String getAgreementId() { return agreementId; }
-        public void setAgreementId(String agreementId) { this.agreementId = agreementId; }
-
-        public List<Integer> getLeadTimes() { return leadTimes; }
-        public void setLeadTimes(List<Integer> leadTimes) { this.leadTimes = leadTimes; }
-    }
-
-    /**
-     * DTO for urgent notification requests
-     */
-    public static class UrgentNotificationRequest {
-        @NotNull
-        private UUID allotmentId;
-
-        @NotNull
-        private NotificationType notificationType;
-
-        private String customMessage;
-
-        // Getters and setters
-        public UUID getAllotmentId() { return allotmentId; }
-        public void setAllotmentId(UUID allotmentId) { this.allotmentId = allotmentId; }
-
-        public NotificationType getNotificationType() { return notificationType; }
-        public void setNotificationType(NotificationType notificationType) { this.notificationType = notificationType; }
-
-        public String getCustomMessage() { return customMessage; }
-        public void setCustomMessage(String customMessage) { this.customMessage = customMessage; }
-    }
-
-    /**
-     * DTO for notification configuration requests
-     */
-    public static class NotificationConfigRequest {
-        private Boolean enabled;
-        private List<Integer> defaultLeadTimes;
-        private Integer maxRetryAttempts;
-        private Integer retryDelayMinutes;
-        private Integer cleanupDaysThreshold;
-
-        public Map<String, Object> toConfigMap() {
-            Map<String, Object> config = new HashMap<>();
-            if (enabled != null) config.put("enabled", enabled);
-            if (defaultLeadTimes != null) config.put("defaultLeadTimes", defaultLeadTimes);
-            if (maxRetryAttempts != null) config.put("maxRetryAttempts", maxRetryAttempts);
-            if (retryDelayMinutes != null) config.put("retryDelayMinutes", retryDelayMinutes);
-            if (cleanupDaysThreshold != null) config.put("cleanupDaysThreshold", cleanupDaysThreshold);
-            return config;
-        }
-
-        // Getters and setters
-        public Boolean getEnabled() { return enabled; }
-        public void setEnabled(Boolean enabled) { this.enabled = enabled; }
-
-        public List<Integer> getDefaultLeadTimes() { return defaultLeadTimes; }
-        public void setDefaultLeadTimes(List<Integer> defaultLeadTimes) { this.defaultLeadTimes = defaultLeadTimes; }
-
-        public Integer getMaxRetryAttempts() { return maxRetryAttempts; }
-        public void setMaxRetryAttempts(Integer maxRetryAttempts) { this.maxRetryAttempts = maxRetryAttempts; }
-
-        public Integer getRetryDelayMinutes() { return retryDelayMinutes; }
-        public void setRetryDelayMinutes(Integer retryDelayMinutes) { this.retryDelayMinutes = retryDelayMinutes; }
-
-        public Integer getCleanupDaysThreshold() { return cleanupDaysThreshold; }
-        public void setCleanupDaysThreshold(Integer cleanupDaysThreshold) { this.cleanupDaysThreshold = cleanupDaysThreshold; }
     }
 }

@@ -259,6 +259,12 @@ export const adminNavigation = [
     icon: 'bell',
     description: 'System notifications & alerts',
   },
+  {
+    label: 'Notification Management',
+    to: '/admin/notification-management',
+    icon: 'sliders-horizontal',
+    description: 'Channels, policies and templates',
+  },
 
   // 5. Analytics
   {

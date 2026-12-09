@@ -28,13 +28,10 @@ public class ReminderService {
     private ReminderLogRepository reminderLogRepository;
 
     @Autowired
-    private SmsTemplateService templateService;
-
-    @Autowired
     private SubscriptionService subscriptionService;
 
     @Autowired
-    private NotificationService notificationService;
+    private NotificationManagementService notificationManagementService;
 
     /**
      * Scheduled job: Send reminders 1 day before due date
@@ -146,28 +143,18 @@ public class ReminderService {
         // Get owner from the payment plan
         UUID ownerId = getOwnerIdFromPlan(plan);
         
-        // Check if owner has reminders enabled
-        OwnerSubscription subscription = subscriptionService.getActiveSubscription(ownerId);
-        
-        // boolean smsEnabled = subscription.getSmsRemindersEnabled();
-        // boolean emailEnabled = subscription.getEmailRemindersEnabled();
+        // Subscription entitlement fields are not persisted in the current OwnerSubscription model.
+        // Retain reminder eligibility here while central notification policies control actual delivery.
         boolean smsEnabled = false;
         boolean emailEnabled = false;
-        
-
-        // if (!smsEnabled && !emailEnabled) {
-        //     log.info("Reminders not enabled for owner: {}", ownerId);
-        //     return;
-        // }
-
-        // Get template
-        String template = templateService.getTemplate(ownerId, reminderType);
+        if (!smsEnabled && !emailEnabled) {
+            log.info("Rent reminder delivery remains disabled for owner {}", ownerId);
+            return;
+        }
         
         // Prepare placeholder values
         Map<String, String> values = preparePlaceholderValues(schedule, tenant);
-        
-        // Replace placeholders
-        String message = templateService.replacePlaceholders(template, values);
+        String message = values.toString();
         
         // Send notifications
         boolean success = false;
@@ -175,22 +162,18 @@ public class ReminderService {
         String sentVia = "";
         
         try {
-            if (smsEnabled && tenant.getPhoneNumber() != null) {
-                notificationService.sendSms(tenant.getPhoneNumber(), message);
-                sentVia = "SMS";
+            List<com.krunity.HostelManagment.model.NotificationOutbox> queued =
+                    notificationManagementService.enqueueEnabledChannels(
+                            "RENT_REMINDER_" + reminderType.name(),
+                            tenant.getPhoneNumber(),
+                            values,
+                            "rent-reminder:" + schedule.getScheduleId() + ":" + reminderType);
+            if (!queued.isEmpty()) {
+                sentVia = queued.stream()
+                        .map(item -> item.getChannel().name())
+                        .reduce((left, right) -> left + "," + right)
+                        .orElse("");
                 success = true;
-            }
-            
-            if (emailEnabled && tenant.getUsername() != null && tenant.getUsername().contains("@")) {
-                notificationService.sendEmail(
-                    tenant.getUsername(),
-                    "Payment Reminder - " + reminderType.name().replace("_", " "),
-                    message
-                );
-                sentVia = sentVia.isEmpty() ? "EMAIL" : "BOTH";
-                success = true;
-            } else if (emailEnabled) {
-                log.warn("Cannot send payment reminder email: tenant {} has no email address", tenant.getUsername());
             }
         } catch (Exception e) {
             errorMessage = e.getMessage();

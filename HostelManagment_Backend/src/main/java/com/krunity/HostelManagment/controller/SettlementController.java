@@ -1,13 +1,7 @@
 package com.krunity.HostelManagment.controller;
 
-import com.krunity.HostelManagment.Mapper.SettlementMapper;
-import com.krunity.HostelManagment.dto.SettlementApprovalDto;
-import com.krunity.HostelManagment.dto.SettlementCalculationDto;
-import com.krunity.HostelManagment.dto.SettlementRequestDto;
-import com.krunity.HostelManagment.dto.SettlementResponseDto;
+import com.krunity.HostelManagment.dto.*;
 import com.krunity.HostelManagment.model.Agreement;
-import com.krunity.HostelManagment.model.RoomAllotment;
-import com.krunity.HostelManagment.model.SettlementRequest;
 import com.krunity.HostelManagment.model.User;
 import com.krunity.HostelManagment.repository.AgreementRepository;
 import com.krunity.HostelManagment.service.AllotmentService;
@@ -15,7 +9,6 @@ import com.krunity.HostelManagment.service.SettlementService;
 import com.krunity.HostelManagment.util.ApplicationContext;
 import jakarta.validation.Valid;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -28,14 +21,15 @@ import java.util.UUID;
 @RequestMapping("/api/settlements")
 public class SettlementController {
 
-    @Autowired
-    private SettlementService settlementService;
+    public final SettlementService settlementService;
+    public final AllotmentService allotmentService;
+    public final AgreementRepository agreementRepository;
 
-    @Autowired
-    private AllotmentService allotmentService;
-
-    @Autowired
-    private AgreementRepository agreementRepository;
+    public SettlementController(SettlementService settlementService, AllotmentService allotmentService, AgreementRepository agreementRepository) {
+        this.settlementService = settlementService;
+        this.allotmentService = allotmentService;
+        this.agreementRepository = agreementRepository;
+    }
 
     @GetMapping("/debug/agreements")
     public ResponseEntity<?> debugAgreements() {
@@ -74,14 +68,12 @@ public class SettlementController {
             User currentUser = ApplicationContext.getUser();
             log.info("Settlement request initiated by user: {} for agreement: {}", 
                     currentUser.getUserId(), requestDto.getAgreementId());
-            
-            SettlementRequest settlement = settlementService.initiateSettlement(requestDto, currentUser.getUserId());
+
+            SettlementResponseDto settlement = settlementService.initiateSettlement(requestDto, currentUser.getUserId());
             
             log.info("Settlement request created successfully with ID: {}", settlement.getSettlementId());
-            
-            // Convert to DTO to avoid Hibernate lazy loading serialization issues
-            SettlementResponseDto responseDto = SettlementMapper.toResponseDto(settlement);
-            return ResponseEntity.ok(responseDto);
+
+            return ResponseEntity.ok(settlement);
         } catch (Exception e) {
             log.error("Error creating settlement request: ", e);
             throw e;
@@ -101,14 +93,11 @@ public class SettlementController {
         try {
             User currentUser = ApplicationContext.getUser();
             log.info("Processing settlement approval for ID: {} by owner: {}", settlementId, currentUser.getUserId());
-            
-            SettlementRequest settlement = settlementService.approveSettlement(settlementId, approvalDto, currentUser.getUserId());
+
+            SettlementResponseDto settlement = settlementService.approveSettlement(settlementId, approvalDto, currentUser.getUserId());
             
             log.info("Settlement approval processed successfully for ID: {}", settlementId);
-            
-            // Convert to DTO to avoid Hibernate lazy loading serialization issues
-            SettlementResponseDto responseDto = com.krunity.HostelManagment.Mapper.SettlementMapper.toResponseDto(settlement);
-            return ResponseEntity.ok(responseDto);
+            return ResponseEntity.ok(settlement);
         } catch (Exception e) {
             log.error("Error processing settlement approval: ", e);
             throw e;
@@ -123,14 +112,12 @@ public class SettlementController {
             User currentUser = ApplicationContext.getUser();
             String paymentReference = payload.get("paymentReference");
             log.info("Completing settlement for ID: {} with payment reference: {}", settlementId, paymentReference);
-            
-            SettlementRequest settlement = settlementService.completeSettlement(settlementId, paymentReference, currentUser.getUserId());
+
+            SettlementResponseDto settlement = settlementService.completeSettlement(settlementId, paymentReference, currentUser.getUserId());
             
             log.info("Settlement completed successfully for ID: {}", settlementId);
             
-            // Convert to DTO to avoid Hibernate lazy loading serialization issues
-            SettlementResponseDto responseDto = com.krunity.HostelManagment.Mapper.SettlementMapper.toResponseDto(settlement);
-            return ResponseEntity.ok(responseDto);
+            return ResponseEntity.ok(settlement);
         } catch (Exception e) {
             log.error("Error completing settlement: ", e);
             throw e;
@@ -145,10 +132,10 @@ public class SettlementController {
     @PostMapping("/allotments/{allotmentId}/confirm-left")
     public ResponseEntity<?> ownerConfirmLeft(@PathVariable UUID allotmentId) {
         User owner = ApplicationContext.getUser();
-        RoomAllotment allotment = allotmentService.markOwnerLeft(allotmentId, owner.getUserId());
+        RoomAllotmentStatusResponse allotment = allotmentService.markOwnerLeft(allotmentId, owner.getUserId());
         return ResponseEntity.ok(Map.of(
                 "allotmentId", allotment.getAllotmentId(),
-                "status", allotment.getRoomAllotmentStatus(),
+                "status", allotment.getStatus(),
                 "tenantMarkedLeft", allotment.isTenantMarkedLeft(),
                 "ownerMarkedLeft", allotment.isOwnerMarkedLeft()
         ));

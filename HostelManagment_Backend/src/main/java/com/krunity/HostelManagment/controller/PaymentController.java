@@ -1,20 +1,10 @@
 package com.krunity.HostelManagment.controller;
 
-import com.krunity.HostelManagment.dto.CreateOrderResponse;
-import com.krunity.HostelManagment.dto.RefundResponse;
-import com.krunity.HostelManagment.dto.TransactionHistoryResponse;
-import com.krunity.HostelManagment.dto.VerifyPaymentRequest;
-import com.krunity.HostelManagment.dto.VerifyPaymentResponse;
+import com.krunity.HostelManagment.dto.*;
 import com.krunity.HostelManagment.util.ApplicationContext;
 import com.krunity.HostelManagment.service.PaymentService;
 import com.krunity.HostelManagment.service.OtherChargePaymentService;
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.Positive;
-import lombok.AllArgsConstructor;
-import lombok.Data;
-import lombok.NoArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -22,7 +12,6 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
 
 /**
  * PaymentController — API layer for payment operations.
@@ -304,119 +293,6 @@ public class PaymentController {
         return ResponseEntity.ok(response);
     }
 
-    // Request DTOs for Other Charges
-    @Data
-    @NoArgsConstructor
-    @AllArgsConstructor
-    public static class CreateOtherChargeOrderApiRequest {
-        @NotNull
-        private UUID chargeId;
-        
-        @NotNull
-        @Positive
-        private Long amount;
-        
-        @NotBlank
-        private String currency;
-        
-        @NotNull
-        private UUID tenantId;
-    }
-
-    @Data
-    @NoArgsConstructor
-    @AllArgsConstructor
-    public static class CreateOtherChargeInstallmentOrderApiRequest {
-        @NotNull
-        private UUID installmentId;
-        
-        @NotNull
-        @Positive
-        private Long amount;
-        
-        @NotBlank
-        private String currency;
-        
-        @NotNull
-        private UUID tenantId;
-    }
-
-    @Data
-    @NoArgsConstructor
-    @AllArgsConstructor
-    public static class VerifyOtherChargePaymentRequest {
-        @NotBlank
-        private String orderId;
-        
-        @NotBlank
-        private String paymentId;
-        
-        @NotBlank
-        private String signature;
-        
-        @NotNull
-        private UUID chargeId;
-        
-        @NotNull
-        private UUID tenantId;
-    }
-
-    @Data
-    @NoArgsConstructor
-    @AllArgsConstructor
-    public static class VerifyOtherChargeInstallmentPaymentRequest {
-        @NotBlank
-        private String orderId;
-        
-        @NotBlank
-        private String paymentId;
-        
-        @NotBlank
-        private String signature;
-        
-        @NotNull
-        private UUID installmentId;
-        
-        @NotNull
-        private UUID tenantId;
-    }
-
-    @Data
-    @NoArgsConstructor
-    @AllArgsConstructor
-    public static class RecordOtherChargeCashPaymentRequest {
-        @NotNull
-        private UUID chargeId;
-        
-        @NotNull
-        private UUID tenantId;
-        
-        @NotNull
-        @Positive
-        private java.math.BigDecimal amount;
-        
-        // Retained for older clients but never trusted; ownership comes from the session.
-        private UUID ownerId;
-        
-        private String notes;
-    }
-
-    @Data
-    @NoArgsConstructor
-    @AllArgsConstructor
-    public static class RecordOtherChargeInstallmentCashPaymentRequest {
-        @NotNull
-        private UUID installmentId;
-        
-        @NotNull
-        @Positive
-        private java.math.BigDecimal amount;
-        
-        // Retained for older clients but never trusted; ownership comes from the session.
-        private UUID ownerId;
-        
-        private String notes;
-    }
 
     /**
      * POST /api/payments/create-settlement-order
@@ -464,59 +340,5 @@ public class PaymentController {
         } catch (Exception ex) {
             return ResponseEntity.status(500).body(ex.getMessage());
         }
-    }
-
-    // ── Inner request DTOs ──────────────────────────────────────────────────
-
-    @Data
-    @NoArgsConstructor
-    @AllArgsConstructor
-    public static class CreateSettlementOrderApiRequest {
-        @NotNull
-        private UUID settlementId;
-        
-        @NotNull
-        @Positive
-        private Long amount;
-        
-        @NotBlank
-        private String currency;
-    }
-
-    @Data
-    public static class CreateOrderApiRequest {
-        @NotBlank(message = "agreementId is required")
-        private String agreementId;
-
-        /** Kept for backward-compatible clients; the server calculates the actual payable amount. */
-        @NotNull @Positive(message = "amount must be positive")
-        private Long amount;
-
-        @NotBlank(message = "activationToken is required")
-        private String activationToken;
-
-        private String currency = "INR";
-    }
-
-    @Data
-    public static class CreateInstallmentOrderApiRequest {
-        @NotBlank(message = "scheduleId is required")
-        private String scheduleId;
-
-        @NotNull @Positive(message = "amount must be positive")
-        private Long amount;
-
-        private String currency = "INR";
-    }
-
-    @Data
-    public static class RefundApiRequest {
-        @NotBlank(message = "paymentId is required")
-        private String paymentId;
-
-        @NotNull @Positive
-        private Long amount;
-
-        private String reason;
     }
 }

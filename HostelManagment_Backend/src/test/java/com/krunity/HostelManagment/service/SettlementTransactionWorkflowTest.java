@@ -19,6 +19,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -50,7 +51,7 @@ class SettlementTransactionWorkflowTest {
     private AgreementService agreementService;
 
     @Mock
-    private NotificationService notificationService;
+    private NotificationManagementService notificationManagementService;
 
     @Mock
     private UserRepository userRepository;
@@ -130,7 +131,8 @@ class SettlementTransactionWorkflowTest {
         when(settlementCalculator.createSettlementTransaction(any(), any(), any())).thenReturn(transaction);
         when(settlementCalculator.formatSettlementTransaction(any())).thenReturn("{\"transactionId\":\"tx-001\"}");
         when(settlementRepository.save(any(SettlementRequest.class))).thenReturn(savedSettlement);
-        doNothing().when(notificationService).sendSms(anyString(), anyString());
+        when(notificationManagementService.enqueueEnabledChannels(anyString(), any(), anyMap(), anyString()))
+                .thenReturn(List.of());
 
         // When
         SettlementRequest result = enhancedSettlementService.createSettlementTransaction(
@@ -194,7 +196,8 @@ class SettlementTransactionWorkflowTest {
                 .thenReturn(Optional.of(allotment));
         when(settlementRepository.save(any(SettlementRequest.class))).thenAnswer(inv -> inv.getArgument(0));
         when(roomAllotmentRepository.save(any(RoomAllotment.class))).thenAnswer(inv -> inv.getArgument(0));
-        doNothing().when(notificationService).sendSettlementApprovalNotification(any(), any());
+        when(notificationManagementService.enqueueEnabledChannels(anyString(), any(), anyMap(), anyString()))
+                .thenReturn(List.of());
 
         // When
         SettlementRequest result = enhancedSettlementService.approveSettlementWithRoomUpdate(
@@ -245,7 +248,8 @@ class SettlementTransactionWorkflowTest {
         when(userRepository.findById(owner.getUserId())).thenReturn(Optional.of(owner));
         when(settlementRepository.save(any(SettlementRequest.class))).thenAnswer(inv -> inv.getArgument(0));
         when(roomAllotmentRepository.save(any(RoomAllotment.class))).thenAnswer(inv -> inv.getArgument(0));
-        doNothing().when(notificationService).sendSettlementRequestNotification(any(), any(), any());
+        when(notificationManagementService.enqueueEnabledChannels(anyString(), any(), anyMap(), anyString()))
+                .thenReturn(List.of());
 
         // When
         SettlementRequest result = enhancedSettlementService.processEarlySettlement(
@@ -306,7 +310,8 @@ class SettlementTransactionWorkflowTest {
         when(settlementCalculator.createSettlementTransaction(any(), any(), any())).thenReturn(transaction);
         when(settlementCalculator.formatSettlementTransaction(any())).thenReturn("{\"tx\":\"data\"}");
         when(settlementRepository.save(any(SettlementRequest.class))).thenAnswer(inv -> inv.getArgument(0));
-        doNothing().when(notificationService).sendSms(anyString(), anyString());
+        when(notificationManagementService.enqueueEnabledChannels(anyString(), any(), anyMap(), anyString()))
+                .thenReturn(List.of());
 
         // When
         SettlementRequest result = enhancedSettlementService.createSettlementTransaction(

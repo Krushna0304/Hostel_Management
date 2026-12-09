@@ -1,19 +1,19 @@
 package com.krunity.HostelManagment.service;
 
+import com.krunity.HostelManagment.Mapper.SettlementMapper;
 import com.krunity.HostelManagment.dto.SettlementApprovalDto;
 import com.krunity.HostelManagment.dto.SettlementCalculationDto;
 import com.krunity.HostelManagment.dto.SettlementRequestDto;
 import com.krunity.HostelManagment.dto.SettlementResponseDto;
 import com.krunity.HostelManagment.enums.AgreementStatus;
 import com.krunity.HostelManagment.enums.PaymentStatus;
-import com.krunity.HostelManagment.enums.RoomAllotmentStatus;
 import com.krunity.HostelManagment.enums.SettlementStatus;
 import com.krunity.HostelManagment.exception.ConflictException;
 import com.krunity.HostelManagment.exception.NotFoundException;
 import com.krunity.HostelManagment.model.*;
 import com.krunity.HostelManagment.repository.*;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -24,65 +24,31 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 
 @Slf4j
 @Service
+@RequiredArgsConstructor
 public class SettlementService {
+    private final SettlementRequestRepository settlementRepository;
 
-    @Autowired
-    private SettlementRequestRepository settlementRepository;
+    private final ExtendAllotmentRequestRepository extendAllotmentRequestRepository;
+    private final AgreementRepository agreementRepository;
+    private final RoomRepository roomRepository;
+    private final UserRepository userRepository;
+    private final TenantPaymentPlanRepository paymentPlanRepository;
+    private final OtherChargeRepository otherChargeRepository;
 
-    @Autowired
-    private ExtendAllotmentRequestRepository extendAllotmentRequestRepository;
-
-    @Autowired
-    private AgreementRepository agreementRepository;
-
-    @Autowired
-    private OtherChargePaymentService otherChargePaymentService;
-
-    @Autowired
-    private UserRepository userRepository;
-
-    @Autowired
-    private RoomRepository roomRepository;
-
-    @Autowired
-    private RoomAllotmentRepository roomAllotmentRepository;
-
-
-    @Autowired
-    private TenantPaymentPlanRepository paymentPlanRepository;
-
-    @Autowired
-    private PaymentRequestScheduleRepository paymentRequestScheduleRepository;
-
-    @Autowired
-    private OtherChargeRepository otherChargeRepository;
-
-    @Autowired
-    private OtherChargePaymentRepository otherChargePaymentRepository;
-
-    @Autowired
-    private ElectricityPaymentRepository electricityPaymentRepository;
-
-    @Autowired
-    private PaymentCalculationService paymentCalculationService;
-
-    @Autowired
-    private NotificationService notificationService;
-
-    @Autowired
-    private RoomAllotmentStatusTransitionValidator transitionValidator;
-
-
-    @Autowired
-    private AllotmentService allotmentService;
+    private final PaymentScheduleService paymentScheduleService;
+    private final OtherChargePaymentService otherChargePaymentService;
+    private final OtherChargeService otherChargeService;
+    private final ElectricityBillService electricityBillService;
+    private final PaymentCalculationService paymentCalculationService;
+    private final NotificationManagementService notificationManagementService;
+    private final AllotmentService allotmentService;
 
     @Transactional
-    public SettlementRequest initiateSettlement(SettlementRequestDto requestDto, UUID tenantId) {
+    public SettlementResponseDto initiateSettlement(SettlementRequestDto requestDto, UUID tenantId) {
         log.info("Initiating settlement request for agreement: {} by tenant: {}", requestDto.getAgreementId(), tenantId);
 
         // Add debugging to see what agreements exist for this tenant
@@ -148,13 +114,20 @@ public class SettlementService {
         agreementRepository.save(agreement);
 
         // Transition allotment → SETTLEMENT_REQUESTED
-        transitionAllotmentOnSettlementRequest(agreement, tenantId);
+        allotmentService.transitionAllotmentOnSettlementRequest(agreement, tenantId);
 
         // Send notification to owner
-        notificationService.sendSettlementRequestNotification(owner, tenant, settlement);
+        notificationManagementService.enqueueEnabledChannels(
+                "EARLY_SETTLEMENT_REQUESTED",
+                owner.getPhoneNumber(),
+                java.util.Map.of(
+                        "tenantName", tenant.getDisplayName(),
+                        "agreementId", settlement.getAgreementId(),
+                        "amount", settlement.getFinalSettlementAmount() == null ? "0.00" : settlement.getFinalSettlementAmount().toPlainString()),
+                "settlement-request:" + settlement.getSettlementId());
 
         log.info("Settlement request created with ID: {}", settlement.getSettlementId());
-        return settlement;
+        return SettlementMapper.toResponseDto(settlement);
     }
 
     @Transactional(readOnly = true)
@@ -170,8 +143,8 @@ public class SettlementService {
         LocalDate settlementDate = settlement.getRequestedEndDate();
         BigDecimal refundableAmount = calculateRefundableAmount(agreement);
         BigDecimal outstandingRent = calculateOutstandingRent(settlement.getAgreementId(), settlementDate);
-        BigDecimal outstandingCharges = calculateOutstandingCharges(agreement.getUserId(), settlementDate);
-        BigDecimal outstandingElectricityBills = calculateOutstandingElectricityBills(agreement, settlementDate);
+        BigDecimal outstandingCharges = otherChargeService.calculateOutstandingCharges(agreement.getUserId(), settlementDate);
+        BigDecimal outstandingElectricityBills = electricityBillService.calculateOutstandingElectricityBills(agreement, settlementDate);
 
         // Get outstanding items details
         List<SettlementCalculationDto.OutstandingItemDto> outstandingItems =
@@ -228,7 +201,7 @@ public class SettlementService {
     }
 
     @Transactional
-    public SettlementRequest approveSettlement(UUID settlementId, SettlementApprovalDto approvalDto, UUID ownerId) {
+    public SettlementResponseDto approveSettlement(UUID settlementId, SettlementApprovalDto approvalDto, UUID ownerId) {
         log.info("Processing settlement approval for ID: {} by owner: {}", settlementId, ownerId);
 
         SettlementRequest settlement = settlementRepository.findById(settlementId)
@@ -255,8 +228,15 @@ public class SettlementService {
             agreementRepository.save(agreement);
 
             // Notify tenant
-            notificationService.sendSettlementRejectionNotification(settlement.getTenant(), settlement);
-            return settlement;
+            notificationManagementService.enqueueEnabledChannels(
+                    "SETTLEMENT_APPROVED",
+                    settlement.getTenant().getPhoneNumber(),
+                    java.util.Map.of(
+                            "agreementId", settlement.getAgreementId(),
+                            "status", "REJECTED",
+                            "amount", settlement.getFinalSettlementAmount() == null ? "0.00" : settlement.getFinalSettlementAmount().toPlainString()),
+                    "settlement-rejected:" + settlement.getSettlementId());
+            return SettlementMapper.toResponseDto(settlement);
         }
 
         Agreement agreement = agreementRepository.findById(settlement.getAgreementId())
@@ -274,8 +254,8 @@ public class SettlementService {
         // Calculate final amounts
         LocalDate settlementDate = settlement.getRequestedEndDate();
         BigDecimal outstandingRent = calculateOutstandingRent(settlement.getAgreementId(), settlementDate);
-        BigDecimal outstandingCharges = calculateOutstandingCharges(settlement.getTenant().getUserId(), settlementDate);
-        BigDecimal outstandingElectricityBills = calculateOutstandingElectricityBills(agreement, settlementDate);
+        BigDecimal outstandingCharges = otherChargeService.calculateOutstandingCharges(settlement.getTenant().getUserId(), settlementDate);
+        BigDecimal outstandingElectricityBills = electricityBillService.calculateOutstandingElectricityBills(agreement, settlementDate);
 
         settlement.setOutstandingRent(outstandingRent);
         settlement.setOutstandingCharges(outstandingCharges);
@@ -316,14 +296,21 @@ public class SettlementService {
         applySettlementEndDateToAllotment(settlement);
 
         // Notify tenant about approval
-        notificationService.sendSettlementApprovalNotification(settlement.getTenant(), settlement);
+        notificationManagementService.enqueueEnabledChannels(
+                "SETTLEMENT_APPROVED",
+                settlement.getTenant().getPhoneNumber(),
+                java.util.Map.of(
+                        "agreementId", settlement.getAgreementId(),
+                        "status", "APPROVED",
+                        "amount", settlement.getFinalSettlementAmount() == null ? "0.00" : settlement.getFinalSettlementAmount().toPlainString()),
+                "settlement-approved:" + settlement.getSettlementId());
 
         log.info("Settlement approved. Type: {}, Amount: {}", settlement.getSettlementType(), settlement.getFinalSettlementAmount());
-        return settlement;
+        return SettlementMapper.toResponseDto(settlement);
     }
 
     @Transactional
-    public SettlementRequest completeSettlement(UUID settlementId, String paymentReference, UUID userId) {
+    public SettlementResponseDto completeSettlement(UUID settlementId, String paymentReference, UUID userId) {
         log.info("Completing settlement for ID: {} with payment reference: {}", settlementId, paymentReference);
 
         SettlementRequest settlement = settlementRepository.findById(settlementId)
@@ -359,7 +346,8 @@ public class SettlementService {
         activateLinkedExtension(agreement.getId());
 
         // Transition allotment → ON_NOTICE_PERIOD now that payment is done
-        transitionAllotmentToOnNoticePeriod(settlement);
+        allotmentService.transitionAllotmentToOnNoticePeriod(
+                settlement.getTenant().getUserId(),settlement.getAgreementId(),settlement.getRoom());
         allotmentService.markEndDate(settlementId, userId, settlement.getRequestedEndDate());
         // Mark outstanding items as PAID (included in settlement) or CANCELLED (future/excluded)
         finalizeOutstandingPaymentsOnSettlementComplete(settlement, agreement);
@@ -367,54 +355,38 @@ public class SettlementService {
         finalizeAllotmentOnSettlementComplete(settlement);
 
         // Send completion notifications
-        notificationService.sendSettlementCompletionNotification(settlement.getOwner(), settlement.getTenant(), settlement);
+        notificationManagementService.enqueueEnabledChannels(
+                "SETTLEMENT_COMPLETED",
+                settlement.getTenant().getPhoneNumber(),
+                java.util.Map.of(
+                        "agreementId", settlement.getAgreementId(),
+                        "amount", settlement.getFinalSettlementAmount() == null ? "0.00" : settlement.getFinalSettlementAmount().toPlainString()),
+                "settlement-completed:" + settlement.getSettlementId());
+        notificationManagementService.enqueueEnabledChannels(
+                "SETTLEMENT_COMPLETED",
+                settlement.getOwner().getPhoneNumber(),
+                java.util.Map.of(
+                        "agreementId", settlement.getAgreementId(),
+                        "amount", settlement.getFinalSettlementAmount() == null ? "0.00" : settlement.getFinalSettlementAmount().toPlainString()),
+                "settlement-completed-owner:" + settlement.getSettlementId());
 
         log.info("Settlement completed successfully for agreement: {}", settlement.getAgreementId());
-        return settlement;
+        return SettlementMapper.toResponseDto(settlement);
     }
 
-    private void activateLinkedExtension(String previousAgreementId) {
-        extendAllotmentRequestRepository.findByCurrentAgreementId(previousAgreementId)
-                .filter(request -> request.getNewAgreementId() != null)
-                .ifPresent(request -> agreementRepository.findById(request.getNewAgreementId())
-                        .ifPresent(extensionAgreement -> {
-                            if (extensionAgreement.getStatus() == AgreementStatus.PENDING_PREVIOUS_SETTLEMENT) {
-                                extensionAgreement.setStatus(AgreementStatus.ACTIVE);
-                                extensionAgreement.setActivatedAt(java.time.Instant.now());
-                                agreementRepository.save(extensionAgreement);
-                                request.updateStatus(com.krunity.HostelManagment.enums.ExtendAllotmentStatus.ACTIVE);
-                                extendAllotmentRequestRepository.save(request);
-                                log.info("Activated extension agreement {} after settlement of {}",
-                                        extensionAgreement.getId(), previousAgreementId);
-                            }
-                        }));
-    }
 
     public List<SettlementResponseDto> getOwnerSettlements(UUID ownerId) {
         List<SettlementRequest> settlements = settlementRepository.findByOwnerOrderByCreatedAtDesc(ownerId);
         return settlements.stream()
-                .map(s -> enrichWithAllotment(com.krunity.HostelManagment.Mapper.SettlementMapper.toResponseDto(s), s))
+                .map(s -> allotmentService.enrichWithAllotment(com.krunity.HostelManagment.Mapper.SettlementMapper.toResponseDto(s), s))
                 .collect(java.util.stream.Collectors.toList());
     }
 
     public List<SettlementResponseDto> getTenantSettlements(UUID tenantId) {
         List<SettlementRequest> settlements = settlementRepository.findByTenantOrderByCreatedAtDesc(tenantId);
         return settlements.stream()
-                .map(s -> enrichWithAllotment(com.krunity.HostelManagment.Mapper.SettlementMapper.toResponseDto(s), s))
+                .map(s -> allotmentService.enrichWithAllotment(com.krunity.HostelManagment.Mapper.SettlementMapper.toResponseDto(s), s))
                 .collect(java.util.stream.Collectors.toList());
-    }
-
-    private SettlementResponseDto enrichWithAllotment(SettlementResponseDto dto, SettlementRequest settlement) {
-        if (settlement.getTenant() == null || settlement.getAgreementId() == null) return dto;
-        roomAllotmentRepository
-                .findByTenant_UserIdAndAgreementId(settlement.getTenant().getUserId(), settlement.getAgreementId())
-                .ifPresent(allotment -> {
-                    dto.setAllotmentId(allotment.getAllotmentId());
-                    dto.setAllotmentStatus(allotment.getRoomAllotmentStatus().name());
-                    dto.setTenantMarkedLeft(allotment.isTenantMarkedLeft());
-                    dto.setOwnerMarkedLeft(allotment.isOwnerMarkedLeft());
-                });
-        return dto;
     }
 
     private BigDecimal calculateOutstandingRent(String agreementId, LocalDate settlementDate) {
@@ -426,7 +398,7 @@ public class SettlementService {
         }
         
         TenantPaymentPlan paymentPlan = paymentPlanOpt.get();
-        return paymentRequestScheduleRepository.findByTenantPaymentPlan(paymentPlan).stream()
+        return paymentScheduleService.getPaymentSchedulesByPlan(paymentPlan).stream()
                 .filter(schedule -> schedule.getDueDate() != null && !schedule.getDueDate().isAfter(settlementDate))
                 .filter(schedule -> schedule.getPaymentStatus() != com.krunity.HostelManagment.enums.TransactionStatus.COMPLETED)
                 .filter(schedule -> schedule.getPaymentStatus() != com.krunity.HostelManagment.enums.TransactionStatus.CANCELLED)
@@ -435,34 +407,9 @@ public class SettlementService {
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 
-    private BigDecimal calculateOutstandingCharges(UUID tenantId, LocalDate settlementDate) {
-        User tenant = userRepository.findById(tenantId)
-                .orElseThrow(() -> new NotFoundException("Tenant not found"));
-                
-        List<OtherCharge> pendingCharges = otherChargeRepository
-                .findByTenantAndPaymentStatusIn(tenant,
-                    Arrays.asList(PaymentStatus.PENDING, PaymentStatus.OVERDUE));
 
-        BigDecimal amt1 = otherChargePaymentService.calculateOutstandingCharge(tenantId);
-        BigDecimal amt2 =  pendingCharges.stream()
-                .filter(charge -> isChargeDueBySettlementDate(charge, settlementDate))
-                .map(charge -> charge.getAmount().subtract(charge.getPaidAmount() != null ? charge.getPaidAmount() : BigDecimal.ZERO))
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
-        return amt1.add(amt2);
-    }
 
-    private BigDecimal calculateOutstandingElectricityBills(Agreement agreement, LocalDate settlementDate) {
-        if (agreement.getRoomId() == null) {
-            return BigDecimal.ZERO;
-        }
 
-        return electricityPaymentRepository.findByTenantIdWithBillDetails(agreement.getUserId()).stream()
-                .filter(payment -> payment.getStatus() != PaymentStatus.COMPLETED)
-                .filter(payment -> payment.getElectricityBill() != null)
-                .filter(payment -> agreement.getRoomId().equals(payment.getElectricityBill().getRoomId()))
-                .map(ElectricityPayment::getAmount)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
-    }
 
     private List<SettlementCalculationDto.OutstandingItemDto> getOutstandingItemsDetails(
             Agreement agreement, LocalDate settlementDate) {
@@ -473,8 +420,7 @@ public class SettlementService {
         
         if (paymentPlanOpt.isPresent()) {
             TenantPaymentPlan paymentPlan = paymentPlanOpt.get();
-            List<PaymentRequestSchedule> schedules = paymentRequestScheduleRepository
-                    .findByTenantPaymentPlan(paymentPlan);
+            List<PaymentRequestSchedule> schedules = paymentScheduleService.getPaymentSchedulesByPlan(paymentPlan);
 
             for (PaymentRequestSchedule schedule : schedules) {
                 if (schedule.getDueDate() == null || schedule.getDueDate().isAfter(settlementDate)
@@ -535,8 +481,7 @@ public class SettlementService {
         }
 
         if (agreement.getRoomId() != null) {
-            for (ElectricityPayment payment : electricityPaymentRepository
-                    .findByTenantIdWithBillDetails(agreement.getUserId())) {
+            for (ElectricityPayment payment : electricityBillService.findByTenantIdWithBillDetails(agreement.getUserId())) {
                 ElectricityBill bill = payment.getElectricityBill();
                 if (payment.getStatus() == PaymentStatus.COMPLETED || bill == null
                         || !agreement.getRoomId().equals(bill.getRoomId())
@@ -567,12 +512,7 @@ public class SettlementService {
         return BigDecimal.valueOf(schedule.getAmount() - paidAmount + lateFee);
     }
 
-    private boolean isChargeDueBySettlementDate(OtherCharge charge, LocalDate settlementDate) {
-        LocalDate chargeDate = charge.getDueDate() != null
-                ? charge.getDueDate().toLocalDate()
-                : charge.getCreatedAt() != null ? charge.getCreatedAt().toLocalDate() : settlementDate;
-        return !chargeDate.isAfter(settlementDate);
-    }
+
 
     private boolean isElectricityBillDueBySettlementDate(ElectricityBill bill, LocalDate settlementDate) {
         if (bill.getDueDate() != null) {
@@ -587,7 +527,7 @@ public class SettlementService {
             return;
         }
 
-        int updated = roomAllotmentRepository.updateEndDateByTenantAndAgreement(
+        int updated = allotmentService.updateEndDateByTenantAndAgreement(
                 settlement.getTenant().getUserId(),
                 settlement.getAgreementId(),
                 settlement.getRequestedEndDate());
@@ -606,7 +546,7 @@ public class SettlementService {
         LocalDate endDate = settlement.getRequestedEndDate();
 
         if (endDate != null && today.isAfter(endDate)) {
-            roomAllotmentRepository.markAllotmentLeft(
+            allotmentService.markAllotmentLeft(
                     settlement.getTenant().getUserId(),
                     settlement.getRoom().getRoomId(),
                     settlement.getAgreementId());
@@ -615,38 +555,7 @@ public class SettlementService {
 
     // ─── Allotment status transition helpers ──────────────────────────────────
 
-    /**
-     * Transitions the allotment from UPCOMING / ACTIVE / SETTLEMENT_PENDING
-     * → SETTLEMENT_REQUESTED and sets earlyExit + audit fields.
-     */
-    private void transitionAllotmentOnSettlementRequest(Agreement agreement, UUID tenantId) {
-        if (agreement.getRoomId() == null) return;
 
-        roomAllotmentRepository
-                .findByTenant_UserIdAndAgreementIdAndRoomAllotmentStatusIn(
-                        tenantId,
-                        agreement.getId(),
-                        RoomAllotmentStatus.settlementRequestableStatuses())
-                .ifPresent(allotment -> {
-                    transitionValidator.validate(
-                            allotment.getRoomAllotmentStatus(), RoomAllotmentStatus.SETTLEMENT_REQUESTED);
-
-                    // Early exit: tenant requested before the notice-period window opened
-                    if (allotment.getEndDate() != null && allotment.getNoticePeriodMonths() != null) {
-                        LocalDate noticeWindowStart =
-                                allotment.getEndDate().minusMonths(allotment.getNoticePeriodMonths());
-                        allotment.setEarlyExit(LocalDate.now().isBefore(noticeWindowStart));
-                    }
-
-                    allotment.setRoomAllotmentStatus(RoomAllotmentStatus.SETTLEMENT_REQUESTED);
-                    allotment.setSettlementRequestedAt(LocalDateTime.now());
-                    allotment.setLastStatusChangedBy("TENANT");
-                    allotment.setLastStatusChangedAt(LocalDateTime.now());
-                    roomAllotmentRepository.save(allotment);
-                    log.info("Allotment {} transitioned to SETTLEMENT_REQUESTED (earlyExit={})",
-                            allotment.getAllotmentId(), allotment.isEarlyExit());
-                });
-    }
 
     // ─── Settlement finalisation: mark items PAID or CANCELLED ──────────────
 
@@ -676,8 +585,8 @@ public class SettlementService {
                 settlement.getSettlementId(), settlementDate);
 
         finalizeInstallmentsOnSettlement(settlement.getAgreementId(), settlementDate);
-        finalizeOtherChargesOnSettlement(tenantId, settlementDate);
-        finalizeElectricityPaymentsOnSettlement(agreement, settlementDate);
+        otherChargePaymentService.finalizeOtherChargesOnSettlement(tenantId, settlementDate);
+        electricityBillService.finalizeElectricityPaymentsOnSettlement(agreement, settlementDate);
     }
 
     /**
@@ -695,7 +604,7 @@ public class SettlementService {
         }
 
         List<PaymentRequestSchedule> schedules =
-                paymentRequestScheduleRepository.findByTenantPaymentPlan(planOpt.get());
+                paymentScheduleService.getPaymentSchedulesByPlan(planOpt.get());
 
         List<PaymentRequestSchedule> toUpdate = new ArrayList<>();
 
@@ -722,7 +631,7 @@ public class SettlementService {
         }
 
         if (!toUpdate.isEmpty()) {
-            paymentRequestScheduleRepository.saveAll(toUpdate);
+            paymentScheduleService.updateSchedules(toUpdate);
             log.info("Finalised {} installment(s) for agreement {}", toUpdate.size(), agreementId);
         }
     }
@@ -737,92 +646,12 @@ public class SettlementService {
      *       {@code CANCELLED} (tenancy ended).</li>
      * </ul>
      */
-    private void finalizeOtherChargesOnSettlement(UUID tenantId, LocalDate settlementDate) {
-        User tenant = userRepository.findById(tenantId).orElse(null);
-        if (tenant == null) return;
 
-        // ── OtherCharge rows (tenant-specific, not yet fully paid) ──
-        List<OtherCharge> openCharges = otherChargeRepository
-                .findByTenantAndPaymentStatusIn(tenant,
-                        Arrays.asList(PaymentStatus.PENDING, PaymentStatus.OVERDUE));
-
-        List<OtherCharge> chargesToUpdate = new ArrayList<>();
-        for (OtherCharge charge : openCharges) {
-            // Only touch non-terminal charges
-            if (charge.getPaymentStatus() == PaymentStatus.COMPLETED
-                    || charge.getPaymentStatus() == PaymentStatus.CANCELLED) {
-                continue;
-            }
-            // All open charges for this tenant are cancelled when the tenancy settles
-            charge.setPaymentStatus(PaymentStatus.CANCELLED);
-            chargesToUpdate.add(charge);
-            log.debug("OtherCharge '{}' (id={}) cancelled on settlement", 
-                    charge.getChargeName(), charge.getChargeId());
-        }
-        if (!chargesToUpdate.isEmpty()) {
-            otherChargeRepository.saveAll(chargesToUpdate);
-            log.info("Finalised {} other charge(s) for tenant {}", chargesToUpdate.size(), tenantId);
-        }
-
-        // ── OtherChargePayment share rows (for room-split charges) ──
-        List<com.krunity.HostelManagment.model.OtherChargePayment> openPaymentShares =
-                otherChargePaymentService.getOutstandingCharge(tenantId);
-
-        List<com.krunity.HostelManagment.model.OtherChargePayment> sharesToUpdate = new ArrayList<>();
-        for (com.krunity.HostelManagment.model.OtherChargePayment share : openPaymentShares) {
-            if (share.getStatus() == PaymentStatus.COMPLETED
-                    || share.getStatus() == PaymentStatus.CANCELLED) {
-                continue;
-            }
-            share.setStatus(PaymentStatus.CANCELLED);
-            sharesToUpdate.add(share);
-            log.debug("OtherChargePayment share (id={}) cancelled on settlement", share.getPaymentId());
-        }
-        if (!sharesToUpdate.isEmpty()) {
-            otherChargePaymentRepository.saveAll(sharesToUpdate);
-            log.info("Finalised {} other-charge payment share(s) for tenant {}", 
-                    sharesToUpdate.size(), tenantId);
-        }
-    }
 
     /**
      * Marks electricity payment shares that were included in
      * {@code calculateOutstandingElectricityBills()} as {@code CANCELLED}
      * (absorbed into settlement). Shares for other rooms are left untouched.
-     */
-    private void finalizeElectricityPaymentsOnSettlement(Agreement agreement, LocalDate settlementDate) {
-        if (agreement.getRoomId() == null) return;
-
-        List<ElectricityPayment> payments =
-                electricityPaymentRepository.findByTenantIdWithBillDetails(agreement.getUserId());
-
-        List<ElectricityPayment> toUpdate = new ArrayList<>();
-        for (ElectricityPayment payment : payments) {
-            // Already paid or already cancelled – skip
-            if (payment.getStatus() == PaymentStatus.COMPLETED
-                    || payment.getStatus() == PaymentStatus.CANCELLED) {
-                continue;
-            }
-
-            ElectricityBill bill = payment.getElectricityBill();
-            if (bill == null) continue;
-
-            // Only touch bills for this tenant's room (mirrors calculateOutstandingElectricityBills)
-            if (!agreement.getRoomId().equals(bill.getRoomId())) continue;
-
-            // Mark cancelled – absorbed into settlement (whether before or after settlementDate)
-            payment.setStatus(PaymentStatus.CANCELLED);
-            toUpdate.add(payment);
-            log.debug("ElectricityPayment (id={}, bill={}/{}) cancelled on settlement",
-                    payment.getPaymentId(), bill.getBillMonth(), bill.getBillYear());
-        }
-
-        if (!toUpdate.isEmpty()) {
-            electricityPaymentRepository.saveAll(toUpdate);
-            log.info("Finalised {} electricity payment(s) for agreement {}", 
-                    toUpdate.size(), agreement.getId());
-        }
-    }
 
     /** Returns true if an installment status is already terminal (no need to touch it). */
     private boolean isInstallmentTerminal(com.krunity.HostelManagment.enums.TransactionStatus status) {
@@ -831,30 +660,20 @@ public class SettlementService {
                 || status == com.krunity.HostelManagment.enums.TransactionStatus.FAILED;
     }
 
-    // ─────────────────────────────────────────────────────────────────────────
-
-    /**
-     * Transitions the allotment from SETTLEMENT_REQUESTED → ON_NOTICE_PERIOD
-     * after the owner approves.
-     */
-    private void transitionAllotmentToOnNoticePeriod(SettlementRequest settlement) {
-        if (settlement.getRoom() == null) return;
-
-        roomAllotmentRepository
-                .findByTenant_UserIdAndAgreementIdAndRoomAllotmentStatusIn(
-                        settlement.getTenant().getUserId(),
-                        settlement.getAgreementId(),
-                        Set.of(RoomAllotmentStatus.SETTLEMENT_REQUESTED))
-                .ifPresent(allotment -> {
-                    transitionValidator.validate(
-                            allotment.getRoomAllotmentStatus(), RoomAllotmentStatus.ON_NOTICE_PERIOD);
-
-                    allotment.setRoomAllotmentStatus(RoomAllotmentStatus.ON_NOTICE_PERIOD);
-                    allotment.setSettlementApprovedAt(LocalDateTime.now());
-                    allotment.setLastStatusChangedBy("OWNER");
-                    allotment.setLastStatusChangedAt(LocalDateTime.now());
-                    roomAllotmentRepository.save(allotment);
-                    log.info("Allotment {} transitioned to ON_NOTICE_PERIOD", allotment.getAllotmentId());
-                });
+    private void activateLinkedExtension(String previousAgreementId) {
+        extendAllotmentRequestRepository.findByCurrentAgreementId(previousAgreementId)
+                .filter(request -> request.getNewAgreementId() != null)
+                .ifPresent(request -> agreementRepository.findById(request.getNewAgreementId())
+                        .ifPresent(extensionAgreement -> {
+                            if (extensionAgreement.getStatus() == AgreementStatus.PENDING_PREVIOUS_SETTLEMENT) {
+                                extensionAgreement.setStatus(AgreementStatus.ACTIVE);
+                                extensionAgreement.setActivatedAt(java.time.Instant.now());
+                                agreementRepository.save(extensionAgreement);
+                                request.updateStatus(com.krunity.HostelManagment.enums.ExtendAllotmentStatus.ACTIVE);
+                                extendAllotmentRequestRepository.save(request);
+                                log.info("Activated extension agreement {} after settlement of {}",
+                                        extensionAgreement.getId(), previousAgreementId);
+                            }
+                        }));
     }
 }

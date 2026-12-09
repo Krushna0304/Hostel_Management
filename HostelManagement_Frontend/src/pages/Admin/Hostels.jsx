@@ -283,7 +283,7 @@ export default function AdminHostels() {
         ? await adminHostelService.getHostelsByStatus(statusFilter, params)
         : await adminHostelService.listHostels(params)
 
-      const payload = response.data?.data
+      const payload = response.data
       if (payload) {
         setHostels(payload.hostels || [])
         setTotalPages(payload.totalPages || 0)
@@ -311,7 +311,7 @@ export default function AdminHostels() {
     setDetailLoading(true)
     try {
       const response = await adminHostelService.getHostelDetail(hostelId)
-      setDetailHostel(response.data?.data)
+      setDetailHostel(response.data)
     } catch (err) {
       setDetailError(err.response?.data?.message || 'Failed to load hostel details.')
     } finally {

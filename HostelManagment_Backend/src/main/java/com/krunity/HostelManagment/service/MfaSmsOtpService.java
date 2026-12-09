@@ -21,7 +21,7 @@ public class MfaSmsOtpService {
 
     private final MfaOtpChallengeRepository otpChallengeRepository;
     private final PasswordEncoder passwordEncoder;
-    private final NotificationService notificationService;
+    private final NotificationManagementService notificationManagementService;
     private final SecureRandom secureRandom = new SecureRandom();
     
     @Value("${app.mfa.otp.length:6}")
@@ -38,10 +38,10 @@ public class MfaSmsOtpService {
 
     public MfaSmsOtpService(MfaOtpChallengeRepository otpChallengeRepository,
                             PasswordEncoder passwordEncoder,
-                            NotificationService notificationService) {
+                            NotificationManagementService notificationManagementService) {
         this.otpChallengeRepository = otpChallengeRepository;
         this.passwordEncoder = passwordEncoder;
-        this.notificationService = notificationService;
+        this.notificationManagementService = notificationManagementService;
     }
 
     /**
@@ -85,7 +85,11 @@ public class MfaSmsOtpService {
         // Send SMS (NOT logged)
         String message = String.format("Your GetKrunity MFA code is: %s. Valid for %d minutes.", 
                 otp, expiryMinutes);
-        notificationService.sendSms(user.getPhoneNumber(), message);
+        notificationManagementService.enqueueEnabledChannels(
+                NotificationManagementService.MFA_SMS_OTP,
+                user.getPhoneNumber(),
+                java.util.Map.of("otp", otp, "expiryMinutes", String.valueOf(expiryMinutes)),
+                "mfa-sms-otp:" + user.getUserId() + ":" + challenge.getId());
         
         log.info("SMS OTP sent to user: {}", user.getUsername());
     }

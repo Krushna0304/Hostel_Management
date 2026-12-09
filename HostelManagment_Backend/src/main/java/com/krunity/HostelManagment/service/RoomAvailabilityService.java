@@ -16,6 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 @Service
@@ -25,6 +26,32 @@ public class RoomAvailabilityService {
     private final RoomRepository roomRepository;
     private final FloorRepository floorRepository;
     private final AgreementRepository agreementRepository;
+
+
+    @Transactional
+    public List<Room> getAllRoomsByIds(List<UUID> roomIds) {
+        return roomRepository.findAllById(roomIds);
+    }
+
+    @Transactional
+    public Room getRoomById(UUID roomId) {
+        return roomRepository.findById(roomId)
+                .orElseThrow(() -> new NotFoundException("Room not found with ID: " + roomId));
+    }
+
+    public Room getRoomByIdAndType(UUID roomId, RoomType roomType) {
+        Room room = roomRepository.findById(roomId)
+                .orElseThrow(() -> new NotFoundException("Room not found with ID: " + roomId));
+        if (room.getRoomType() != roomType) {
+            throw new IllegalArgumentException(
+                    "Room " + roomId + " is not a "+ roomType +" room. Only "+ roomType +" rooms can be used for "+ roomType +" agreements.");
+        }
+        return room;
+    }
+
+    public Optional<Room> getRoomByIdWithOptional(UUID roomId) {
+        return roomRepository.findById(roomId);
+    }
 
     @Transactional(readOnly = true)
     public List<RoomAvailabilityResponse> getAvailableRooms(UUID floorId, LocalDate startDate, LocalDate endDate, RoomType roomType) {
@@ -107,5 +134,9 @@ public class RoomAvailabilityService {
         if (startDate == null) {
             throw new IllegalArgumentException("startDate is required");
         }
+    }
+
+    public List<Room> findByHostelId(UUID hostelId) {
+        return roomRepository.findByHostel_HostelId(hostelId);
     }
 }

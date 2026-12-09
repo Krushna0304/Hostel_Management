@@ -23,23 +23,8 @@ public class CreateRoomAgreementRequest {
     @FutureOrPresent(message = "Start date must be today or in the future")
     private LocalDate startDate;
 
+    @NotNull(message = "End date is required")
     @FutureOrPresent(message = "End date must be today or in the future")
     private LocalDate endDate;
-
-    // Legacy fields - kept for backward compatibility but deprecated
-    @Deprecated
-    private BigDecimal rent;
-    @Deprecated
-    private BigDecimal deposit;
-    @Deprecated
-    private BigDecimal cleaningCharges;
-    @Deprecated
-    private BigDecimal maintenanceCharges;
-    @Deprecated
-    private String lightBillPolicy;
-    @Deprecated
-    private List<String> facilities;
-    @Deprecated
-    private Boolean parkingAllowed;
 }
 

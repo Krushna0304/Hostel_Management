@@ -3,16 +3,15 @@ package com.krunity.HostelManagment.controller;
 import com.krunity.HostelManagment.util.ApplicationContext;
 import com.krunity.HostelManagment.dto.RazorpayConfigRequest;
 import com.krunity.HostelManagment.dto.RazorpayConfigResponse;
-import com.krunity.HostelManagment.model.User;
 import com.krunity.HostelManagment.service.OwnerRazorpayService;
 import jakarta.validation.Valid;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.Map;
+import java.util.UUID;
 
 /**
  * Owner-only endpoints for managing Razorpay credentials.
@@ -24,16 +23,18 @@ import java.util.Map;
 @PreAuthorize("hasRole('OWNER')")
 public class OwnerRazorpayController {
 
-    @Autowired
-    private OwnerRazorpayService razorpayService;
+    public final OwnerRazorpayService razorpayService;
 
+    public OwnerRazorpayController(OwnerRazorpayService razorpayService) {
+        this.razorpayService = razorpayService;
+    }
     /**
      * Get current Razorpay configuration
      */
     @GetMapping
     public ResponseEntity<RazorpayConfigResponse> getConfiguration() {
-        User owner = ApplicationContext.getUser();
-        RazorpayConfigResponse config = razorpayService.getOwnerConfig(owner.getUserId());
+        UUID ownerId = ApplicationContext.getUser().getUserId();
+        RazorpayConfigResponse config = razorpayService.getOwnerConfig(ownerId);
         return ResponseEntity.ok(config);
     }
 
@@ -43,8 +44,8 @@ public class OwnerRazorpayController {
     @PostMapping("/test-connection")
     public ResponseEntity<?> testConnection(@Valid @RequestBody RazorpayConfigRequest request) {
         try {
-            User owner = ApplicationContext.getUser();
-            RazorpayConfigResponse result = razorpayService.testConnection(owner.getUserId(), request, owner);
+            UUID ownerId = ApplicationContext.getUser().getUserId();
+            RazorpayConfigResponse result = razorpayService.testConnection(ownerId, request, ApplicationContext.getUser());
             return ResponseEntity.ok(result);
         } catch (Exception e) {
             log.error("Test connection failed", e);
@@ -61,8 +62,8 @@ public class OwnerRazorpayController {
     @PostMapping("/save-and-activate")
     public ResponseEntity<?> saveAndActivate(@Valid @RequestBody RazorpayConfigRequest request) {
         try {
-            User owner = ApplicationContext.getUser();
-            RazorpayConfigResponse result = razorpayService.saveAndActivate(owner.getUserId(), request, owner);
+            UUID ownerId = ApplicationContext.getUser().getUserId();
+            RazorpayConfigResponse result = razorpayService.saveAndActivate(ownerId, request, ApplicationContext.getUser());
             return ResponseEntity.ok(result);
         } catch (IllegalStateException e) {
             return ResponseEntity.badRequest().body(Map.of(
@@ -83,8 +84,8 @@ public class OwnerRazorpayController {
      */
     @PostMapping("/deactivate")
     public ResponseEntity<RazorpayConfigResponse> deactivate() {
-        User owner = ApplicationContext.getUser();
-        RazorpayConfigResponse result = razorpayService.deactivate(owner.getUserId());
+        UUID ownerId = ApplicationContext.getUser().getUserId();
+        RazorpayConfigResponse result = razorpayService.deactivate(ownerId);
         return ResponseEntity.ok(result);
     }
 
@@ -92,9 +93,9 @@ public class OwnerRazorpayController {
      * Check if payments are enabled
      */
     @GetMapping("/status")
-    public ResponseEntity<Map<String, Boolean>> getStatus() {
-        User owner = ApplicationContext.getUser();
-        boolean enabled = razorpayService.isPaymentsEnabled(owner.getUserId());
+    public ResponseEntity<Map<String, Boolean>> getMyStatus() {
+        UUID ownerId = ApplicationContext.getUser().getUserId();
+        boolean enabled = razorpayService.isPaymentsEnabled(ownerId);
         return ResponseEntity.ok(Map.of("paymentsEnabled", enabled));
     }
 }

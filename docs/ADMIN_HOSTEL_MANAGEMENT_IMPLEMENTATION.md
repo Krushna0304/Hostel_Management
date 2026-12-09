@@ -102,8 +102,12 @@ POST   /admin/hostels/{hostelId}/reactivate
        Returns: ActionResponse
 
 GET    /admin/hostels/health
-       Health check endpoint
+       Returns: HealthResponse (success, status, module, timestamp)
 ```
+
+Successful endpoints return their response DTO directly (without a generic
+`success`/`data` envelope). Exceptions are handled by the shared
+`GlobalExceptionHandler`.
 
 **Security:**
 - All endpoints require `@PreAuthorize("hasRole('ADMIN')")`

@@ -1,7 +1,6 @@
 package com.krunity.HostelManagment.controller;
 
 import com.krunity.HostelManagment.service.AgreementMigrationService;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -11,8 +10,11 @@ import java.util.Map;
 @RequestMapping("/api/migration")
 public class MigrationController {
 
-    @Autowired
-    private AgreementMigrationService migrationService;
+    public final AgreementMigrationService migrationService;
+
+    public  MigrationController(AgreementMigrationService migrationService) {
+        this.migrationService = migrationService;
+    }
 
     /**
      * Fixes agreement end dates for all existing agreements

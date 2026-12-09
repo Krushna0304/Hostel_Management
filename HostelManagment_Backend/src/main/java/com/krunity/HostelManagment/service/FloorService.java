@@ -13,6 +13,7 @@ import com.krunity.HostelManagment.repository.FloorRepository;
 import com.krunity.HostelManagment.repository.HostelRepository;
 import org.springframework.stereotype.Service;
 
+import java.util.List;
 import java.util.UUID;
 
 @Service
@@ -81,7 +82,7 @@ public class FloorService {
         if (deletedCount == 0) {throw new NotFoundException("Floor not found or unauthorized");}
     }
 
-    public Iterable<FloorResponse> getAllFloorsInHostel(String hostelId) {
+    public List<FloorResponse> getAllFloorsInHostel(String hostelId) {
         UUID uuid = UUID.fromString(hostelId);
         UUID ownerId = ApplicationContext.getUser().getUserId();
 
@@ -90,7 +91,7 @@ public class FloorService {
             throw new NotFoundException("Hostel not found or unauthorized");
         }
 
-        var floors = floorRepository.findAllByHostel_HostelIdAndHostel_Owner_UserId(uuid, ownerId);
+        List<Floor> floors = floorRepository.findAllByHostel_HostelIdAndHostel_Owner_UserId(uuid, ownerId);
         return floors.stream().map(FloorMapper::toDto).sorted((f1, f2) -> Integer.compare(f1.getFloorNumber(), f2.getFloorNumber())).toList();
     }
 

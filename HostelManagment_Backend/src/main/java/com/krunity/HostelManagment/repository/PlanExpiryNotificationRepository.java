@@ -1,5 +1,6 @@
 package com.krunity.HostelManagment.repository;
 
+import com.krunity.HostelManagment.enums.DeliveryStatus;
 import com.krunity.HostelManagment.enums.NotificationType;
 import com.krunity.HostelManagment.model.PlanExpiryNotification;
 import com.krunity.HostelManagment.model.User;
@@ -26,7 +27,7 @@ import java.util.UUID;
 @Repository
 public interface PlanExpiryNotificationRepository extends JpaRepository<PlanExpiryNotification, UUID>, JpaSpecificationExecutor<PlanExpiryNotification> {
 
-    long countByDeliveryStatus(PlanExpiryNotification.DeliveryStatus deliveryStatus);
+    long countByDeliveryStatus(DeliveryStatus deliveryStatus);
 
     // ─── Basic Queries ────────────────────────────────────────────────────────
 
@@ -44,7 +45,7 @@ public interface PlanExpiryNotificationRepository extends JpaRepository<PlanExpi
      * Find notifications by tenant and delivery status
      */
     List<PlanExpiryNotification> findByTenantAndDeliveryStatusOrderByScheduledDateDesc(
-        User tenant, PlanExpiryNotification.DeliveryStatus deliveryStatus);
+        User tenant, DeliveryStatus deliveryStatus);
 
     /**
      * Find notifications by notification type
@@ -55,7 +56,7 @@ public interface PlanExpiryNotificationRepository extends JpaRepository<PlanExpi
      * Find notifications by delivery status
      */
     List<PlanExpiryNotification> findByDeliveryStatusOrderByScheduledDateAsc(
-        PlanExpiryNotification.DeliveryStatus deliveryStatus);
+        DeliveryStatus deliveryStatus);
 
     // ─── Scheduled Notifications Queries ─────────────────────────────────────
 
@@ -81,7 +82,7 @@ public interface PlanExpiryNotificationRepository extends JpaRepository<PlanExpi
      * Find notifications scheduled for a specific date
      */
     List<PlanExpiryNotification> findByScheduledDateAndDeliveryStatus(
-        LocalDate scheduledDate, PlanExpiryNotification.DeliveryStatus deliveryStatus);
+        LocalDate scheduledDate, DeliveryStatus deliveryStatus);
 
     /**
      * Find notifications scheduled within a date range
@@ -181,7 +182,7 @@ public interface PlanExpiryNotificationRepository extends JpaRepository<PlanExpi
     /**
      * Find notifications by delivery status with pagination
      */
-    Page<PlanExpiryNotification> findByDeliveryStatus(PlanExpiryNotification.DeliveryStatus deliveryStatus, Pageable pageable);
+    Page<PlanExpiryNotification> findByDeliveryStatus(DeliveryStatus deliveryStatus, Pageable pageable);
 
     // ─── Update Operations ────────────────────────────────────────────────────
 
@@ -297,7 +298,7 @@ public interface PlanExpiryNotificationRepository extends JpaRepository<PlanExpi
      * Find notifications by agreement and delivery status
      */
     List<PlanExpiryNotification> findByAgreementIdAndDeliveryStatus(
-        String agreementId, PlanExpiryNotification.DeliveryStatus deliveryStatus);
+        String agreementId, DeliveryStatus deliveryStatus);
 
     // ─── Additional Methods for Controller Support ───────────────────────────
 
@@ -305,13 +306,13 @@ public interface PlanExpiryNotificationRepository extends JpaRepository<PlanExpi
      * Find notifications by delivery status and scheduled date before
      */
     List<PlanExpiryNotification> findByDeliveryStatusAndScheduledDateBefore(
-        PlanExpiryNotification.DeliveryStatus deliveryStatus, LocalDate scheduledDate);
+        DeliveryStatus deliveryStatus, LocalDate scheduledDate);
 
     /**
      * Find notifications by delivery status and scheduled date between
      */
     List<PlanExpiryNotification> findByDeliveryStatusAndScheduledDateBetween(
-        PlanExpiryNotification.DeliveryStatus deliveryStatus, LocalDate startDate, LocalDate endDate);
+        DeliveryStatus deliveryStatus, LocalDate startDate, LocalDate endDate);
 
     /**
      * Count notifications by notification type and delivery status
@@ -320,5 +321,5 @@ public interface PlanExpiryNotificationRepository extends JpaRepository<PlanExpi
            "WHERE pen.notificationType = :notificationType " +
            "AND pen.deliveryStatus = :deliveryStatus")
     Long countByNotificationTypeAndDeliveryStatus(@Param("notificationType") NotificationType notificationType,
-                                                 @Param("deliveryStatus") PlanExpiryNotification.DeliveryStatus deliveryStatus);
+                                                 @Param("deliveryStatus") DeliveryStatus deliveryStatus);
 }

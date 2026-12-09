@@ -13,11 +13,12 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 
 @RestController
-@RequestMapping("/api/rooms")
 @RequiredArgsConstructor
+@RequestMapping("/api/rooms")
 public class RoomAvailabilityController {
 
     private final RoomAvailabilityService roomAvailabilityService;
@@ -29,17 +30,26 @@ public class RoomAvailabilityController {
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate,
             @RequestParam(required = false) String roomType) {
 
-        RoomType parsedRoomType = null;
-        if (roomType != null && !roomType.isBlank()) {
-            try {
-                parsedRoomType = RoomType.valueOf(roomType.trim().toUpperCase());
-            } catch (IllegalArgumentException ex) {
-                throw new IllegalArgumentException(
-                        "Invalid roomType. Allowed values: PG_ROOM, FLAT");
-            }
-        }
+        RoomType parsedRoomType = parseRoomType(roomType);
 
         List<RoomAvailabilityResponse> rooms = roomAvailabilityService.getAvailableRooms(floorId, startDate, endDate , parsedRoomType);
         return ResponseEntity.ok(rooms);
+    }
+
+    private RoomType parseRoomType(String roomType) {
+
+        if (roomType == null || roomType.isBlank()) {
+            return null;
+        }
+
+        try {
+            return RoomType.valueOf(
+                    roomType.trim().toUpperCase(Locale.ROOT)
+            );
+        } catch (IllegalArgumentException ex) {
+            throw new IllegalArgumentException(
+                    "Invalid roomType. Allowed values: PG_ROOM, FLAT."
+            );
+        }
     }
 }

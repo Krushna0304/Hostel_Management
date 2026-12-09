@@ -323,7 +323,7 @@ public class RoomService {
                 .toList();
     }
 
-            public List<UserResponse> getTenantsByHostel(UUID hostelId) {
+    public List<UserResponse> getTenantsByHostel(UUID hostelId) {
         UUID ownerId = ApplicationContext.getUser().getUserId();
         
         List<RoomAllotment> allotments = roomAllotmentRepository

@@ -9,6 +9,8 @@ const agreementService = {
   acceptAgreement: (agreementId, data) => apiClient.post(`/api/agreements/${agreementId}/accept`, data),
   rejectAgreement: (agreementId) => apiClient.post(`/api/agreements/${agreementId}/reject`),
   getAllAgreements: () => apiClient.get("/api/agreements"),
+  getMyAgreement: () => apiClient.get("/api/agreements/my/current"),
+  getTenantAgreements: () => apiClient.get("/api/agreements/my"),
   getAgreementCards: () => apiClient.get("/api/agreements/cards"),
   getAgreementById: (agreementId) => apiClient.get(`/api/agreements/${agreementId}`),
   getActivePlans: (planType) => {
@@ -35,8 +37,6 @@ export const tenantService = {
   getDashboard: () => apiClient.get("/tenant/dashboard"),
   getPaymentSchedule: () => apiClient.get("/tenant/payment-schedule"),
   recordPayment: (scheduleId, data) => apiClient.post(`/tenant/pay/${scheduleId}`, data),
-  getMyAgreement: () => apiClient.get("/tenant/agreement"),
-  getTenantAgreements: () => apiClient.get("/tenant/agreements"),
   markArrival: (allotmentId) => apiClient.post(`/tenant/allotments/${allotmentId}/arrival`),
   confirmLeft: (allotmentId) => apiClient.post(`/tenant/allotments/${allotmentId}/confirm-left`),
 };

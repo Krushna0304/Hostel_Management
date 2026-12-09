@@ -145,6 +145,20 @@ public class RoomAgreementPlanService {
                 .orElseThrow(() -> new NotFoundException("Plan not found with ID: " + planId));
     }
 
+    public RoomAgreementPlan getPlanByIdAndType(String planId,PlanType planType) {
+        RoomAgreementPlan plan=  planRepository.findById(planId)
+                .filter(p -> p.getStatus() == PlanStatus.ACTIVE)
+                .orElseThrow(() -> new NotFoundException("Plan not found with ID: " + planId));
+
+        if (!planType.toString().equalsIgnoreCase(plan.getPlanType())) {
+            throw new IllegalArgumentException(
+                    "Plan " + planId + " is not a "+planType+" plan. Only "+planType+" plans can be used for "+planType +" agreements.");
+        }
+        return plan;
+    }
+
+
+
     /**
      * Mark a plan as in use (inUseFlag = 1) when it's used in an agreement
      */

@@ -18,25 +18,7 @@ import java.util.UUID;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
-public class CreateFlatAgreementRequest {
-
-    @NotNull(message = "User ID is required")
-    private UUID userId;
-
-    @NotNull(message = "Room ID is required")
-    private UUID roomId;
-
-    @NotBlank(message = "Plan ID is required")
-    private String planId;
-
-    @NotNull(message = "Start date is required")
-    @FutureOrPresent(message = "Start date must be today or in the future")
-    private LocalDate startDate;
- 
-    @NotNull(message = "End date is required")
-    @FutureOrPresent(message = "End date must be today or in the future")
-    private LocalDate endDate;
-
+public class CreateFlatAgreementRequest extends CreateRoomAgreementRequest {
     /**
      * Co-tenant names for flat agreements.
      * The maximum number of co-tenants is dynamically validated based on the selected room's available beds.

@@ -12,7 +12,6 @@ import com.krunity.HostelManagment.service.RoomAgreementPlanService;
 import com.krunity.HostelManagment.util.SecurityUtils;
 import jakarta.validation.Valid;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -30,20 +29,19 @@ import java.util.UUID;
 @RequestMapping("/api/v1/allotments")
 public class ExtendedAllotmentController {
 
-    @Autowired
-    private ExtendedAllotmentService extendedAllotmentService;
+    private final ExtendedAllotmentService extendedAllotmentService;
+    private final RoomAgreementPlanService roomAgreementPlanService;
+    private final AgreementService agreementService;
 
-    @Autowired
-    private RoomAgreementPlanService roomAgreementPlanService;
 
-    @Autowired
-    private AgreementService agreementService;
-
+    public ExtendedAllotmentController(ExtendedAllotmentService extendedAllotmentService,
+                                       RoomAgreementPlanService roomAgreementPlanService,
+                                       AgreementService agreementService) {
+        this.extendedAllotmentService = extendedAllotmentService;
+        this.roomAgreementPlanService = roomAgreementPlanService;
+        this.agreementService = agreementService;
+    }
     // ─── Extension Request Endpoints ─────────────────────────────────────────
-
-    /**
-     * Create extension request for current allotment
-     */
     @PostMapping("/extend")
     @PreAuthorize("hasRole('TENANT')")
     public ResponseEntity<?> createExtensionRequest(@Valid @RequestBody ExtensionRequestDto request) {

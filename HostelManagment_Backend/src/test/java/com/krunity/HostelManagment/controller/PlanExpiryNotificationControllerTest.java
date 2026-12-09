@@ -1,6 +1,10 @@
 package com.krunity.HostelManagment.controller;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.krunity.HostelManagment.dto.NotificationConfigRequest;
+import com.krunity.HostelManagment.dto.ScheduleNotificationRequest;
+import com.krunity.HostelManagment.dto.UrgentNotificationRequest;
+import com.krunity.HostelManagment.enums.DeliveryStatus;
 import com.krunity.HostelManagment.enums.NotificationType;
 import com.krunity.HostelManagment.model.PlanExpiryNotification;
 import com.krunity.HostelManagment.model.User;
@@ -38,7 +42,7 @@ public class PlanExpiryNotificationControllerTest {
     @Autowired
     private MockMvc mockMvc;
 
-    @MockBean
+    @Autowired
     private PlanExpiryNotificationService planExpiryNotificationService;
 
     @Autowired
@@ -64,7 +68,7 @@ public class PlanExpiryNotificationControllerTest {
         mockNotification.setTenant(mockTenant);
         mockNotification.setNotificationType(NotificationType.PLAN_EXPIRY_REMINDER);
         mockNotification.setScheduledDate(LocalDate.now().plusDays(7));
-        mockNotification.setDeliveryStatus(PlanExpiryNotification.DeliveryStatus.PENDING);
+        mockNotification.setDeliveryStatus(DeliveryStatus.PENDING);
         mockNotification.setLeadTimeDays(7);
         mockNotification.setCreatedAt(LocalDateTime.now());
     }
@@ -99,7 +103,7 @@ public class PlanExpiryNotificationControllerTest {
         UUID tenantId = mockTenant.getUserId();
         List<PlanExpiryNotification> notifications = Arrays.asList(mockNotification);
         
-        when(planExpiryNotificationService.getTenantNotifications(any(User.class), eq(PlanExpiryNotification.DeliveryStatus.PENDING)))
+        when(planExpiryNotificationService.getTenantNotifications(any(User.class), eq(DeliveryStatus.PENDING)))
                 .thenReturn(notifications);
 
         try (MockedStatic<ApplicationContext> mockedContext = mockStatic(ApplicationContext.class)) {
@@ -113,7 +117,7 @@ public class PlanExpiryNotificationControllerTest {
                     .andExpect(jsonPath("$.count").value(1));
 
             verify(planExpiryNotificationService, times(1))
-                    .getTenantNotifications(any(User.class), eq(PlanExpiryNotification.DeliveryStatus.PENDING));
+                    .getTenantNotifications(any(User.class), eq(DeliveryStatus.PENDING));
         }
     }
 
@@ -159,8 +163,8 @@ public class PlanExpiryNotificationControllerTest {
     @Test
     void scheduleNotifications_Success() throws Exception {
         // Arrange
-        PlanExpiryNotificationController.ScheduleNotificationRequest request = 
-                new PlanExpiryNotificationController.ScheduleNotificationRequest();
+        ScheduleNotificationRequest request =
+                new ScheduleNotificationRequest();
         request.setAgreementId("agreement_123");
         request.setLeadTimes(Arrays.asList(30, 15, 7, 3, 1));
 
@@ -187,8 +191,8 @@ public class PlanExpiryNotificationControllerTest {
     @Test
     void scheduleUrgentNotification_Success() throws Exception {
         // Arrange
-        PlanExpiryNotificationController.UrgentNotificationRequest request = 
-                new PlanExpiryNotificationController.UrgentNotificationRequest();
+        UrgentNotificationRequest request =
+                new UrgentNotificationRequest();
         request.setAllotmentId(UUID.randomUUID());
         request.setNotificationType(NotificationType.URGENT_ACTION_REQUIRED);
 
@@ -353,8 +357,8 @@ public class PlanExpiryNotificationControllerTest {
     @Test
     void updateNotificationConfiguration_Success() throws Exception {
         // Arrange
-        PlanExpiryNotificationController.NotificationConfigRequest request = 
-                new PlanExpiryNotificationController.NotificationConfigRequest();
+        NotificationConfigRequest request =
+                new NotificationConfigRequest();
         request.setEnabled(true);
         request.setMaxRetryAttempts(5);
 

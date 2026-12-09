@@ -49,7 +49,7 @@ class OwnerDashboardServiceTest {
         when(allotments.findExpiringForOwnerDashboard(any(), any(), any(), any(), any(), any())).thenReturn(Page.empty());
         when(transactions.sumCompletedInstallmentPaymentsByModeForOwnerDashboard(any(), any(), any(), any(), any())).thenReturn(List.of());
 
-        OwnerDashboardDto dashboard = service.getSummary(owner, null, LocalDate.of(2026, 10, 1), LocalDate.of(2026, 10, 24));
+        OwnerDashboardDto dashboard = service.getSummary(null, LocalDate.of(2026, 10, 1), LocalDate.of(2026, 10, 24),owner);
 
         assertEquals(500L, dashboard.getSummary().getTotalCollected().getAmount());
         assertEquals(500L, dashboard.getSummary().getTotalCollected().getAbsoluteChange());

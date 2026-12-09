@@ -1,6 +1,7 @@
 package com.krunity.HostelManagment.service;
 
 import com.krunity.HostelManagment.enums.NotificationType;
+import com.krunity.HostelManagment.enums.DeliveryStatus;
 import com.krunity.HostelManagment.model.Agreement;
 import com.krunity.HostelManagment.model.PlanExpiryNotification;
 import com.krunity.HostelManagment.model.RoomAllotment;
@@ -34,7 +35,7 @@ public class PlanExpiryNotificationService {
     private RoomAllotmentRepository roomAllotmentRepository;
 
     @Autowired
-    private NotificationService notificationService;
+    private NotificationManagementService notificationManagementService;
 
     @Autowired
     private AgreementService agreementService;
@@ -299,24 +300,20 @@ public class PlanExpiryNotificationService {
             
             notificationRepository.save(notification);
 
-            // Send via notification service with delivery tracking callback
-            String title = notification.getNotificationType().getDisplayName();
-            
+            // Enqueue through the centralized notification platform. Provider
+            // acceptance or a scheduled dispatch is not proof of final delivery.
             boolean deliverySuccessful = sendNotificationWithDeliveryTracking(
                 notification.getTenant(),
                 notification.getNotificationType(),
-                title,
                 message,
-                notification.getMessageVariables(),
-                notification.getNotificationId()
+                notification.getNotificationId(),
+                notification.getMessageVariables()
             );
 
             if (deliverySuccessful) {
-                // Mark as delivered only if we get confirmation
-                notification.markAsDelivered();
                 notificationRepository.save(notification);
                 
-                log.info("✅ Successfully sent {} notification to tenant {}",
+                log.info("✅ Successfully queued {} notification to tenant {}",
                         notification.getNotificationType(),
                         notification.getTenant().getDisplayName());
                 return true;
@@ -350,25 +347,16 @@ public class PlanExpiryNotificationService {
      * Send notification with delivery tracking integration
      */
     private boolean sendNotificationWithDeliveryTracking(User recipient, NotificationType notificationType,
-                                                        String title, String message, 
-                                                        Map<String, String> variables, UUID notificationId) {
+                                                         String message, UUID notificationId,
+                                                         Map<String, String> variables) {
         try {
-            // Create enhanced variables map with delivery tracking info
             Map<String, String> enhancedVariables = new HashMap<>(variables != null ? variables : new HashMap<>());
-            enhancedVariables.put("notificationId", notificationId.toString());
-            enhancedVariables.put("deliveryCallbackUrl", getDeliveryCallbackUrl());
-
-            // Send via notification service
-            notificationService.sendNotification(
-                recipient,
-                notificationType,
-                title,
-                message,
-                enhancedVariables
-            );
-
-            // For now, assume delivery is successful immediately
-            // In a real implementation, this would return true only after receiving delivery confirmation
+            enhancedVariables.put("message", message);
+            notificationManagementService.enqueueEnabledChannels(
+                    notificationType.name(),
+                    recipient.getPhoneNumber(),
+                    enhancedVariables,
+                    "plan-expiry:" + notificationId);
             return true;
 
         } catch (Exception e) {
@@ -591,7 +579,7 @@ public class PlanExpiryNotificationService {
      * Get notifications for a tenant with optional filtering
      */
     public List<PlanExpiryNotification> getTenantNotifications(User tenant, 
-                                                             PlanExpiryNotification.DeliveryStatus status) {
+                                                             DeliveryStatus status) {
         if (status != null) {
             return notificationRepository.findByTenantAndDeliveryStatusOrderByScheduledDateDesc(tenant, status);
         } else {
@@ -629,7 +617,7 @@ public class PlanExpiryNotificationService {
         PlanExpiryNotification notification = optNotification.get();
         
         // Reset status to allow resending
-        notification.setDeliveryStatus(PlanExpiryNotification.DeliveryStatus.PENDING);
+        notification.setDeliveryStatus(DeliveryStatus.PENDING);
         notification.setRetryCount(0);
         notification.setLastRetryAt(null);
         notificationRepository.save(notification);
@@ -700,7 +688,7 @@ public class PlanExpiryNotificationService {
      * Update delivery status from external delivery service webhooks/callbacks
      */
     @Transactional
-    public boolean updateDeliveryStatus(UUID notificationId, PlanExpiryNotification.DeliveryStatus newStatus, 
+    public boolean updateDeliveryStatus(UUID notificationId, DeliveryStatus newStatus, 
                                       String deliveryReference, String failureReason) {
         try {
             Optional<PlanExpiryNotification> optNotification = notificationRepository.findById(notificationId);
@@ -768,22 +756,22 @@ public class PlanExpiryNotificationService {
     /**
      * Validate if status transition is allowed
      */
-    private boolean isValidStatusTransition(PlanExpiryNotification.DeliveryStatus currentStatus, 
-                                          PlanExpiryNotification.DeliveryStatus newStatus) {
+    private boolean isValidStatusTransition(DeliveryStatus currentStatus, 
+                                          DeliveryStatus newStatus) {
         // Define allowed transitions
         switch (currentStatus) {
             case PENDING:
-                return newStatus == PlanExpiryNotification.DeliveryStatus.SENT || 
-                       newStatus == PlanExpiryNotification.DeliveryStatus.FAILED ||
-                       newStatus == PlanExpiryNotification.DeliveryStatus.CANCELLED;
+                return newStatus == DeliveryStatus.SENT || 
+                       newStatus == DeliveryStatus.FAILED ||
+                       newStatus == DeliveryStatus.CANCELLED;
                        
             case SENT:
-                return newStatus == PlanExpiryNotification.DeliveryStatus.DELIVERED ||
-                       newStatus == PlanExpiryNotification.DeliveryStatus.FAILED;
+                return newStatus == DeliveryStatus.DELIVERED ||
+                       newStatus == DeliveryStatus.FAILED;
                        
             case FAILED:
-                return newStatus == PlanExpiryNotification.DeliveryStatus.SENT || // Retry
-                       newStatus == PlanExpiryNotification.DeliveryStatus.CANCELLED;
+                return newStatus == DeliveryStatus.SENT || // Retry
+                       newStatus == DeliveryStatus.CANCELLED;
                        
             case DELIVERED:
             case CANCELLED:
@@ -798,12 +786,12 @@ public class PlanExpiryNotificationService {
      * Bulk update delivery status for multiple notifications (for batch processing)
      */
     @Transactional
-    public Map<UUID, Boolean> bulkUpdateDeliveryStatus(Map<UUID, PlanExpiryNotification.DeliveryStatus> statusUpdates) {
+    public Map<UUID, Boolean> bulkUpdateDeliveryStatus(Map<UUID, DeliveryStatus> statusUpdates) {
         Map<UUID, Boolean> results = new HashMap<>();
         
-        for (Map.Entry<UUID, PlanExpiryNotification.DeliveryStatus> entry : statusUpdates.entrySet()) {
+        for (Map.Entry<UUID, DeliveryStatus> entry : statusUpdates.entrySet()) {
             UUID notificationId = entry.getKey();
-            PlanExpiryNotification.DeliveryStatus newStatus = entry.getValue();
+            DeliveryStatus newStatus = entry.getValue();
             
             boolean updated = updateDeliveryStatus(notificationId, newStatus, null, null);
             results.put(notificationId, updated);
@@ -956,7 +944,7 @@ public class PlanExpiryNotificationService {
             // Check pending notifications count
             List<PlanExpiryNotification> pendingNotifications = 
                 notificationRepository.findByDeliveryStatusOrderByScheduledDateAsc(
-                    PlanExpiryNotification.DeliveryStatus.PENDING);
+                    DeliveryStatus.PENDING);
             
             // Check failed notifications that need attention
             List<PlanExpiryNotification> failedNotifications = 
@@ -994,7 +982,7 @@ public class PlanExpiryNotificationService {
             // This could integrate with your SMS/Email provider's delivery reports
             
             List<PlanExpiryNotification> sentNotifications = 
-                notificationRepository.findByDeliveryStatusOrderByScheduledDateAsc(PlanExpiryNotification.DeliveryStatus.SENT);
+                notificationRepository.findByDeliveryStatusOrderByScheduledDateAsc(DeliveryStatus.SENT);
             
             // Check delivery status with external providers (placeholder for actual integration)
             for (PlanExpiryNotification notification : sentNotifications) {
@@ -1137,14 +1125,14 @@ public class PlanExpiryNotificationService {
             PlanExpiryNotification notification = optNotification.get();
             
             // Check if notification can be cancelled
-            if (notification.getDeliveryStatus() == PlanExpiryNotification.DeliveryStatus.DELIVERED ||
-                notification.getDeliveryStatus() == PlanExpiryNotification.DeliveryStatus.CANCELLED) {
+            if (notification.getDeliveryStatus() == DeliveryStatus.DELIVERED ||
+                notification.getDeliveryStatus() == DeliveryStatus.CANCELLED) {
                 log.warn("Notification {} cannot be cancelled - current status: {}", 
                         notificationId, notification.getDeliveryStatus());
                 return false;
             }
 
-            notification.setDeliveryStatus(PlanExpiryNotification.DeliveryStatus.CANCELLED);
+            notification.setDeliveryStatus(DeliveryStatus.CANCELLED);
             notification.setUpdatedAt(LocalDateTime.now());
             notificationRepository.save(notification);
 
@@ -1184,7 +1172,7 @@ public class PlanExpiryNotificationService {
             // Get overdue notifications (should have been sent but are still pending)
             List<PlanExpiryNotification> overdue = notificationRepository
                     .findByDeliveryStatusAndScheduledDateBefore(
-                            PlanExpiryNotification.DeliveryStatus.PENDING, today);
+                            DeliveryStatus.PENDING, today);
             
             // Get failed notifications that can be retried
             List<PlanExpiryNotification> retryable = notificationRepository.findRetryableFailedNotifications();
@@ -1193,7 +1181,7 @@ public class PlanExpiryNotificationService {
             LocalDate nextWeek = today.plusDays(7);
             List<PlanExpiryNotification> upcoming = notificationRepository
                     .findByDeliveryStatusAndScheduledDateBetween(
-                            PlanExpiryNotification.DeliveryStatus.PENDING, today.plusDays(1), nextWeek);
+                            DeliveryStatus.PENDING, today.plusDays(1), nextWeek);
 
             Map<String, Object> summary = new HashMap<>();
             summary.put("dueToday", dueToday.size());
@@ -1206,7 +1194,7 @@ public class PlanExpiryNotificationService {
             Map<String, Long> typeBreakdown = new HashMap<>();
             for (NotificationType type : NotificationType.values()) {
                 long count = notificationRepository.countByNotificationTypeAndDeliveryStatus(
-                        type, PlanExpiryNotification.DeliveryStatus.PENDING);
+                        type, DeliveryStatus.PENDING);
                 if (count > 0) {
                     typeBreakdown.put(type.toString(), count);
                 }
@@ -1219,5 +1207,69 @@ public class PlanExpiryNotificationService {
             log.error("Failed to get pending notifications summary: {}", e.getMessage());
             return Map.of("error", e.getMessage());
         }
+    }
+
+    public DeliveryStatus mapDeliveryStatus(String externalStatus) {
+        if (externalStatus == null) {
+            return DeliveryStatus.FAILED;
+        }
+
+        switch (externalStatus.toUpperCase()) {
+            case "DELIVERED":
+            case "DELIVERED_TO_HANDSET":
+            case "DELIVERED_TO_TERMINAL":
+                return DeliveryStatus.DELIVERED;
+
+            case "SENT":
+            case "QUEUED":
+            case "ACCEPTED":
+                return DeliveryStatus.SENT;
+
+            case "FAILED":
+            case "UNDELIVERED":
+            case "REJECTED":
+            case "BLOCKED":
+                return DeliveryStatus.FAILED;
+
+            case "CANCELLED":
+            case "CANCELED":
+                return DeliveryStatus.CANCELLED;
+
+            default:
+                log.warn("Unknown delivery status received: {}", externalStatus);
+                return DeliveryStatus.FAILED;
+        }
+    }
+    // ─── Helper Methods ───────────────────────────────────────────────────────
+
+    public Map<String, Object> createNotificationSummary(PlanExpiryNotification notification) {
+        Map<String, Object> summary = new HashMap<>();
+        summary.put("notificationId", notification.getNotificationId());
+        summary.put("agreementId", notification.getAgreementId());
+        summary.put("tenantName", notification.getTenant() != null ? notification.getTenant().getDisplayName() : "Unknown");
+        summary.put("notificationType", notification.getNotificationType());
+        summary.put("scheduledDate", notification.getScheduledDate());
+        summary.put("deliveryStatus", notification.getDeliveryStatus());
+        summary.put("sentAt", notification.getSentAt());
+        summary.put("leadTimeDays", notification.getLeadTimeDays());
+        summary.put("retryCount", notification.getRetryCount());
+        summary.put("maxRetries", notification.getMaxRetries());
+        summary.put("createdAt", notification.getCreatedAt());
+
+        // Include message if available
+        if (notification.getActualMessage() != null && !notification.getActualMessage().isEmpty()) {
+            summary.put("message", notification.getActualMessage());
+        }
+
+        return summary;
+    }
+
+    public Map<String, Object> createErrorResponse(String errorCode, String message) {
+        Map<String, Object> response = new HashMap<>();
+        response.put("status", "error");
+        response.put("error", errorCode);
+        response.put("message", message);
+        response.put("timestamp", java.time.LocalDateTime.now());
+        return response;
     }
 }

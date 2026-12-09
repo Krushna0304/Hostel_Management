@@ -1,10 +1,13 @@
 package com.krunity.HostelManagment.service;
 
+import com.krunity.HostelManagment.dto.RoomAllocationAvailabilityResponse;
+import com.krunity.HostelManagment.dto.RoomAllocationRoomResponse;
 import com.krunity.HostelManagment.enums.RoomAllotmentStatus;
 import com.krunity.HostelManagment.model.*;
 import com.krunity.HostelManagment.repository.RoomAllotmentRepository;
 import com.krunity.HostelManagment.repository.RoomOverbookingLogRepository;
 import com.krunity.HostelManagment.repository.RoomRepository;
+import com.krunity.HostelManagment.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -32,6 +35,9 @@ public class RoomOverbookingManagerTest {
 
     @Mock
     private RoomOverbookingLogRepository overbookingLogRepository;
+
+    @Mock
+    private UserRepository userRepository;
 
     @InjectMocks
     private RoomOverbookingManager roomOverbookingManager;
@@ -115,6 +121,7 @@ public class RoomOverbookingManagerTest {
     @Test
     void testAllocateRoom_Successful() {
         // Arrange
+        when(userRepository.findById(testTenant.getUserId())).thenReturn(Optional.of(testTenant));
         when(roomRepository.findById(roomId)).thenReturn(Optional.of(testRoom));
         
         List<RoomAllotment> activeAllotments = createMockAllotments(8, RoomAllotmentStatus.ACTIVE);
@@ -129,7 +136,7 @@ public class RoomOverbookingManagerTest {
 
         // Act
         RoomOverbookingManager.RoomAllocationResult result = 
-                roomOverbookingManager.allocateRoom(roomId, agreementId, testTenant);
+                roomOverbookingManager.allocateRoom(roomId, agreementId, testTenant.getUserId());
 
         // Assert
         assertTrue(result.isSuccessful());
@@ -142,6 +149,7 @@ public class RoomOverbookingManagerTest {
     @Test
     void testAllocateRoom_OverbookingScenario() {
         // Arrange
+        when(userRepository.findById(testTenant.getUserId())).thenReturn(Optional.of(testTenant));
         when(roomRepository.findById(roomId)).thenReturn(Optional.of(testRoom));
         
         List<RoomAllotment> activeAllotments = createMockAllotments(12, RoomAllotmentStatus.ACTIVE); // Already overbooked
@@ -156,7 +164,7 @@ public class RoomOverbookingManagerTest {
 
         // Act
         RoomOverbookingManager.RoomAllocationResult result = 
-                roomOverbookingManager.allocateRoom(roomId, agreementId, testTenant);
+                roomOverbookingManager.allocateRoom(roomId, agreementId, testTenant.getUserId());
 
         // Assert - In current implementation, overbooking is allowed but tracked
         assertTrue(result.isSuccessful()); // Because isStrictCapacityEnforced returns false
@@ -167,17 +175,29 @@ public class RoomOverbookingManagerTest {
     @Test
     void testAllocateRoom_RoomNotFound() {
         // Arrange
+        when(userRepository.findById(testTenant.getUserId())).thenReturn(Optional.of(testTenant));
         when(roomRepository.findById(roomId)).thenReturn(Optional.empty());
 
         // Act
         RoomOverbookingManager.RoomAllocationResult result = 
-                roomOverbookingManager.allocateRoom(roomId, agreementId, testTenant);
+                roomOverbookingManager.allocateRoom(roomId, agreementId, testTenant.getUserId());
 
         // Assert
         assertFalse(result.isSuccessful());
         assertEquals("Room not found", result.getMessage());
         assertNull(result.getAllocationOrder());
         assertFalse(result.isOverbookingDetected());
+    }
+
+    @Test
+    void testAllocateRoom_TenantNotFound() {
+        when(userRepository.findById(testTenant.getUserId())).thenReturn(Optional.empty());
+
+        assertThrows(
+                com.krunity.HostelManagment.exception.NotFoundException.class,
+                () -> roomOverbookingManager.allocateRoom(roomId, agreementId, testTenant.getUserId()));
+
+        verifyNoInteractions(roomRepository, roomAllotmentRepository, overbookingLogRepository);
     }
 
     @Test
@@ -222,19 +242,19 @@ public class RoomOverbookingManagerTest {
                 .thenReturn(pendingAllotments);
 
         // Act
-        Map<String, Object> display = roomOverbookingManager.getRoomAvailabilityDisplay(roomId);
+        RoomAllocationAvailabilityResponse display = roomOverbookingManager.getRoomAvailabilityDisplay(roomId);
 
         // Assert
         assertNotNull(display);
-        assertEquals(roomId, display.get("roomId"));
-        assertEquals("A-101", display.get("roomNumber"));
-        assertEquals(10, display.get("totalBedCapacity"));
-        assertEquals(7, display.get("currentOccupancy"));
-        assertEquals(3, display.get("tenantActionPendingCount")); // Updated to 3
-        assertEquals(3, display.get("actualAvailableBeds"));
-        assertEquals(false, display.get("overbookingDetected"));
-        assertEquals("AVAILABLE_PENDING_LIMITED", display.get("allocationStatus")); // Now 7+3=10, so this will be correct
-        assertNotNull(display.get("upcomingDepartures"));
+        assertEquals(roomId, display.getRoomId());
+        assertEquals("A-101", display.getRoomNumber());
+        assertEquals(10, display.getTotalBedCapacity());
+        assertEquals(7, display.getCurrentOccupancy());
+        assertEquals(3, display.getTenantActionPendingCount());
+        assertEquals(3, display.getActualAvailableBeds());
+        assertEquals(false, display.getOverbookingDetected());
+        assertEquals("AVAILABLE_PENDING_LIMITED", display.getAllocationStatus());
+        assertNotNull(display.getUpcomingDepartures());
     }
 
     @Test
@@ -287,29 +307,29 @@ public class RoomOverbookingManagerTest {
                 .thenReturn(createMockAllotmentsForRoom(room3, 2, RoomAllotmentStatus.ALLOTMENT_ACTION_PENDING));
 
         // Act
-        List<Map<String, Object>> sortedRooms = roomOverbookingManager.getRoomsSortedByPendingActions(hostelId);
+        List<RoomAllocationRoomResponse> sortedRooms = roomOverbookingManager.getRoomsSortedByPendingActions(hostelId);
 
         // Assert
         assertNotNull(sortedRooms);
         assertEquals(3, sortedRooms.size());
         
         // Verify sorting order (ascending by pending action count: 1, 2, 3)
-        assertEquals("A-102", sortedRooms.get(0).get("roomNumber")); // 1 pending
-        assertEquals(1, sortedRooms.get(0).get("tenantActionPendingCount"));
+        assertEquals("A-102", sortedRooms.get(0).getRoomNumber()); // 1 pending
+        assertEquals(1, sortedRooms.get(0).getTenantActionPendingCount());
         
-        assertEquals("A-103", sortedRooms.get(1).get("roomNumber")); // 2 pending
-        assertEquals(2, sortedRooms.get(1).get("tenantActionPendingCount"));
+        assertEquals("A-103", sortedRooms.get(1).getRoomNumber()); // 2 pending
+        assertEquals(2, sortedRooms.get(1).getTenantActionPendingCount());
         
-        assertEquals("A-101", sortedRooms.get(2).get("roomNumber")); // 3 pending
-        assertEquals(3, sortedRooms.get(2).get("tenantActionPendingCount"));
+        assertEquals("A-101", sortedRooms.get(2).getRoomNumber()); // 3 pending
+        assertEquals(3, sortedRooms.get(2).getTenantActionPendingCount());
         
         // Verify other fields for first room
-        Map<String, Object> firstRoom = sortedRooms.get(0);
-        assertEquals(room2.getRoomId(), firstRoom.get("roomId"));
-        assertEquals(8, firstRoom.get("totalBedCapacity"));
-        assertEquals(4, firstRoom.get("currentOccupancy"));
-        assertEquals(4, firstRoom.get("actualAvailableBeds")); // 8 - 4 = 4
-        assertEquals(false, firstRoom.get("overbookingDetected"));
+        RoomAllocationRoomResponse firstRoom = sortedRooms.get(0);
+        assertEquals(room2.getRoomId(), firstRoom.getRoomId());
+        assertEquals(8, firstRoom.getTotalBedCapacity());
+        assertEquals(4, firstRoom.getCurrentOccupancy());
+        assertEquals(4, firstRoom.getActualAvailableBeds()); // 8 - 4 = 4
+        assertEquals(false, firstRoom.getOverbookingDetected());
     }
 
     @Test
@@ -320,7 +340,7 @@ public class RoomOverbookingManagerTest {
                 .thenReturn(Arrays.asList());
 
         // Act
-        List<Map<String, Object>> sortedRooms = roomOverbookingManager.getRoomsSortedByPendingActions(hostelId);
+        List<RoomAllocationRoomResponse> sortedRooms = roomOverbookingManager.getRoomsSortedByPendingActions(hostelId);
 
         // Assert
         assertNotNull(sortedRooms);

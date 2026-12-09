@@ -34,7 +34,7 @@ class PlanExpiryNotificationServiceTest {
     private RoomAllotmentRepository roomAllotmentRepository;
 
     @Mock
-    private NotificationService notificationService;
+    private NotificationManagementService notificationManagementService;
 
     @Mock
     private AgreementService agreementService;
@@ -72,7 +72,8 @@ class PlanExpiryNotificationServiceTest {
         PlanExpiryNotification dueNotification = createTestNotification();
         when(notificationRepository.findDueNotifications(currentDate))
             .thenReturn(List.of(dueNotification));
-        doNothing().when(notificationService).sendNotification(any(), any(), any(), any(), any());
+        when(notificationManagementService.enqueueEnabledChannels(anyString(), any(), anyMap(), anyString()))
+            .thenReturn(List.of());
 
         // Act
         int result = planExpiryNotificationService.processDueNotifications();
@@ -122,7 +123,8 @@ class PlanExpiryNotificationServiceTest {
         
         when(notificationRepository.findNotificationsReadyForRetry(any(LocalDateTime.class)))
             .thenReturn(List.of(failedNotification));
-        doNothing().when(notificationService).sendNotification(any(), any(), any(), any(), any());
+        when(notificationManagementService.enqueueEnabledChannels(anyString(), any(), anyMap(), anyString()))
+            .thenReturn(List.of());
 
         // Act
         int result = planExpiryNotificationService.processRetryNotifications();

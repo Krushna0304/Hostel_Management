@@ -4,9 +4,10 @@ import com.krunity.HostelManagment.dto.OtherChargeRequest;
 import com.krunity.HostelManagment.dto.OtherChargeResponse;
 import com.krunity.HostelManagment.enums.ChargeCategory;
 import com.krunity.HostelManagment.enums.PaymentStatus;
-import com.krunity.HostelManagment.enums.ReminderType;
 import com.krunity.HostelManagment.enums.RoomAllotmentStatus;
+import com.krunity.HostelManagment.exception.NotFoundException;
 import com.krunity.HostelManagment.model.*;
+import com.krunity.HostelManagment.Mapper.OtherChargeMapper;
 import com.krunity.HostelManagment.repository.*;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -19,12 +20,10 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
-import java.util.HashMap;
+import java.util.Arrays;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -40,16 +39,60 @@ public class OtherChargeService {
     private final RoomRepository roomRepository;
     private final HostelService hostelService;
     private final RoomAllotmentRepository roomAllotmentRepository;
-    private final NotificationService notificationService;
-    private final SmsTemplateService smsTemplateService;
-    private final SubscriptionService subscriptionService;
+    private final BusinessNotificationService businessNotificationService;
+    private final OtherChargePaymentService otherChargePaymentService;
 
     // A tenant is included in a room (split) charge only if they have occupied the
     // room for at least this many days, mirroring the electricity bill rule.
     private static final long MIN_OCCUPANCY_DAYS = 0;
 
+    private OtherChargeResponse toResponse(OtherCharge charge) {
+        List<OtherChargeResponse.TenantSummary> roomTenants = charge.getRoom() == null
+                ? null
+                : getRoomTenantSummaries(charge);
+        List<OtherChargeInstallment> installments = Boolean.TRUE.equals(charge.getInstallmentEnabled())
+                ? installmentRepository.findByOtherChargeOrderByInstallmentNumber(charge)
+                : List.of();
+
+        return OtherChargeMapper.mapToResponse(charge, roomTenants, installments);
+    }
+
+    private List<OtherChargeResponse.TenantSummary> getRoomTenantSummaries(OtherCharge charge) {
+        List<OtherChargePayment> shares = otherChargePaymentRepository.findByChargeId(charge.getChargeId());
+        if (!shares.isEmpty()) {
+            return shares.stream()
+                    .map(share -> OtherChargeResponse.TenantSummary.builder()
+                            .tenantId(share.getTenantId())
+                            .tenantName(share.getTenant() != null ? share.getTenant().getDisplayName() : "N/A")
+                            .phoneNumber(share.getTenant() != null ? share.getTenant().getPhoneNumber() : null)
+                            .splitAmount(share.getAmount())
+                            .paymentStatus(share.getStatus())
+                            .paidAt(share.getPaidAt())
+                            .build())
+                    .toList();
+        }
+
+        List<RoomAllotment> allotments = roomAllotmentRepository.findByRoomAndRoomAllotmentStatus(
+                charge.getRoom(), RoomAllotmentStatus.ACTIVE);
+        if (allotments.isEmpty()) {
+            return List.of();
+        }
+
+        BigDecimal splitAmount = charge.getAmount()
+                .divide(BigDecimal.valueOf(allotments.size()), 2, RoundingMode.HALF_UP);
+
+        return allotments.stream()
+                .map(allotment -> OtherChargeResponse.TenantSummary.builder()
+                        .tenantId(allotment.getTenant().getUserId())
+                        .tenantName(allotment.getTenant().getDisplayName())
+                        .phoneNumber(allotment.getTenant().getPhoneNumber())
+                        .splitAmount(splitAmount)
+                        .build())
+                .toList();
+    }
+
     @Transactional
-    public OtherChargeResponse createOtherCharge(OtherChargeRequest request, UUID ownerId) throws Exception {
+    public OtherChargeResponse createOtherCharge(OtherChargeRequest request, UUID ownerId) {
         log.info("Creating other charge: {} for owner: {}", request.getChargeName(), ownerId);
 
         // Validate request
@@ -120,32 +163,9 @@ public class OtherChargeService {
         sendOtherChargeSmsNotification(charge);
 
         log.info("Created other charge with ID: {}", charge.getChargeId());
-        return mapToResponse(charge);
+        return toResponse(charge);
     }
 
-    @Transactional
-    public void createTenantShares(OtherCharge charge) {
-
-        String roomId = charge.getRoom().getRoomId().toString();
-        List<RoomAllotment> roomTenants = roomAllotmentRepository.findByRoom_RoomIdAndRoomAllotmentStatusNot(UUID.fromString(roomId),RoomAllotmentStatus.LEFT);
-
-        List<OtherChargePayment> tenantShares = new ArrayList<>();
-
-        BigDecimal cnt = BigDecimal.valueOf(roomTenants.size());
-        BigDecimal shareAmount = charge.getAmount().divide(cnt);
-
-        for(RoomAllotment roomtenant: roomTenants){
-            OtherChargePayment share = OtherChargePayment.builder()
-                    .chargeId(charge.getChargeId())
-                    .amount(shareAmount)
-                    .tenantId(roomtenant.getTenant().getUserId())
-                    .chargeName(charge.getDescription())
-                    .status(PaymentStatus.PENDING)
-                    .build();
-            tenantShares.add(share);
-        }
-        otherChargePaymentRepository.saveAll(tenantShares);
-    }
     @Transactional
     public void createInstallments(OtherCharge charge) {
         if (!charge.getInstallmentEnabled() || charge.getInstallmentCount() == null) {
@@ -215,7 +235,7 @@ public class OtherChargeService {
      * Eligible = currently occupying the room and allotted for at least
      * {@link #MIN_OCCUPANCY_DAYS} days (same rule as electricity bills).
      */
-    private void createRoomChargeShares(OtherCharge charge) throws  Exception {
+    private void createRoomChargeShares(OtherCharge charge) {
         LocalDate today = LocalDate.now();
         List<User> eligible = roomAllotmentRepository
                 .findByRoomAndRoomAllotmentStatusIn(charge.getRoom(), RoomAllotmentStatus.occupyingStatuses())
@@ -223,7 +243,7 @@ public class OtherChargeService {
                 .filter(a -> a.getStartDate() != null
                         && ChronoUnit.DAYS.between(a.getStartDate(), today) >= MIN_OCCUPANCY_DAYS)
                 .map(RoomAllotment::getTenant)
-                .collect(Collectors.toList());
+                .toList();
 
         if (eligible.isEmpty()) {
             log.warn("No eligible tenants for room charge {}; no shares created", charge.getChargeId());
@@ -255,28 +275,31 @@ public class OtherChargeService {
             shares.add(base);
         }
         BigDecimal remainder = total.subtract(base.multiply(BigDecimal.valueOf(parts)));
-        shares.set(0, shares.get(0).add(remainder));
+        shares.set(0, shares.getFirst().add(remainder));
         return shares;
     }
 
+    @Transactional(readOnly = true)
     public List<OtherChargeResponse> getChargesByOwner(UUID ownerId) {
         User owner = userRepository.findById(ownerId)
                 .orElseThrow(() -> new IllegalArgumentException("Owner not found"));
 
         List<OtherCharge> charges = otherChargeRepository.findByOwnerAndActiveTrue(owner);
         return charges.stream()
-                .map(this::mapToResponse)
+                .map(this::toResponse)
                 .collect(Collectors.toList());
     }
 
+    @Transactional(readOnly = true)
     public Page<OtherChargeResponse> getChargesByOwner(UUID ownerId, Pageable pageable) {
         User owner = userRepository.findById(ownerId)
                 .orElseThrow(() -> new IllegalArgumentException("Owner not found"));
 
         Page<OtherCharge> charges = otherChargeRepository.findByOwnerAndActiveTrue(owner, pageable);
-        return charges.map(this::mapToResponse);
+        return charges.map(this::toResponse);
     }
 
+    @Transactional(readOnly = true)
     public List<OtherChargeResponse> getChargesByTenant(UUID tenantId) {
         User tenant = userRepository.findById(tenantId)
                 .orElseThrow(() -> new IllegalArgumentException("Tenant not found"));
@@ -292,7 +315,7 @@ public class OtherChargeService {
 
         return charges.stream()
                 .distinct()
-                .map(this::mapToResponse)
+                .map(this::toResponse)
                 // A split charge is only relevant to tenants who actually hold a share.
                 .filter(resp -> tenantHasShareOrNotSplit(resp, tenantId))
                 .map(resp -> applyTenantShareView(resp, tenantId))
@@ -331,11 +354,27 @@ public class OtherChargeService {
         return resp;
     }
 
-    public OtherChargeResponse getChargeById(UUID chargeId) {
-        OtherCharge charge = otherChargeRepository.findById(chargeId)
-                .orElseThrow(() -> new IllegalArgumentException("Charge not found"));
+    @Transactional(readOnly = true)
+    public OtherChargeResponse getChargeByIdForTenant(UUID chargeId,UUID tenantId) {
+        OtherCharge charge = otherChargeRepository
+                .findByChargeIdAndTenant_UserId(chargeId, tenantId)
+                .orElseThrow(() -> new NotFoundException(
+                        "Other charge not found."
+                ));
 
-        return mapToResponse(charge);
+        return toResponse(charge);
+    }
+
+
+    @Transactional(readOnly = true)
+    public OtherChargeResponse getChargeById(UUID chargeId) {
+        OtherCharge charge = otherChargeRepository
+                .findById(chargeId)
+                .orElseThrow(() -> new NotFoundException(
+                        "Other charge not found."
+                ));
+
+        return toResponse(charge);
     }
 
     @Transactional
@@ -355,7 +394,7 @@ public class OtherChargeService {
         charge.setDueDate(request.getDueDate());
 
         charge = otherChargeRepository.save(charge);
-        return mapToResponse(charge);
+        return toResponse(charge);
     }
 
     @Transactional
@@ -377,18 +416,10 @@ public class OtherChargeService {
 
     /**
      * Send SMS notification to all affected tenants when a new other charge is created.
-     * Respects the owner's smsRemindersEnabled toggle.
+     * Uses central admin-controlled templates and both enabled channels.
      */
     private void sendOtherChargeSmsNotification(OtherCharge charge) {
         try {
-            UUID ownerId = charge.getOwner().getUserId();
-
-            // Check if owner has SMS reminders enabled
-            // if (!subscriptionService.hasFeature(ownerId, "sms_reminders")) {
-            //     log.info("SMS reminders disabled for owner {}. Skipping other charge SMS.", ownerId);
-            //     return;
-            // }
-
             // Resolve tenants to notify
             List<User> tenants = getTenantsForCharge(charge);
             if (tenants.isEmpty()) {
@@ -396,38 +427,12 @@ public class OtherChargeService {
                 return;
             }
 
-            // Resolve hostel and room info
-            String hostelName = charge.getHostel() != null ? charge.getHostel().getHostelName() : "N/A";
-            String roomNumber = charge.getRoom() != null ? charge.getRoom().getRoomNumber() : "N/A";
-
-            // Format due date
-            String dueDateStr = charge.getDueDate() != null
-                    ? charge.getDueDate().format(DateTimeFormatter.ofPattern("dd MMM yyyy"))
-                    : "N/A";
-
-            // Get template (custom if available, else default)
-            String template = smsTemplateService.getTemplate(ownerId, ReminderType.OTHER_CHARGE);
-
             for (User tenant : tenants) {
                 try {
-                    // Build per-tenant amount (split for room-based charges)
-                    BigDecimal tenantAmount = charge.isRoomBased() && tenants.size() > 1
-                            ? charge.getAmount().divide(BigDecimal.valueOf(tenants.size()), 2, RoundingMode.HALF_UP)
-                            : charge.getAmount();
-
-                    Map<String, String> values = new HashMap<>();
-                    values.put("tenantName", tenant.getDisplayName());
-                    values.put("chargeName", charge.getChargeName());
-                    values.put("amount", tenantAmount.toPlainString());
-                    values.put("hostelName", hostelName);
-                    values.put("roomNumber", roomNumber);
-                    values.put("dueDate", dueDateStr);
-                    values.put("description", charge.getDescription() != null ? charge.getDescription() : "");
-
-                    String message = smsTemplateService.replacePlaceholders(template, values);
-                    notificationService.sendSms(tenant.getPhoneNumber(), message);
-
-                    log.info("Other charge SMS sent to tenant {} for charge {}", tenant.getUserId(), charge.getChargeId());
+                    BigDecimal tenantAmount = otherChargePaymentRepository.findByChargeIdAndTenantId(charge.getChargeId(), tenant.getUserId())
+                            .map(OtherChargePayment::getAmount).orElse(charge.getAmount());
+                    businessNotificationService.otherChargeCreated(charge.getChargeId().toString(), tenant, charge.getChargeName(), tenantAmount);
+                    log.info("Other charge notification queued for tenant {} / charge {}", tenant.getUserId(), charge.getChargeId());
                 } catch (Exception e) {
                     log.error("Failed to send other charge SMS to tenant {}: {}", tenant.getUserId(), e.getMessage());
                 }
@@ -437,95 +442,40 @@ public class OtherChargeService {
         }
     }
 
-    private OtherChargeResponse mapToResponse(OtherCharge charge) {
-        OtherChargeResponse.OtherChargeResponseBuilder builder = OtherChargeResponse.builder()
-                .chargeId(charge.getChargeId())
-                .chargeName(charge.getChargeName())
-                .description(charge.getDescription())
-                .amount(charge.getAmount())
-                .category(charge.getCategory())
-                .paymentStatus(charge.getPaymentStatus())
-                .ownerId(charge.getOwner().getUserId())
-                .ownerName(charge.getOwner().getDisplayName())
-                .hostelId(charge.getHostel().getHostelId())
-                .hostelName(charge.getHostel().getHostelName())
-                .dueDate(charge.getDueDate())
-                .paidDate(charge.getPaidDate())
-                .paidAmount(charge.getPaidAmount())
-                .remainingAmount(charge.getRemainingAmount())
-                .installmentEnabled(charge.getInstallmentEnabled())
-                .installmentCount(charge.getInstallmentCount())
-                .installmentAmount(charge.getInstallmentAmount())
-                .active(charge.getActive())
-                .createdAt(charge.getCreatedAt())
-                .updatedAt(charge.getUpdatedAt());
 
-        // Add tenant details if tenant-specific
-        if (charge.getTenant() != null) {
-            builder.tenantId(charge.getTenant().getUserId())
-                   .tenantName(charge.getTenant().getDisplayName());
-        }
+    public OtherCharge getChargeById(String chargeId) {
+        return otherChargeRepository.findById(UUID.fromString(chargeId))
+                .orElseThrow(() -> new NotFoundException("Other charge not found"));
+    }
 
-        // Add room details if room-based
-        if (charge.getRoom() != null) {
-            builder.roomId(charge.getRoom().getRoomId())
-                   .roomNumber(charge.getRoom().getRoomNumber());
+    public User getOwnerByChargeId(String chargeId) {
+        return getChargeById(chargeId).getOwner();
+    }
 
-            UUID chargeId = charge.getChargeId();
-            List<OtherChargePayment> shares = otherChargePaymentRepository.findByChargeId(chargeId);
-            List<OtherChargeResponse.TenantSummary> roomTenants;
+    public UUID getOwnerIdByChargeId(String chargeId) {
+        return getOwnerByChargeId(chargeId).getUserId();
+    }
 
-            if (!shares.isEmpty()) {
-                // Full-payment split charge: one fixed share per tenant, with status.
-                roomTenants = shares.stream()
-                        .map(share -> OtherChargeResponse.TenantSummary.builder()
-                                .tenantId(share.getTenantId())
-                                .tenantName(share.getTenant() != null ? share.getTenant().getDisplayName() : "N/A")
-                                .phoneNumber(share.getTenant() != null ? share.getTenant().getPhoneNumber() : null)
-                                .splitAmount(share.getAmount())
-                                .paymentStatus(share.getStatus())
-                                .paidAt(share.getPaidAt())
-                                .build())
-                        .collect(Collectors.toList());
-            } else {
-                // Installment / legacy charge: compute the split dynamically from
-                // current occupants for display only.
-                List<RoomAllotment> allotments = roomAllotmentRepository.findByRoomAndRoomAllotmentStatus(charge.getRoom(), RoomAllotmentStatus.ACTIVE);
-                roomTenants = allotments.stream()
-                        .map(allotment -> {
-                            BigDecimal splitAmount = allotments.isEmpty() ? charge.getAmount()
-                                    : charge.getAmount().divide(BigDecimal.valueOf(allotments.size()), 2, RoundingMode.HALF_UP);
-                            return OtherChargeResponse.TenantSummary.builder()
-                                    .tenantId(allotment.getTenant().getUserId())
-                                    .tenantName(allotment.getTenant().getDisplayName())
-                                    .phoneNumber(allotment.getTenant().getPhoneNumber())
-                                    .splitAmount(splitAmount)
-                                    .build();
-                        })
-                        .collect(Collectors.toList());
-            }
-            builder.roomTenants(roomTenants);
-        }
+    public BigDecimal calculateOutstandingCharges(UUID tenantId, LocalDate settlementDate) {
+        User tenant = userRepository.findById(tenantId)
+                .orElseThrow(() -> new NotFoundException("Tenant not found"));
 
-        // Add installment details if enabled
-        if (charge.getInstallmentEnabled()) {
-            List<OtherChargeInstallment> installments = installmentRepository.findByOtherChargeOrderByInstallmentNumber(charge);
-            List<OtherChargeResponse.InstallmentSummary> installmentSummaries = installments.stream()
-                    .map(installment -> OtherChargeResponse.InstallmentSummary.builder()
-                            .installmentId(installment.getInstallmentId())
-                            .installmentNumber(installment.getInstallmentNumber())
-                            .amount(installment.getAmount())
-                            .dueDate(installment.getDueDate())
-                            .paymentStatus(installment.getPaymentStatus())
-                            .paidDate(installment.getPaidDate())
-                            .paidAmount(installment.getPaidAmount())
-                            .remainingAmount(installment.getRemainingAmount())
-                            .isOverdue(installment.isOverdue())
-                            .build())
-                    .collect(Collectors.toList());
-            builder.installments(installmentSummaries);
-        }
+        List<OtherCharge> pendingCharges = otherChargeRepository
+                .findByTenantAndPaymentStatusIn(tenant,
+                        Arrays.asList(PaymentStatus.PENDING, PaymentStatus.OVERDUE));
 
-        return builder.build();
+        BigDecimal amt1 = otherChargePaymentService.calculateOutstandingCharge(tenantId);
+        BigDecimal amt2 =  pendingCharges.stream()
+                .filter(charge -> isChargeDueBySettlementDate(charge, settlementDate))
+                .map(charge -> charge.getAmount().subtract(charge.getPaidAmount() != null ? charge.getPaidAmount() : BigDecimal.ZERO))
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        return amt1.add(amt2);
+    }
+
+    private boolean isChargeDueBySettlementDate(OtherCharge charge, LocalDate settlementDate) {
+        LocalDate chargeDate = charge.getDueDate() != null
+                ? charge.getDueDate().toLocalDate()
+                : charge.getCreatedAt() != null ? charge.getCreatedAt().toLocalDate() : settlementDate;
+        return !chargeDate.isAfter(settlementDate);
     }
 }

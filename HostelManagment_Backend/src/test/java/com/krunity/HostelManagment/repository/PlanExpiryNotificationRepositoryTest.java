@@ -1,6 +1,7 @@
 package com.krunity.HostelManagment.repository;
 
 import com.krunity.HostelManagment.enums.NotificationType;
+import com.krunity.HostelManagment.enums.DeliveryStatus;
 import com.krunity.HostelManagment.model.PlanExpiryNotification;
 import com.krunity.HostelManagment.model.Role;
 import com.krunity.HostelManagment.model.User;
@@ -84,7 +85,7 @@ class PlanExpiryNotificationRepositoryTest {
         assertEquals(notification.getAgreementId(), retrievedNotification.get().getAgreementId());
         assertEquals(notification.getNotificationType(), retrievedNotification.get().getNotificationType());
         assertEquals(notification.getScheduledDate(), retrievedNotification.get().getScheduledDate());
-        assertEquals(PlanExpiryNotification.DeliveryStatus.PENDING, retrievedNotification.get().getDeliveryStatus());
+        assertEquals(DeliveryStatus.PENDING, retrievedNotification.get().getDeliveryStatus());
     }
 
     @Test
@@ -173,7 +174,7 @@ class PlanExpiryNotificationRepositoryTest {
         
         PlanExpiryNotification updatedNotification = 
                 notificationRepository.findById(notification.getNotificationId()).orElseThrow();
-        assertEquals(PlanExpiryNotification.DeliveryStatus.SENT, updatedNotification.getDeliveryStatus());
+        assertEquals(DeliveryStatus.SENT, updatedNotification.getDeliveryStatus());
         assertNotNull(updatedNotification.getSentAt());
     }
 
@@ -183,13 +184,13 @@ class PlanExpiryNotificationRepositoryTest {
         // Arrange
         String agreementId = "agreement_to_cancel";
         PlanExpiryNotification pending = createTestNotification(agreementId, LocalDate.now().plusDays(1));
-        pending.setDeliveryStatus(PlanExpiryNotification.DeliveryStatus.PENDING);
+        pending.setDeliveryStatus(DeliveryStatus.PENDING);
 
         PlanExpiryNotification failed = createTestNotification(agreementId, LocalDate.now().plusDays(2));
-        failed.setDeliveryStatus(PlanExpiryNotification.DeliveryStatus.FAILED);
+        failed.setDeliveryStatus(DeliveryStatus.FAILED);
 
         PlanExpiryNotification delivered = createTestNotification(agreementId, LocalDate.now().plusDays(3));
-        delivered.setDeliveryStatus(PlanExpiryNotification.DeliveryStatus.DELIVERED);
+        delivered.setDeliveryStatus(DeliveryStatus.DELIVERED);
 
         notificationRepository.saveAll(List.of(pending, failed, delivered));
         entityManager.flush();
@@ -206,10 +207,10 @@ class PlanExpiryNotificationRepositoryTest {
                 notificationRepository.findByAgreementIdOrderByScheduledDateAsc(agreementId);
         
         long cancelledNotifications = notifications.stream()
-                .filter(n -> n.getDeliveryStatus() == PlanExpiryNotification.DeliveryStatus.CANCELLED)
+                .filter(n -> n.getDeliveryStatus() == DeliveryStatus.CANCELLED)
                 .count();
         long deliveredNotifications = notifications.stream()
-                .filter(n -> n.getDeliveryStatus() == PlanExpiryNotification.DeliveryStatus.DELIVERED)
+                .filter(n -> n.getDeliveryStatus() == DeliveryStatus.DELIVERED)
                 .count();
 
         assertEquals(2, cancelledNotifications);
@@ -221,12 +222,12 @@ class PlanExpiryNotificationRepositoryTest {
     void testFindRetryableFailedNotifications() {
         // Arrange
         PlanExpiryNotification retryable = createTestNotification("retryable_agreement", LocalDate.now());
-        retryable.setDeliveryStatus(PlanExpiryNotification.DeliveryStatus.FAILED);
+        retryable.setDeliveryStatus(DeliveryStatus.FAILED);
         retryable.setRetryCount(1);
         retryable.setMaxRetries(3);
 
         PlanExpiryNotification exhausted = createTestNotification("exhausted_agreement", LocalDate.now());
-        exhausted.setDeliveryStatus(PlanExpiryNotification.DeliveryStatus.FAILED);
+        exhausted.setDeliveryStatus(DeliveryStatus.FAILED);
         exhausted.setRetryCount(3);
         exhausted.setMaxRetries(3);
 

@@ -1,14 +1,27 @@
 package com.krunity.HostelManagment.controller;
 
-import com.krunity.HostelManagment.dto.AdminHostelDto.*;
+import com.krunity.HostelManagment.dto.AdminHostelDto.ActionResponse;
+import com.krunity.HostelManagment.dto.AdminHostelDto.ApproveRequest;
+import com.krunity.HostelManagment.dto.AdminHostelDto.HealthResponse;
+import com.krunity.HostelManagment.dto.AdminHostelDto.HostelDetail;
+import com.krunity.HostelManagment.dto.AdminHostelDto.HostelFilter;
+import com.krunity.HostelManagment.dto.AdminHostelDto.HostelListResponse;
+import com.krunity.HostelManagment.dto.AdminHostelDto.ReactivateRequest;
+import com.krunity.HostelManagment.dto.AdminHostelDto.SuspendRequest;
 import com.krunity.HostelManagment.service.AdminHostelService;
-import lombok.extern.slf4j.Slf4j;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.CrossOrigin;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
 
-import java.util.LinkedHashMap;
-import java.util.Map;
+import java.time.LocalDateTime;
 import java.util.UUID;
 
 /**
@@ -16,24 +29,17 @@ import java.util.UUID;
  * Handles hostel list, filtering, details, approval, suspension, and reactivation
  */
 @RestController
+@RequiredArgsConstructor
 @RequestMapping("/admin/hostels")
+@PreAuthorize("hasRole('ADMIN')")
 @CrossOrigin(origins = "${app.cors.allowed-origins}", allowCredentials = "true")
-@Slf4j
 public class AdminHostelController {
 
     private final AdminHostelService adminHostelService;
 
-    public AdminHostelController(AdminHostelService adminHostelService) {
-        this.adminHostelService = adminHostelService;
-    }
-
-    /**
-     * Get list of all hostels with filtering and pagination
-     * GET /admin/hostels/list?search=&status=ACTIVE&page=0&size=10&sortBy=created_at&sortDir=DESC
-     */
+//  Get list of all hostels with filtering and pagination
     @GetMapping("/list")
-    @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<?> listHostels(
+    public ResponseEntity<HostelListResponse> listHostels(
             @RequestParam(required = false) String search,
             @RequestParam(required = false) String status,
             @RequestParam(required = false) UUID ownerId,
@@ -42,42 +48,23 @@ public class AdminHostelController {
             @RequestParam(defaultValue = "created_at") String sortBy,
             @RequestParam(defaultValue = "DESC") String sortDir) {
 
-        try {
-            HostelFilter filter = HostelFilter.builder()
-                    .search(search)
-                    .status(status)
-                    .ownerId(ownerId)
-                    .pageNumber(page)
-                    .pageSize(size)
-                    .sortBy(sortBy)
-                    .sortDirection(sortDir)
-                    .build();
+        HostelFilter filter = HostelFilter.builder()
+                .search(search)
+                .status(status)
+                .ownerId(ownerId)
+                .pageNumber(page)
+                .pageSize(size)
+                .sortBy(sortBy)
+                .sortDirection(sortDir)
+                .build();
 
-            HostelListResponse response = adminHostelService.getAllHostels(filter);
-
-            Map<String, Object> result = new LinkedHashMap<>();
-            result.put("success", true);
-            result.put("data", response);
-            result.put("timestamp", java.time.LocalDateTime.now());
-
-            return ResponseEntity.ok(result);
-        } catch (Exception e) {
-            log.error("Error listing hostels", e);
-            Map<String, Object> error = new LinkedHashMap<>();
-            error.put("success", false);
-            error.put("message", "Failed to list hostels");
-            error.put("error", e.getMessage());
-            return ResponseEntity.status(500).body(error);
-        }
+        return ResponseEntity.ok(adminHostelService.getAllHostels(filter));
     }
 
-    /**
-     * Get hostels by status (ACTIVE, SUSPENDED, PENDING_APPROVAL)
-     * GET /admin/hostels/status/ACTIVE?page=0&size=10
-     */
+    
+//  Get hostels by status (ACTIVE, SUSPENDED, PENDING_APPROVAL)
     @GetMapping("/status/{status}")
-    @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<?> getHostelsByStatus(
+    public ResponseEntity<HostelListResponse> getHostelsByStatus(
             @PathVariable String status,
             @RequestParam(required = false) String search,
             @RequestParam(defaultValue = "0") Integer page,
@@ -85,226 +72,74 @@ public class AdminHostelController {
             @RequestParam(defaultValue = "created_at") String sortBy,
             @RequestParam(defaultValue = "DESC") String sortDir) {
 
-        try {
-            HostelFilter filter = HostelFilter.builder()
-                    .search(search)
-                    .pageNumber(page)
-                    .pageSize(size)
-                    .sortBy(sortBy)
-                    .sortDirection(sortDir)
-                    .build();
+        HostelFilter filter = HostelFilter.builder()
+                .search(search)
+                .pageNumber(page)
+                .pageSize(size)
+                .sortBy(sortBy)
+                .sortDirection(sortDir)
+                .build();
 
-            HostelListResponse response = adminHostelService.getHostelsByStatus(status, filter);
-
-            Map<String, Object> result = new LinkedHashMap<>();
-            result.put("success", true);
-            result.put("data", response);
-            result.put("timestamp", java.time.LocalDateTime.now());
-
-            return ResponseEntity.ok(result);
-        } catch (Exception e) {
-            log.error("Error listing hostels by status", e);
-            Map<String, Object> error = new LinkedHashMap<>();
-            error.put("success", false);
-            error.put("message", "Failed to list hostels");
-            error.put("error", e.getMessage());
-            return ResponseEntity.status(500).body(error);
-        }
+        return ResponseEntity.ok(adminHostelService.getHostelsByStatus(status, filter));
     }
 
-    /**
-     * Get hostel details by ID
-     * GET /admin/hostels/{hostelId}
-     */
+//  Get hostel details by ID
     @GetMapping("/{hostelId}")
-    @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<?> getHostelDetail(@PathVariable UUID hostelId) {
-        try {
-            HostelDetail hostelDetail = adminHostelService.getHostelDetail(hostelId);
-
-            Map<String, Object> result = new LinkedHashMap<>();
-            result.put("success", true);
-            result.put("data", hostelDetail);
-            result.put("timestamp", java.time.LocalDateTime.now());
-
-            return ResponseEntity.ok(result);
-        } catch (com.krunity.HostelManagment.exception.NotFoundException e) {
-            log.warn("Hostel not found: {}", hostelId);
-            Map<String, Object> error = new LinkedHashMap<>();
-            error.put("success", false);
-            error.put("message", e.getMessage());
-            return ResponseEntity.status(404).body(error);
-        } catch (Exception e) {
-            log.error("Error getting hostel detail", e);
-            Map<String, Object> error = new LinkedHashMap<>();
-            error.put("success", false);
-            error.put("message", "Failed to get hostel details");
-            error.put("error", e.getMessage());
-            return ResponseEntity.status(500).body(error);
-        }
+    public ResponseEntity<HostelDetail> getHostelDetail(@PathVariable UUID hostelId) {
+        return ResponseEntity.ok(adminHostelService.getHostelDetail(hostelId));
     }
 
-    /**
-     * Approve a pending hostel
-     * POST /admin/hostels/{hostelId}/approve
-     */
+//  Approve a pending hostel
     @PostMapping("/{hostelId}/approve")
-    @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<?> approveHostel(
+    public ResponseEntity<ActionResponse> approveHostel(
             @PathVariable UUID hostelId,
-            @RequestBody(required = false) Map<String, String> body) {
+            @RequestBody(required = false) ApproveRequest body) {
 
-        try {
-            String reason = body != null ? body.get("reason") : "Approved by admin";
+        ApproveRequest request = ApproveRequest.builder()
+                .hostelId(hostelId)
+                .reason(body != null && body.getReason() != null ? body.getReason() : "Approved by admin")
+                .build();
 
-            ApproveRequest request = ApproveRequest.builder()
-                    .hostelId(hostelId)
-                    .reason(reason)
-                    .build();
-
-            ActionResponse response = adminHostelService.approveHostel(request);
-
-            Map<String, Object> result = new LinkedHashMap<>();
-            result.put("success", response.isSuccess());
-            result.put("message", response.getMessage());
-            result.put("timestamp", response.getTimestamp());
-            result.put("hostelId", response.getHostelId());
-            result.put("newStatus", response.getNewStatus());
-
-            return ResponseEntity.ok(result);
-        } catch (com.krunity.HostelManagment.exception.NotFoundException e) {
-            log.warn("Hostel not found: {}", hostelId);
-            Map<String, Object> error = new LinkedHashMap<>();
-            error.put("success", false);
-            error.put("message", e.getMessage());
-            return ResponseEntity.status(404).body(error);
-        } catch (com.krunity.HostelManagment.exception.UnauthorizedException e) {
-            log.warn("Invalid operation: {}", e.getMessage());
-            Map<String, Object> error = new LinkedHashMap<>();
-            error.put("success", false);
-            error.put("message", e.getMessage());
-            return ResponseEntity.status(400).body(error);
-        } catch (Exception e) {
-            log.error("Error approving hostel", e);
-            Map<String, Object> error = new LinkedHashMap<>();
-            error.put("success", false);
-            error.put("message", "Failed to approve hostel");
-            error.put("error", e.getMessage());
-            return ResponseEntity.status(500).body(error);
-        }
+        return ResponseEntity.ok(adminHostelService.approveHostel(request));
     }
 
-    /**
-     * Suspend a hostel
-     * POST /admin/hostels/{hostelId}/suspend
-     */
+//  Suspend a hostel
     @PostMapping("/{hostelId}/suspend")
-    @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<?> suspendHostel(
+    public ResponseEntity<ActionResponse> suspendHostel(
             @PathVariable UUID hostelId,
-            @RequestBody(required = false) Map<String, String> body) {
+            @RequestBody(required = false) SuspendRequest body) {
 
-        try {
-            String reason = body != null ? body.get("reason") : "Suspended by admin";
+        SuspendRequest request = SuspendRequest.builder()
+                .hostelId(hostelId)
+                .reason(body != null && body.getReason() != null ? body.getReason() : "Suspended by admin")
+                .build();
 
-            SuspendRequest request = SuspendRequest.builder()
-                    .hostelId(hostelId)
-                    .reason(reason)
-                    .build();
-
-            ActionResponse response = adminHostelService.suspendHostel(request);
-
-            Map<String, Object> result = new LinkedHashMap<>();
-            result.put("success", response.isSuccess());
-            result.put("message", response.getMessage());
-            result.put("timestamp", response.getTimestamp());
-            result.put("hostelId", response.getHostelId());
-            result.put("newStatus", response.getNewStatus());
-
-            return ResponseEntity.ok(result);
-        } catch (com.krunity.HostelManagment.exception.NotFoundException e) {
-            log.warn("Hostel not found: {}", hostelId);
-            Map<String, Object> error = new LinkedHashMap<>();
-            error.put("success", false);
-            error.put("message", e.getMessage());
-            return ResponseEntity.status(404).body(error);
-        } catch (com.krunity.HostelManagment.exception.UnauthorizedException e) {
-            log.warn("Invalid operation: {}", e.getMessage());
-            Map<String, Object> error = new LinkedHashMap<>();
-            error.put("success", false);
-            error.put("message", e.getMessage());
-            return ResponseEntity.status(400).body(error);
-        } catch (Exception e) {
-            log.error("Error suspending hostel", e);
-            Map<String, Object> error = new LinkedHashMap<>();
-            error.put("success", false);
-            error.put("message", "Failed to suspend hostel");
-            error.put("error", e.getMessage());
-            return ResponseEntity.status(500).body(error);
-        }
+        return ResponseEntity.ok(adminHostelService.suspendHostel(request));
     }
 
-    /**
-     * Reactivate a suspended hostel
-     * POST /admin/hostels/{hostelId}/reactivate
-     */
+//  Reactivate a suspended hostel
     @PostMapping("/{hostelId}/reactivate")
-    @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<?> reactivateHostel(
+    public ResponseEntity<ActionResponse> reactivateHostel(
             @PathVariable UUID hostelId,
-            @RequestBody(required = false) Map<String, String> body) {
+            @RequestBody(required = false) ReactivateRequest body) {
 
-        try {
-            String reason = body != null ? body.get("reason") : "Reactivated by admin";
+        ReactivateRequest request = ReactivateRequest.builder()
+                .hostelId(hostelId)
+                .reason(body != null && body.getReason() != null ? body.getReason() : "Reactivated by admin")
+                .build();
 
-            ReactivateRequest request = ReactivateRequest.builder()
-                    .hostelId(hostelId)
-                    .reason(reason)
-                    .build();
-
-            ActionResponse response = adminHostelService.reactivateHostel(request);
-
-            Map<String, Object> result = new LinkedHashMap<>();
-            result.put("success", response.isSuccess());
-            result.put("message", response.getMessage());
-            result.put("timestamp", response.getTimestamp());
-            result.put("hostelId", response.getHostelId());
-            result.put("newStatus", response.getNewStatus());
-
-            return ResponseEntity.ok(result);
-        } catch (com.krunity.HostelManagment.exception.NotFoundException e) {
-            log.warn("Hostel not found: {}", hostelId);
-            Map<String, Object> error = new LinkedHashMap<>();
-            error.put("success", false);
-            error.put("message", e.getMessage());
-            return ResponseEntity.status(404).body(error);
-        } catch (com.krunity.HostelManagment.exception.UnauthorizedException e) {
-            log.warn("Invalid operation: {}", e.getMessage());
-            Map<String, Object> error = new LinkedHashMap<>();
-            error.put("success", false);
-            error.put("message", e.getMessage());
-            return ResponseEntity.status(400).body(error);
-        } catch (Exception e) {
-            log.error("Error reactivating hostel", e);
-            Map<String, Object> error = new LinkedHashMap<>();
-            error.put("success", false);
-            error.put("message", "Failed to reactivate hostel");
-            error.put("error", e.getMessage());
-            return ResponseEntity.status(500).body(error);
-        }
+        return ResponseEntity.ok(adminHostelService.reactivateHostel(request));
     }
 
-    /**
-     * Health check
-     */
+//  Health check
     @GetMapping("/health")
-    @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<?> health() {
-        Map<String, Object> response = new LinkedHashMap<>();
-        response.put("success", true);
-        response.put("status", "UP");
-        response.put("module", "ADMIN_HOSTELS");
-        response.put("timestamp", java.time.LocalDateTime.now());
+    public ResponseEntity<HealthResponse> health() {
+        HealthResponse response = HealthResponse.builder()
+                .success(true)
+                .status("UP")
+                .module("ADMIN_HOSTELS")
+                .timestamp(LocalDateTime.now())
+                .build();
         return ResponseEntity.ok(response);
     }
 }

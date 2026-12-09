@@ -1,23 +1,25 @@
 package com.krunity.HostelManagment.controller;
 
+import com.krunity.HostelManagment.Mapper.SummaryMapper;
+import com.krunity.HostelManagment.service.OwnerDashboardService;
 import com.krunity.HostelManagment.util.ApplicationContext;
 import com.krunity.HostelManagment.dto.OwnerCollectionSummaryResponse;
 import com.krunity.HostelManagment.dto.RecordPaymentRequest;
 import com.krunity.HostelManagment.dto.InstallmentResponse;
 import com.krunity.HostelManagment.dto.InstallmentSummaryResponse;
-import com.krunity.HostelManagment.model.User;
 import com.krunity.HostelManagment.model.TenantPaymentPlan;
 import com.krunity.HostelManagment.model.PaymentRequestSchedule;
 import com.krunity.HostelManagment.service.TenantDashboardService;
 import com.krunity.HostelManagment.service.PaymentScheduleService;
 import com.krunity.HostelManagment.repository.TenantPaymentPlanRepository;
 import com.krunity.HostelManagment.repository.PaymentRequestScheduleRepository;
-import com.krunity.HostelManagment.repository.UserRepository;
+
 import com.krunity.HostelManagment.exception.NotFoundException;
 import jakarta.validation.Valid;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.UUID;
@@ -26,10 +28,11 @@ import java.util.List;
 @Slf4j
 @RestController
 @RequestMapping("/owner/reports")
+@PreAuthorize("hasRole('OWNER')")
 public class OwnerReportController {
 
     @Autowired
-    private TenantDashboardService tenantDashboardService;
+    private OwnerDashboardService ownerDashboardService;
 
     @Autowired
     private PaymentScheduleService paymentScheduleService;
@@ -40,8 +43,7 @@ public class OwnerReportController {
     @Autowired
     private PaymentRequestScheduleRepository scheduleRepository;
 
-    @Autowired
-    private UserRepository userRepository;
+
 
     /**
      * GET /owner/reports/collections
@@ -50,23 +52,11 @@ public class OwnerReportController {
      */
     @GetMapping("/collections")
     public ResponseEntity<?> getCollectionSummary() {
-        try {
-            User owner = ApplicationContext.getUser();
-            log.debug("Collections accessed by owner - ID: {}, Role: {}", owner.getUserId(), owner.getRole().getName());
-            
-            // Verify user is an owner
-            if (!"OWNER".equals(owner.getRole().getName())) {
-                log.debug("Access denied - User is not an owner: {}", owner.getRole().getName());
-                return ResponseEntity.status(403).body("Access denied. Only owners can access this endpoint.");
-            }
+            UUID ownerId = ApplicationContext.getUser().getUserId();
             
             OwnerCollectionSummaryResponse response =
-                    tenantDashboardService.getOwnerCollectionSummary(owner.getUserId());
+                    ownerDashboardService.getOwnerCollectionSummary(ownerId);
             return ResponseEntity.ok(response);
-        } catch (Exception e) {
-            log.debug("Error in collections endpoint: {}", e.getMessage());
-            return ResponseEntity.status(500).body(e.getMessage());
-        }
     }
 
     /**
@@ -78,11 +68,6 @@ public class OwnerReportController {
     public ResponseEntity<?> getTenantPaymentHistory(@PathVariable String tenantId,
                                                       @RequestParam(required = false) String planId) {
         try {
-            User owner = ApplicationContext.getUser();
-            if (!"OWNER".equals(owner.getRole().getName())) {
-                return ResponseEntity.status(403).body("Access denied. Only owners can access this endpoint.");
-            }
-
             UUID tenantUuid;
             try {
                 tenantUuid = UUID.fromString(tenantId);
@@ -112,15 +97,8 @@ public class OwnerReportController {
     public ResponseEntity<?> getTenantInstallments(@PathVariable String tenantId,
                                                     @RequestParam(required = false) String planId) {
         try {
-            User owner = ApplicationContext.getUser();
-            log.debug("Owner accessing installments - ID: {}, Role: {}", owner.getUserId(), owner.getRole().getName());
             log.debug("Requested tenant ID: {}", tenantId);
-            
-            // Verify user is an owner
-            if (!"OWNER".equals(owner.getRole().getName())) {
-                log.debug("Access denied - User is not an owner: {}", owner.getRole().getName());
-                return ResponseEntity.status(403).body("Access denied. Only owners can access this endpoint.");
-            }
+
             
             // Convert string tenantId to UUID
             UUID tenantUuid;
@@ -154,7 +132,7 @@ public class OwnerReportController {
             
             // Convert entities to DTOs to avoid Hibernate lazy loading serialization issues
             List<InstallmentSummaryResponse> response = installments.stream()
-                    .map(this::mapToInstallmentSummaryResponse)
+                    .map(SummaryMapper::mapToInstallmentSummaryResponse)
                     .toList();
             
             return ResponseEntity.ok(response);
@@ -164,22 +142,6 @@ public class OwnerReportController {
         }
     }
 
-    /**
-     * Helper method to map PaymentRequestSchedule entity to InstallmentSummaryResponse DTO
-     */
-    private InstallmentSummaryResponse mapToInstallmentSummaryResponse(PaymentRequestSchedule schedule) {
-        return InstallmentSummaryResponse.builder()
-                .scheduleId(schedule.getScheduleId())
-                .installmentNumber(schedule.getInstallmentNumber())
-                .amount(schedule.getAmount())
-                .dueDate(schedule.getDueDate())
-                .paymentStatus(schedule.getPaymentStatus())
-                .paidAmount(schedule.getPaidAmount())
-                .paidAt(schedule.getPaidAt())
-                .lateFeeApplied(schedule.getLateFeeApplied())
-                .transactionId(schedule.getTransactionId())
-                .build();
-    }
 
     /**
      * POST /owner/reports/collect-payment/{scheduleId}
@@ -190,14 +152,7 @@ public class OwnerReportController {
             @PathVariable String scheduleId,
             @Valid @RequestBody RecordPaymentRequest request) {
         try {
-            User owner = ApplicationContext.getUser();
-            
-            // Verify user is an owner
-            if (!"OWNER".equals(owner.getRole().getName())) {
-                log.debug("Access denied - User is not an owner: {}", owner.getRole().getName());
-                return ResponseEntity.status(403).body("Access denied. Only owners can collect payments.");
-            }
-            
+
             // Convert string scheduleId to UUID
             UUID scheduleUuid;
             try {
@@ -209,15 +164,13 @@ public class OwnerReportController {
             // Get the payment schedule
             PaymentRequestSchedule schedule = scheduleRepository.findById(scheduleUuid)
                     .orElseThrow(() -> new NotFoundException("Installment not found"));
-            
-            // Get the tenant
-            User tenant = schedule.getTenantPaymentPlan().getTenant();
+
             
             // Verify owner has access to this tenant (through hostel ownership)
             // This is a security check to ensure owner can only collect from their tenants
             
             // Record the payment
-            InstallmentResponse response = paymentScheduleService.recordPayment(scheduleUuid, request, tenant, owner);
+            InstallmentResponse response = paymentScheduleService.recordPayment(scheduleUuid, request, schedule.getTenantPaymentPlan().getTenant(), ApplicationContext.getUser());
             
             return ResponseEntity.ok(response);
         } catch (IllegalStateException | IllegalArgumentException e) {

@@ -1,5 +1,6 @@
 package com.krunity.HostelManagment.service;
 
+import com.krunity.HostelManagment.dto.AdminPaymentDto;
 import com.krunity.HostelManagment.dto.RazorpayConfigRequest;
 import com.krunity.HostelManagment.dto.RazorpayConfigResponse;
 import com.krunity.HostelManagment.exception.NotFoundException;
@@ -14,6 +15,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.Comparator;
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -166,4 +169,17 @@ public class OwnerRazorpayService {
             this.keySecret = keySecret;
         }
     }
+
+    public List<AdminPaymentDto.OwnerGatewayHealth> getOwnerGatewayHealth() {
+        return configRepository.findAll().stream()
+                .map(config -> AdminPaymentDto.OwnerGatewayHealth.builder().ownerId(config.getOwner().getUserId())
+                        .ownerName(config.getOwner().getDisplayName()).ownerUsername(config.getOwner().getUsername())
+                        .maskedKeyId(mask(config.getRazorpayKeyId())).verificationStatus(config.getVerificationStatus().name())
+                        .active(config.getIsActive()).overrideDisabled(config.getMcpOverrideDisabled())
+                        .overrideReason(config.getMcpOverrideReason()).lastVerifiedAt(config.getLastVerifiedAt()).build())
+                .sorted(Comparator.comparing(AdminPaymentDto.OwnerGatewayHealth::getOwnerName, Comparator.nullsLast(String::compareToIgnoreCase)))
+                .toList();
+    }
+    private String mask(String key) { return key == null || key.length() < 8 ? "Configured" : key.substring(0, 4) + "..." + key.substring(key.length() - 4); }
+
 }

@@ -1,14 +1,13 @@
 package com.krunity.HostelManagment.Mapper;
 
+import com.krunity.HostelManagment.dto.AcceptAgreementResponse;
 import com.krunity.HostelManagment.dto.AgreementCardResponse;
 import com.krunity.HostelManagment.dto.AgreementResponse;
-import com.krunity.HostelManagment.dto.CreateRoomAgreementRequest;
 import com.krunity.HostelManagment.model.Agreement;
 import com.krunity.HostelManagment.model.User;
 import com.krunity.HostelManagment.model.Room;
 import com.krunity.HostelManagment.model.Floor;
 import com.krunity.HostelManagment.model.Hostel;
-import com.krunity.HostelManagment.enums.AgreementType;
 import com.krunity.HostelManagment.model.RoomAgreementPlan;
 
 import java.math.BigDecimal;
@@ -16,36 +15,10 @@ import java.time.LocalDateTime;
 
 public class AgreementMapper {
     
-    public static Agreement toEntity(CreateRoomAgreementRequest request, RoomAgreementPlan planSnapshot) {
-        Agreement.AgreementBuilder builder = Agreement.builder()
-                .type(AgreementType.PG_ROOM)
-                .userId(request.getUserId())
-                .roomId(request.getRoomId())
-                .planId(request.getPlanId())
-                .planSnapshot(planSnapshot)
-                .startDate(request.getStartDate())
-                .endDate(request.getEndDate());
-        
-        // Populate legacy fields from plan snapshot for backward compatibility
-        if (planSnapshot != null && planSnapshot.getRentDetails() != null) {
-            builder.rent(planSnapshot.getRentDetails().getMonthlyRent());
-        }
-        if (planSnapshot != null && planSnapshot.getCharges() != null) {
-            if (planSnapshot.getCharges().getSecurityDeposit() != null) {
-                builder.deposit(planSnapshot.getCharges().getSecurityDeposit().getAmount());
-            }
-            if (planSnapshot.getCharges().getCleaningCharges() != null && planSnapshot.getCharges().getCleaningCharges().getDeepCleaningOnExit() != null) {
-                builder.cleaningCharges(planSnapshot.getCharges().getCleaningCharges().getDeepCleaningOnExit().getAmount());
-            }
-        }
-        
-        return builder.build();
-    }
-    
     public static AgreementResponse toResponse(Agreement agreement) {
         AgreementResponse response = new AgreementResponse();
         response.setId(agreement.getId());
-        response.setType(normalizePlanCompatibleType(agreement.getType()));
+        response.setType(agreement.getType());
         response.setStatus(agreement.getStatus());
         response.setUserId(agreement.getUserId());
         response.setRoomId(agreement.getRoomId());
@@ -70,7 +43,17 @@ public class AgreementMapper {
         
         return response;
     }
-    
+
+    public static AcceptAgreementResponse toAcceptResponse(Agreement agreement) {
+        AcceptAgreementResponse response = new AcceptAgreementResponse();
+        response.setAgreementId(agreement.getId());
+        response.setStatus(agreement.getStatus());
+        response.setActivatedAt(agreement.getActivatedAt());
+        response.setPasswordResetToken(agreement.getPasswordResetToken());
+
+        return response;
+    }
+
     public static AgreementResponse toResponseWithDetails(Agreement agreement, User tenant, Room room, Floor floor, Hostel hostel) {
         AgreementResponse response = toResponse(agreement);
         
@@ -99,7 +82,7 @@ public class AgreementMapper {
         
         // Basic agreement info
         response.setId(agreement.getId());
-        response.setType(normalizePlanCompatibleType(agreement.getType()));
+        response.setType(agreement.getType());
         response.setStatus(agreement.getStatus());
         response.setIsAccepted(agreement.getIsAccepted());
         response.setStartDate(agreement.getStartDate());
@@ -213,11 +196,6 @@ public class AgreementMapper {
         }
         
         return response;
-    }
-
-    /** Converts legacy ROOM agreements to the plan-compatible PG_ROOM value. */
-    private static AgreementType normalizePlanCompatibleType(AgreementType type) {
-        return type == AgreementType.ROOM ? AgreementType.PG_ROOM : type;
     }
 }
 

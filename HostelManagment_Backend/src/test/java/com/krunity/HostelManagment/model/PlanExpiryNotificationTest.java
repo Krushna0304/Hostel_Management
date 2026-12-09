@@ -1,6 +1,7 @@
 package com.krunity.HostelManagment.model;
 
 import com.krunity.HostelManagment.enums.NotificationType;
+import com.krunity.HostelManagment.enums.DeliveryStatus;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.DisplayName;
@@ -63,7 +64,7 @@ class PlanExpiryNotificationTest {
         assertEquals("plan_expiry_reminder", notification.getMessageTemplate());
         assertEquals(7, notification.getLeadTimeDays());
         assertEquals(3, notification.getMaxRetries());
-        assertEquals(PlanExpiryNotification.DeliveryStatus.PENDING, notification.getDeliveryStatus());
+        assertEquals(DeliveryStatus.PENDING, notification.getDeliveryStatus());
         assertEquals(0, notification.getRetryCount());
     }
 
@@ -72,7 +73,7 @@ class PlanExpiryNotificationTest {
     void testIsDue() {
         // Test due notification (today)
         notification.setScheduledDate(LocalDate.now());
-        notification.setDeliveryStatus(PlanExpiryNotification.DeliveryStatus.PENDING);
+        notification.setDeliveryStatus(DeliveryStatus.PENDING);
         assertTrue(notification.isDue());
 
         // Test due notification (past date)
@@ -85,7 +86,7 @@ class PlanExpiryNotificationTest {
 
         // Test not due (already sent)
         notification.setScheduledDate(LocalDate.now());
-        notification.setDeliveryStatus(PlanExpiryNotification.DeliveryStatus.DELIVERED);
+        notification.setDeliveryStatus(DeliveryStatus.DELIVERED);
         assertFalse(notification.isDue());
     }
 
@@ -94,7 +95,7 @@ class PlanExpiryNotificationTest {
     void testIsOverdue() {
         // Test overdue notification
         notification.setScheduledDate(LocalDate.now().minusDays(1));
-        notification.setDeliveryStatus(PlanExpiryNotification.DeliveryStatus.PENDING);
+        notification.setDeliveryStatus(DeliveryStatus.PENDING);
         assertTrue(notification.isOverdue());
 
         // Test not overdue (today)
@@ -110,7 +111,7 @@ class PlanExpiryNotificationTest {
     @DisplayName("Should determine retry eligibility correctly")
     void testCanRetry() {
         // Setup failed notification
-        notification.setDeliveryStatus(PlanExpiryNotification.DeliveryStatus.FAILED);
+        notification.setDeliveryStatus(DeliveryStatus.FAILED);
         notification.setRetryCount(1);
         notification.setMaxRetries(3);
 
@@ -122,12 +123,12 @@ class PlanExpiryNotificationTest {
         assertFalse(notification.canRetry());
 
         // Test cannot retry (not failed)
-        notification.setDeliveryStatus(PlanExpiryNotification.DeliveryStatus.PENDING);
+        notification.setDeliveryStatus(DeliveryStatus.PENDING);
         notification.setRetryCount(1);
         assertFalse(notification.canRetry());
 
         // Test notification type doesn't allow retry
-        notification.setDeliveryStatus(PlanExpiryNotification.DeliveryStatus.FAILED);
+        notification.setDeliveryStatus(DeliveryStatus.FAILED);
         notification.setNotificationType(NotificationType.AUDIT_EVENT);
         notification.setRetryCount(0);
         assertFalse(notification.canRetry());
@@ -161,25 +162,25 @@ class PlanExpiryNotificationTest {
         notification.markAsSent();
         LocalDateTime afterSent = LocalDateTime.now();
 
-        assertEquals(PlanExpiryNotification.DeliveryStatus.SENT, notification.getDeliveryStatus());
+        assertEquals(DeliveryStatus.SENT, notification.getDeliveryStatus());
         assertNotNull(notification.getSentAt());
         assertTrue(notification.getSentAt().isAfter(beforeSent) || 
                   notification.getSentAt().equals(beforeSent));
 
         // Test mark as delivered
         notification.markAsDelivered();
-        assertEquals(PlanExpiryNotification.DeliveryStatus.DELIVERED, notification.getDeliveryStatus());
+        assertEquals(DeliveryStatus.DELIVERED, notification.getDeliveryStatus());
 
         // Test mark as failed (should increment retry count)
-        notification.setDeliveryStatus(PlanExpiryNotification.DeliveryStatus.PENDING);
+        notification.setDeliveryStatus(DeliveryStatus.PENDING);
         notification.setRetryCount(0);
         notification.markAsFailed();
-        assertEquals(PlanExpiryNotification.DeliveryStatus.FAILED, notification.getDeliveryStatus());
+        assertEquals(DeliveryStatus.FAILED, notification.getDeliveryStatus());
         assertEquals(1, notification.getRetryCount());
 
         // Test mark as cancelled
         notification.markAsCancelled();
-        assertEquals(PlanExpiryNotification.DeliveryStatus.CANCELLED, notification.getDeliveryStatus());
+        assertEquals(DeliveryStatus.CANCELLED, notification.getDeliveryStatus());
     }
 
     @Test
@@ -241,7 +242,7 @@ class PlanExpiryNotificationTest {
     @DisplayName("Should calculate next retry time with exponential backoff")
     void testGetNextRetryTime() {
         // Setup for retry
-        notification.setDeliveryStatus(PlanExpiryNotification.DeliveryStatus.FAILED);
+        notification.setDeliveryStatus(DeliveryStatus.FAILED);
         notification.setMaxRetries(5);
 
         // Test different retry counts
@@ -267,7 +268,7 @@ class PlanExpiryNotificationTest {
         assertNull(notification.getNextRetryTime());
 
         // Test no retry when not failed
-        notification.setDeliveryStatus(PlanExpiryNotification.DeliveryStatus.PENDING);
+        notification.setDeliveryStatus(DeliveryStatus.PENDING);
         notification.setRetryCount(1);
         assertNull(notification.getNextRetryTime());
     }
@@ -276,21 +277,21 @@ class PlanExpiryNotificationTest {
     @DisplayName("Should identify terminal states correctly")
     void testIsTerminal() {
         // Non-terminal states
-        notification.setDeliveryStatus(PlanExpiryNotification.DeliveryStatus.PENDING);
+        notification.setDeliveryStatus(DeliveryStatus.PENDING);
         assertFalse(notification.isTerminal());
 
-        notification.setDeliveryStatus(PlanExpiryNotification.DeliveryStatus.SENT);
+        notification.setDeliveryStatus(DeliveryStatus.SENT);
         assertFalse(notification.isTerminal());
 
         // Terminal states
-        notification.setDeliveryStatus(PlanExpiryNotification.DeliveryStatus.DELIVERED);
+        notification.setDeliveryStatus(DeliveryStatus.DELIVERED);
         assertTrue(notification.isTerminal());
 
-        notification.setDeliveryStatus(PlanExpiryNotification.DeliveryStatus.CANCELLED);
+        notification.setDeliveryStatus(DeliveryStatus.CANCELLED);
         assertTrue(notification.isTerminal());
 
         // Failed with retry available (not terminal)
-        notification.setDeliveryStatus(PlanExpiryNotification.DeliveryStatus.FAILED);
+        notification.setDeliveryStatus(DeliveryStatus.FAILED);
         notification.setRetryCount(1);
         notification.setMaxRetries(3);
         assertFalse(notification.isTerminal());
@@ -305,7 +306,7 @@ class PlanExpiryNotificationTest {
     void testGetStatusDescription() {
         // Pending (future)
         notification.setScheduledDate(LocalDate.now().plusDays(1));
-        notification.setDeliveryStatus(PlanExpiryNotification.DeliveryStatus.PENDING);
+        notification.setDeliveryStatus(DeliveryStatus.PENDING);
         String description = notification.getStatusDescription();
         assertTrue(description.contains("Scheduled"));
 
@@ -315,18 +316,18 @@ class PlanExpiryNotificationTest {
         assertEquals("Ready to send", description);
 
         // Sent
-        notification.setDeliveryStatus(PlanExpiryNotification.DeliveryStatus.SENT);
+        notification.setDeliveryStatus(DeliveryStatus.SENT);
         description = notification.getStatusDescription();
         assertEquals("Sent to delivery service", description);
 
         // Delivered
-        notification.setDeliveryStatus(PlanExpiryNotification.DeliveryStatus.DELIVERED);
+        notification.setDeliveryStatus(DeliveryStatus.DELIVERED);
         notification.setSentAt(LocalDateTime.now().minusHours(1));
         description = notification.getStatusDescription();
         assertTrue(description.contains("Delivered on"));
 
         // Failed (with retry)
-        notification.setDeliveryStatus(PlanExpiryNotification.DeliveryStatus.FAILED);
+        notification.setDeliveryStatus(DeliveryStatus.FAILED);
         notification.setRetryCount(2);
         notification.setMaxRetries(3);
         description = notification.getStatusDescription();
@@ -339,7 +340,7 @@ class PlanExpiryNotificationTest {
         assertTrue(description.contains("No more retries"));
 
         // Cancelled
-        notification.setDeliveryStatus(PlanExpiryNotification.DeliveryStatus.CANCELLED);
+        notification.setDeliveryStatus(DeliveryStatus.CANCELLED);
         description = notification.getStatusDescription();
         assertEquals("Cancelled", description);
     }
@@ -509,7 +510,7 @@ class PlanExpiryNotificationTest {
 
         // Test retry logic with different notification types
         minimal.setNotificationType(NotificationType.AUDIT_EVENT);
-        minimal.setDeliveryStatus(PlanExpiryNotification.DeliveryStatus.FAILED);
+        minimal.setDeliveryStatus(DeliveryStatus.FAILED);
         minimal.setMaxRetries(3);
         minimal.setRetryCount(0);
         assertFalse(minimal.canRetry()); // AUDIT_EVENT doesn't allow retry

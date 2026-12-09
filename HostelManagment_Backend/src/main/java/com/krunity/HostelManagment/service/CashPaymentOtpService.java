@@ -6,6 +6,7 @@ import com.krunity.HostelManagment.exception.ConflictException;
 import com.krunity.HostelManagment.exception.NotFoundException;
 import com.krunity.HostelManagment.model.*;
 import com.krunity.HostelManagment.repository.*;
+import com.krunity.HostelManagment.util.ApplicationContext;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -36,15 +37,18 @@ public class CashPaymentOtpService {
     @Autowired private CashPaymentAllowRepository allowRepository;
     @Autowired private PaymentOtpRepository paymentOtpRepository;
 
+
+    @Autowired private OtherChargeService otherChargeService;
+
     @Autowired private AgreementRepository agreementRepository;
+    @Autowired private UserService userService;
     @Autowired private RoomRepository roomRepository;
     @Autowired private PaymentRequestScheduleRepository scheduleRepository;
-    @Autowired private ElectricityBillRepository electricityBillRepository;
-    @Autowired private OtherChargeRepository otherChargeRepository;
+    @Autowired private ElectricityBillService electricityBillService;
     @Autowired private SettlementRequestRepository settlementRequestRepository;
 
     @Autowired private PasswordEncoder passwordEncoder;
-    @Autowired private NotificationService notificationService;
+    @Autowired private NotificationManagementService notificationManagementService;
 
     @Value("${app.isDev}")
     private boolean isDev;
@@ -63,7 +67,9 @@ public class CashPaymentOtpService {
 
     /** Returns the owner's togglable cash-payment methods for the Settings screen. */
     @Transactional
-    public List<CashPaymentAllowDto> getOwnerSettings(UUID ownerId) {
+    public List<CashPaymentAllowDto> getOwnerSettings() {
+        UUID ownerId = userService.getLoggedInUserId();
+
         return CashPaymentMethod.configurableMethods().stream()
                 .map(method -> {
                     CashPaymentAllow cfg = getOrCreateConfig(ownerId, method);
@@ -77,7 +83,8 @@ public class CashPaymentOtpService {
     }
 
     @Transactional
-    public CashPaymentAllowDto updateOwnerSetting(UUID ownerId, String methodName, boolean isAllowed) {
+    public CashPaymentAllowDto updateOwnerSetting(String methodName, boolean isAllowed) {
+        UUID ownerId = userService.getLoggedInUserId();
         CashPaymentMethod method;
         try {
             method = CashPaymentMethod.valueOf(methodName);
@@ -150,7 +157,11 @@ public class CashPaymentOtpService {
                     .build());
         }
 
-        notificationService.sendCashPaymentOtp(owner, otp);
+        notificationManagementService.enqueueEnabledChannels(
+                NotificationManagementService.CASH_PAYMENT_SMS_OTP,
+                owner.getPhoneNumber(),
+                java.util.Map.of("otp", otp, "expiryMinutes", String.valueOf(OTP_EXPIRY_MINUTES)),
+                "cash-payment-sms-otp:" + otpRow.getOtpId());
         log.info("Sent {} OTP authorising {} request(s) to owner {}", method, requestIds.size(), owner.getUserId());
         return "OTP sent to owner's mobile number ending with ******" + maskPhoneNumber(owner.getPhoneNumber());
     }
@@ -218,9 +229,8 @@ public class CashPaymentOtpService {
 
     @Transactional
     public String generateAndSendOtherChargeOtp(String chargeId) {
-        OtherCharge charge = otherChargeRepository.findById(UUID.fromString(chargeId))
-                .orElseThrow(() -> new NotFoundException("Other charge not found"));
-        return generateAndSend(charge.getOwner(), CashPaymentMethod.OTHER_CHARGE, List.of(chargeId));
+        User chargeOwner = otherChargeService.getOwnerByChargeId(chargeId);
+        return generateAndSend(chargeOwner, CashPaymentMethod.OTHER_CHARGE, List.of(chargeId));
     }
 
     @Transactional
@@ -231,8 +241,7 @@ public class CashPaymentOtpService {
     @Transactional
     public String generateAndSendElectricityOtp(String billIdStr) {
         UUID billId = UUID.fromString(billIdStr);
-        ElectricityBill bill = electricityBillRepository.findById(billId)
-                .orElseThrow(() -> new NotFoundException("Electricity bill not found"));
+        ElectricityBill bill = electricityBillService.getElectricityBillById(billId);
         Room room = roomRepository.findById(bill.getRoomId())
                 .orElseThrow(() -> new NotFoundException("Room not found"));
         return generateAndSend(room.getHostel().getOwner(), CashPaymentMethod.ELECTRICITY_BILL,

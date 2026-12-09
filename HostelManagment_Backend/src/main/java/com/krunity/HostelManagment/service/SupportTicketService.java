@@ -43,12 +43,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
-import java.util.Collection;
-import java.util.EnumSet;
-import java.util.List;
-import java.util.Locale;
-import java.util.Objects;
-import java.util.UUID;
+import java.util.*;
 
 /** Secure customer-support workflow with separate public messages and internal notes. */
 @Service
@@ -502,5 +497,13 @@ public class SupportTicketService {
 
     private String cleanNullable(String value) {
         return value == null || value.trim().isEmpty() ? null : value.trim();
+    }
+
+    public Map<String, Object> success(Object data) {
+        Map<String, Object> response = new LinkedHashMap<>();
+        response.put("success", true);
+        response.put("data", data);
+        response.put("timestamp", LocalDateTime.now());
+        return response;
     }
 }

@@ -4,7 +4,7 @@ import com.krunity.HostelManagment.dto.AdminHostelDto.*;
 import com.krunity.HostelManagment.enums.AgreementStatus;
 import com.krunity.HostelManagment.enums.RoomAllotmentStatus;
 import com.krunity.HostelManagment.exception.NotFoundException;
-import com.krunity.HostelManagment.exception.UnauthorizedException;
+import com.krunity.HostelManagment.exception.InvalidStatusTransitionException;
 import com.krunity.HostelManagment.model.*;
 import com.krunity.HostelManagment.repository.*;
 import com.krunity.HostelManagment.util.SecurityUtils;
@@ -177,7 +177,7 @@ public class AdminHostelService {
         Hostel hostel = getHostelById(request.getHostelId());
 
         if ("ACTIVE".equals(hostel.getAdminStatus())) {
-            throw new UnauthorizedException("Hostel is already active");
+            throw new InvalidStatusTransitionException("Hostel is already active");
         }
 
         hostel.setAdminStatus("ACTIVE");
@@ -203,7 +203,7 @@ public class AdminHostelService {
         Hostel hostel = getHostelById(request.getHostelId());
 
         if ("SUSPENDED".equals(hostel.getAdminStatus())) {
-            throw new UnauthorizedException(
+            throw new InvalidStatusTransitionException(
                     "Hostel is already suspended"
             );
         }
@@ -235,7 +235,7 @@ public class AdminHostelService {
         Hostel hostel = getHostelById(request.getHostelId());
 
         if (!"SUSPENDED".equals(hostel.getAdminStatus())) {
-            throw new UnauthorizedException(
+            throw new InvalidStatusTransitionException(
                     "Only suspended hostels can be reactivated"
             );
         }
@@ -403,7 +403,7 @@ public class AdminHostelService {
                     LocalDate.now(),
                     LocalDate.now(),
                     RoomAllotmentStatus.occupyingStatuses());
-           occupiedBeds += occupiedBed;
+           occupiedBeds += (int) occupiedBed;
 
             if (occupiedBed > 0) {
                 occupiedRooms++;

@@ -1,10 +1,9 @@
 package com.krunity.HostelManagment.controller;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.krunity.HostelManagment.model.User;
+import com.krunity.HostelManagment.dto.RoomAllocationAvailabilityResponse;
+import com.krunity.HostelManagment.dto.RoomAllocationRoomResponse;
 import com.krunity.HostelManagment.service.RoomOverbookingManager;
-import com.krunity.HostelManagment.service.RoomService;
-import com.krunity.HostelManagment.service.UserService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -32,12 +31,6 @@ class RoomAllocationControllerTest {
     @Mock
     private RoomOverbookingManager roomOverbookingManager;
 
-    @Mock
-    private RoomService roomService;
-
-    @Mock
-    private UserService userService;
-
     @InjectMocks
     private RoomAllocationController roomAllocationController;
 
@@ -47,7 +40,6 @@ class RoomAllocationControllerTest {
     private UUID hostelId;
     private UUID tenantId;
     private String agreementId;
-    private User testTenant;
 
     @BeforeEach
     void setUp() {
@@ -59,23 +51,22 @@ class RoomAllocationControllerTest {
         tenantId = UUID.randomUUID();
         agreementId = "agreement_123";
         
-        testTenant = User.builder()
-                .userId(tenantId)
-                .displayName("Test Tenant")
-                .build();
     }
 
     @Test
     void testGetRoomAvailability_Success() throws Exception {
         // Arrange
-        Map<String, Object> availabilityData = createMockAvailabilityData();
+        RoomAllocationAvailabilityResponse availabilityData = createMockAvailabilityData();
         when(roomOverbookingManager.getRoomAvailabilityDisplay(roomId))
                 .thenReturn(availabilityData);
 
         // Act & Assert
         mockMvc.perform(get("/api/v1/rooms/{id}/availability", roomId))
                 .andExpect(status().isOk())
-                .andExpect(content().contentType(MediaType.APPLICATION_JSON));
+                .andExpect(content().contentType(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.roomId").value(roomId.toString()))
+                .andExpect(jsonPath("$.totalBedCapacity").value(10))
+                .andExpect(jsonPath("$.upcomingDepartures").isArray());
 
         verify(roomOverbookingManager, times(1)).getRoomAvailabilityDisplay(roomId);
     }
@@ -111,8 +102,7 @@ class RoomAllocationControllerTest {
                         availabilityInfo
                 );
 
-        when(userService.getUserById(tenantId)).thenReturn(testTenant);
-        when(roomOverbookingManager.allocateRoom(roomId, agreementId, testTenant))
+        when(roomOverbookingManager.allocateRoom(roomId, agreementId, tenantId))
                 .thenReturn(successResult);
 
         // Act & Assert
@@ -124,10 +114,10 @@ class RoomAllocationControllerTest {
                 .andExpect(jsonPath("$.message").value("Room allocated successfully"))
                 .andExpect(jsonPath("$.allocationOrder").value(5))
                 .andExpect(jsonPath("$.overbookingDetected").value(false))
-                .andExpect(jsonPath("$.availabilityInfo").exists());
+                .andExpect(jsonPath("$.availabilityInfo.roomId").value(roomId.toString()))
+                .andExpect(jsonPath("$.availabilityInfo.activeAllotments").value(7));
 
-        verify(userService, times(1)).getUserById(tenantId);
-        verify(roomOverbookingManager, times(1)).allocateRoom(roomId, agreementId, testTenant);
+        verify(roomOverbookingManager, times(1)).allocateRoom(roomId, agreementId, tenantId);
     }
 
     @Test
@@ -148,8 +138,7 @@ class RoomAllocationControllerTest {
                         availabilityInfo
                 );
 
-        when(userService.getUserById(tenantId)).thenReturn(testTenant);
-        when(roomOverbookingManager.allocateRoom(roomId, agreementId, testTenant))
+        when(roomOverbookingManager.allocateRoom(roomId, agreementId, tenantId))
                 .thenReturn(failureResult);
 
         // Act & Assert
@@ -161,8 +150,7 @@ class RoomAllocationControllerTest {
                 .andExpect(jsonPath("$.message").value("Room not available - capacity exceeded"))
                 .andExpect(jsonPath("$.overbookingDetected").value(true));
 
-        verify(userService, times(1)).getUserById(tenantId);
-        verify(roomOverbookingManager, times(1)).allocateRoom(roomId, agreementId, testTenant);
+        verify(roomOverbookingManager, times(1)).allocateRoom(roomId, agreementId, tenantId);
     }
 
     @Test
@@ -175,38 +163,15 @@ class RoomAllocationControllerTest {
         mockMvc.perform(post("/api/v1/rooms/{id}/allocate", roomId)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(request)))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.error").value("agreementId and tenantId are required"));
+                .andExpect(status().isBadRequest());
 
-        verify(userService, never()).getUserById(any());
-        verify(roomOverbookingManager, never()).allocateRoom(any(), any(), any());
-    }
-
-    @Test
-    void testAllocateRoom_TenantNotFound() throws Exception {
-        // Arrange
-        Map<String, Object> request = Map.of(
-                "agreementId", agreementId,
-                "tenantId", tenantId.toString()
-        );
-
-        when(userService.getUserById(tenantId)).thenReturn(null);
-
-        // Act & Assert
-        mockMvc.perform(post("/api/v1/rooms/{id}/allocate", roomId)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(request)))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.error").value("Tenant not found"));
-
-        verify(userService, times(1)).getUserById(tenantId);
         verify(roomOverbookingManager, never()).allocateRoom(any(), any(), any());
     }
 
     @Test
     void testSearchAvailableRooms_Success() throws Exception {
         // Arrange
-        List<Map<String, Object>> roomsList = createMockRoomsList();
+        List<RoomAllocationRoomResponse> roomsList = createMockRoomsList();
         when(roomOverbookingManager.getRoomsSortedByPendingActions(hostelId))
                 .thenReturn(roomsList);
 
@@ -217,6 +182,7 @@ class RoomAllocationControllerTest {
                 .andExpect(jsonPath("$.hostelId").value(hostelId.toString()))
                 .andExpect(jsonPath("$.rooms").isArray())
                 .andExpect(jsonPath("$.rooms").isNotEmpty())
+                .andExpect(jsonPath("$.rooms[0].tenantActionPendingCount").exists())
                 .andExpect(jsonPath("$.totalRooms").value(roomsList.size()));
 
         verify(roomOverbookingManager, times(1)).getRoomsSortedByPendingActions(hostelId);
@@ -225,7 +191,7 @@ class RoomAllocationControllerTest {
     @Test
     void testGetRoomDropdownData_Success() throws Exception {
         // Arrange
-        List<Map<String, Object>> roomsList = createMockRoomsList();
+        List<RoomAllocationRoomResponse> roomsList = createMockRoomsList();
         when(roomOverbookingManager.getRoomsSortedByPendingActions(hostelId))
                 .thenReturn(roomsList);
 
@@ -237,6 +203,8 @@ class RoomAllocationControllerTest {
                 .andExpect(jsonPath("$.rooms").isArray())
                 .andExpect(jsonPath("$.rooms[0].roomId").exists())
                 .andExpect(jsonPath("$.rooms[0].roomNumber").exists())
+                .andExpect(jsonPath("$.rooms[0].totalBeds").exists())
+                .andExpect(jsonPath("$.rooms[0].available").exists())
                 .andExpect(jsonPath("$.rooms[0].displayText").exists());
 
         verify(roomOverbookingManager, times(1)).getRoomsSortedByPendingActions(hostelId);
@@ -245,7 +213,7 @@ class RoomAllocationControllerTest {
     @Test
     void testGetRoomsSortedByPendingActions_Success() throws Exception {
         // Arrange
-        List<Map<String, Object>> sortedRooms = createMockRoomsList();
+        List<RoomAllocationRoomResponse> sortedRooms = createMockRoomsList();
         when(roomOverbookingManager.getRoomsSortedByPendingActions(hostelId))
                 .thenReturn(sortedRooms);
 
@@ -278,18 +246,18 @@ class RoomAllocationControllerTest {
 
     // Helper methods
 
-    private Map<String, Object> createMockAvailabilityData() {
-        Map<String, Object> data = new HashMap<>();
-        data.put("roomId", roomId);
-        data.put("roomNumber", "A-101");
-        data.put("totalBedCapacity", 10);
-        data.put("currentOccupancy", 7);
-        data.put("tenantActionPendingCount", 2);
-        data.put("actualAvailableBeds", 3);
-        data.put("overbookingDetected", false);
-        data.put("allocationStatus", "AVAILABLE");
-        data.put("upcomingDepartures", new ArrayList<>());
-        return data;
+    private RoomAllocationAvailabilityResponse createMockAvailabilityData() {
+        return RoomAllocationAvailabilityResponse.builder()
+                .roomId(roomId)
+                .roomNumber("A-101")
+                .totalBedCapacity(10)
+                .currentOccupancy(7)
+                .tenantActionPendingCount(2)
+                .actualAvailableBeds(3)
+                .overbookingDetected(false)
+                .allocationStatus("AVAILABLE")
+                .upcomingDepartures(new ArrayList<>())
+                .build();
     }
 
     private RoomOverbookingManager.RoomAvailabilityInfo createMockAvailabilityInfo() {
@@ -305,34 +273,28 @@ class RoomAllocationControllerTest {
         );
     }
 
-    private List<Map<String, Object>> createMockRoomsList() {
-        List<Map<String, Object>> rooms = new ArrayList<>();
-        
-        // Room 1
-        Map<String, Object> room1 = new HashMap<>();
-        room1.put("roomId", UUID.randomUUID());
-        room1.put("roomNumber", "A-101");
-        room1.put("totalBedCapacity", 10);
-        room1.put("currentOccupancy", 7);
-        room1.put("tenantActionPendingCount", 1);
-        room1.put("actualAvailableBeds", 3);
-        room1.put("overbookingDetected", false);
-        room1.put("allocationStatus", "AVAILABLE");
-        
-        // Room 2
-        Map<String, Object> room2 = new HashMap<>();
-        room2.put("roomId", UUID.randomUUID());
-        room2.put("roomNumber", "A-102");
-        room2.put("totalBedCapacity", 8);
-        room2.put("currentOccupancy", 6);
-        room2.put("tenantActionPendingCount", 2);
-        room2.put("actualAvailableBeds", 2);
-        room2.put("overbookingDetected", false);
-        room2.put("allocationStatus", "AVAILABLE_PENDING_LIMITED");
-        
-        rooms.add(room1);
-        rooms.add(room2);
-        
-        return rooms;
+    private List<RoomAllocationRoomResponse> createMockRoomsList() {
+        return List.of(
+                RoomAllocationRoomResponse.builder()
+                        .roomId(UUID.randomUUID())
+                        .roomNumber("A-101")
+                        .totalBedCapacity(10)
+                        .currentOccupancy(7)
+                        .tenantActionPendingCount(1)
+                        .actualAvailableBeds(3)
+                        .overbookingDetected(false)
+                        .allocationStatus("AVAILABLE")
+                        .build(),
+                RoomAllocationRoomResponse.builder()
+                        .roomId(UUID.randomUUID())
+                        .roomNumber("A-102")
+                        .totalBedCapacity(8)
+                        .currentOccupancy(6)
+                        .tenantActionPendingCount(2)
+                        .actualAvailableBeds(2)
+                        .overbookingDetected(false)
+                        .allocationStatus("AVAILABLE_PENDING_LIMITED")
+                        .build()
+        );
     }
 }

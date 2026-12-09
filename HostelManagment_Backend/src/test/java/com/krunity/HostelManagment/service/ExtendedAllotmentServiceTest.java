@@ -51,7 +51,7 @@ class ExtendedAllotmentServiceTest {
     private SettlementTransactionCalculator settlementCalculator;
 
     @Mock
-    private NotificationService notificationService;
+    private NotificationManagementService notificationManagementService;
 
     @Mock
     private RoomAgreementPlanService roomAgreementPlanService;
@@ -226,13 +226,8 @@ class ExtendedAllotmentServiceTest {
         verify(extendRequestRepository).findById(requestId);
         verify(extendRequestRepository).save(extensionRequest);
         verify(agreementService).createAgreement(any(Agreement.class));
-        verify(notificationService).sendNotification(
-                eq(tenant), 
-                any(), 
-                anyString(), 
-                anyString(), 
-                any()
-        );
+        verify(notificationManagementService).enqueueEnabledChannels(
+                anyString(), eq(tenant.getPhoneNumber()), anyMap(), anyString());
     }
 
     @Test
@@ -269,7 +264,7 @@ class ExtendedAllotmentServiceTest {
 
         // Then - Verify agreement was created correctly
         verify(agreementService).createAgreement(argThat(agreement -> 
-                agreement.getType() == com.krunity.HostelManagment.enums.AgreementType.ROOM &&
+                agreement.getType() == com.krunity.HostelManagment.enums.AgreementType.PG_ROOM &&
                 agreement.getUserId().equals(tenant.getUserId()) &&
                 agreement.getOwnerId().equals(owner.getUserId()) &&
                 agreement.getRoomId().equals(room.getRoomId()) &&
@@ -347,13 +342,11 @@ class ExtendedAllotmentServiceTest {
                 requestId, ownerId, approvalDto);
 
         // Then - Verify tenant notification was sent
-        verify(notificationService).sendNotification(
-                eq(tenant), 
-                eq(com.krunity.HostelManagment.enums.NotificationType.EXTENSION_REQUEST_APPROVED),
-                anyString(),
-                contains("extension request has been approved"),
-                any()
-        );
+        verify(notificationManagementService).enqueueEnabledChannels(
+                eq(com.krunity.HostelManagment.enums.NotificationType.EXTENSION_REQUEST_APPROVED.name()),
+                eq(tenant.getPhoneNumber()),
+                anyMap(),
+                anyString());
     }
 
     @Test
@@ -378,7 +371,7 @@ class ExtendedAllotmentServiceTest {
         verify(agreementService, never()).createAgreement(any());
         
         // Verify no notification was sent
-        verify(notificationService, never()).sendNotification(any(), any(), any(), any(), any());
+        verify(notificationManagementService, never()).enqueueEnabledChannels(anyString(), any(), anyMap(), anyString());
     }
 
     @Test

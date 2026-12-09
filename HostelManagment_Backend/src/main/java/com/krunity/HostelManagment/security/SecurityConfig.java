@@ -85,6 +85,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/subscriptions/plans", "/api/subscriptions/plans/*/versions").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/subscriptions/register").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/subscriptions/webhook").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/webhooks/notifications/msg91").permitAll()
                         .requestMatchers("/api/agreements/qr/**").permitAll()
                         .requestMatchers("/api/password-reset/**").permitAll()
                         .requestMatchers("/api/cash-payment-otp/**").permitAll()

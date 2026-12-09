@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { tenantService } from '../../services/agreementService'
+import agreementService, { tenantService } from '../../services/agreementService'
 import {
   Alert,
   Badge,
@@ -520,7 +520,7 @@ export default function TenantDashboard() {
       const [dashRes, schedRes, agreementRes] = await Promise.all([
         tenantService.getDashboard(),
         tenantService.getPaymentSchedule(),
-        tenantService.getMyAgreement(),
+        agreementService.getMyAgreement(),
       ])
       setDashboard(dashRes.data)
       setSchedule(schedRes.data)

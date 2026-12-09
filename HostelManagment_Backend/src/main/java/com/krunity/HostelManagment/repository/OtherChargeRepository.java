@@ -15,10 +15,16 @@ import org.springframework.stereotype.Repository;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 @Repository
 public interface OtherChargeRepository extends JpaRepository<OtherCharge, UUID> {
+
+    Optional<OtherCharge> findByChargeIdAndTenant_UserId(
+            UUID chargeId,
+            UUID tenantId
+    );
 
     // Find charges by owner
     List<OtherCharge> findByOwnerAndActiveTrue(User owner);

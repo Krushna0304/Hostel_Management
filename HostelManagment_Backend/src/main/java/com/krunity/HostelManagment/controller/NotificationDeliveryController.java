@@ -1,10 +1,12 @@
 package com.krunity.HostelManagment.controller;
 
-import com.krunity.HostelManagment.model.PlanExpiryNotification;
+import com.krunity.HostelManagment.dto.ManualDeliveryStatusUpdate;
+import com.krunity.HostelManagment.dto.BulkDeliveryCallbackRequest;
+import com.krunity.HostelManagment.dto.DeliveryCallbackRequest;
+import com.krunity.HostelManagment.enums.DeliveryStatus;
 import com.krunity.HostelManagment.service.PlanExpiryNotificationService;
 import com.krunity.HostelManagment.util.SecurityUtils;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -12,7 +14,6 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.NotNull;
 import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.Map;
@@ -27,14 +28,17 @@ import java.util.UUID;
 @RequestMapping("/api/v1/notifications")
 public class NotificationDeliveryController {
 
-    @Autowired
-    private PlanExpiryNotificationService planExpiryNotificationService;
+    public final PlanExpiryNotificationService planExpiryNotificationService;
+
+    public NotificationDeliveryController(PlanExpiryNotificationService planExpiryNotificationService) {
+        this.planExpiryNotificationService = planExpiryNotificationService;
+    }
 
     // ─── Delivery Status Webhook Endpoints ───────────────────────────────────
 
     /**
      * Webhook endpoint for SMS/Email delivery status updates
-     * Called by external delivery services (Twilio, SendGrid, etc.)
+     * Called by external delivery services (MSG91, email providers, etc.)
      */
     @PostMapping("/delivery-callback")
     public ResponseEntity<Map<String, Object>> handleDeliveryCallback(
@@ -46,7 +50,7 @@ public class NotificationDeliveryController {
         try {
             boolean updated = planExpiryNotificationService.updateDeliveryStatus(
                 request.getNotificationId(),
-                mapDeliveryStatus(request.getDeliveryStatus()),
+                    planExpiryNotificationService.mapDeliveryStatus(request.getDeliveryStatus()),
                 request.getProviderReference(),
                 request.getFailureReason()
             );
@@ -82,10 +86,10 @@ public class NotificationDeliveryController {
         log.info("📥 Received bulk delivery callback for {} notifications", request.getUpdates().size());
 
         try {
-            Map<UUID, PlanExpiryNotification.DeliveryStatus> statusUpdates = new HashMap<>();
+            Map<UUID, DeliveryStatus> statusUpdates = new HashMap<>();
             
             for (DeliveryCallbackRequest update : request.getUpdates()) {
-                statusUpdates.put(update.getNotificationId(), mapDeliveryStatus(update.getDeliveryStatus()));
+                statusUpdates.put(update.getNotificationId(), planExpiryNotificationService.mapDeliveryStatus(update.getDeliveryStatus()));
             }
 
             Map<UUID, Boolean> results = planExpiryNotificationService.bulkUpdateDeliveryStatus(statusUpdates);
@@ -247,102 +251,5 @@ public class NotificationDeliveryController {
             errorResponse.put("message", "Internal server error");
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(errorResponse);
         }
-    }
-
-    // ─── Helper Methods ───────────────────────────────────────────────────────
-
-    /**
-     * Map external delivery status to internal enum
-     */
-    private PlanExpiryNotification.DeliveryStatus mapDeliveryStatus(String externalStatus) {
-        if (externalStatus == null) {
-            return PlanExpiryNotification.DeliveryStatus.FAILED;
-        }
-
-        switch (externalStatus.toUpperCase()) {
-            case "DELIVERED":
-            case "DELIVERED_TO_HANDSET":
-            case "DELIVERED_TO_TERMINAL":
-                return PlanExpiryNotification.DeliveryStatus.DELIVERED;
-                
-            case "SENT":
-            case "QUEUED":
-            case "ACCEPTED":
-                return PlanExpiryNotification.DeliveryStatus.SENT;
-                
-            case "FAILED":
-            case "UNDELIVERED":
-            case "REJECTED":
-            case "BLOCKED":
-                return PlanExpiryNotification.DeliveryStatus.FAILED;
-                
-            case "CANCELLED":
-            case "CANCELED":
-                return PlanExpiryNotification.DeliveryStatus.CANCELLED;
-                
-            default:
-                log.warn("Unknown delivery status received: {}", externalStatus);
-                return PlanExpiryNotification.DeliveryStatus.FAILED;
-        }
-    }
-
-    // ─── Request/Response DTOs ────────────────────────────────────────────────
-
-    /**
-     * DTO for delivery callback requests
-     */
-    public static class DeliveryCallbackRequest {
-        @NotNull
-        private UUID notificationId;
-        
-        @NotNull
-        private String deliveryStatus;
-        
-        private String providerReference;
-        private String failureReason;
-        private String timestamp;
-
-        // Getters and setters
-        public UUID getNotificationId() { return notificationId; }
-        public void setNotificationId(UUID notificationId) { this.notificationId = notificationId; }
-
-        public String getDeliveryStatus() { return deliveryStatus; }
-        public void setDeliveryStatus(String deliveryStatus) { this.deliveryStatus = deliveryStatus; }
-
-        public String getProviderReference() { return providerReference; }
-        public void setProviderReference(String providerReference) { this.providerReference = providerReference; }
-
-        public String getFailureReason() { return failureReason; }
-        public void setFailureReason(String failureReason) { this.failureReason = failureReason; }
-
-        public String getTimestamp() { return timestamp; }
-        public void setTimestamp(String timestamp) { this.timestamp = timestamp; }
-    }
-
-    /**
-     * DTO for bulk delivery callback requests
-     */
-    public static class BulkDeliveryCallbackRequest {
-        @NotNull
-        private java.util.List<DeliveryCallbackRequest> updates;
-
-        public java.util.List<DeliveryCallbackRequest> getUpdates() { return updates; }
-        public void setUpdates(java.util.List<DeliveryCallbackRequest> updates) { this.updates = updates; }
-    }
-
-    /**
-     * DTO for manual delivery status updates
-     */
-    public static class ManualDeliveryStatusUpdate {
-        @NotNull
-        private PlanExpiryNotification.DeliveryStatus deliveryStatus;
-        
-        private String reason;
-
-        public PlanExpiryNotification.DeliveryStatus getDeliveryStatus() { return deliveryStatus; }
-        public void setDeliveryStatus(PlanExpiryNotification.DeliveryStatus deliveryStatus) { this.deliveryStatus = deliveryStatus; }
-
-        public String getReason() { return reason; }
-        public void setReason(String reason) { this.reason = reason; }
     }
 }

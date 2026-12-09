@@ -11,7 +11,6 @@ import com.krunity.HostelManagment.enums.PaymentReviewStatus;
 import com.krunity.HostelManagment.exception.NotFoundException;
 import com.krunity.HostelManagment.model.ElectricityPayment;
 import com.krunity.HostelManagment.model.OtherChargePayment;
-import com.krunity.HostelManagment.model.OwnerRazorpayConfig;
 import com.krunity.HostelManagment.model.PaymentReview;
 import com.krunity.HostelManagment.model.SettlementRequest;
 import com.krunity.HostelManagment.model.SubscriptionPayment;
@@ -19,7 +18,6 @@ import com.krunity.HostelManagment.model.Transaction;
 import com.krunity.HostelManagment.model.User;
 import com.krunity.HostelManagment.repository.ElectricityPaymentRepository;
 import com.krunity.HostelManagment.repository.OtherChargePaymentRepository;
-import com.krunity.HostelManagment.repository.OwnerRazorpayConfigRepository;
 import com.krunity.HostelManagment.repository.PaymentReviewRepository;
 import com.krunity.HostelManagment.repository.SettlementRequestRepository;
 import com.krunity.HostelManagment.repository.SubscriptionPaymentRepository;
@@ -49,7 +47,7 @@ public class AdminPaymentService {
     private final ElectricityPaymentRepository electricityPaymentRepository;
     private final OtherChargePaymentRepository otherChargePaymentRepository;
     private final SettlementRequestRepository settlementRequestRepository;
-    private final OwnerRazorpayConfigRepository ownerRazorpayConfigRepository;
+    private final OwnerRazorpayService ownerRazorpayService;
     private final PaymentReviewRepository paymentReviewRepository;
 
     public AdminPaymentService(
@@ -58,7 +56,7 @@ public class AdminPaymentService {
             ElectricityPaymentRepository electricityPaymentRepository,
             OtherChargePaymentRepository otherChargePaymentRepository,
             SettlementRequestRepository settlementRequestRepository,
-            OwnerRazorpayConfigRepository ownerRazorpayConfigRepository,
+            OwnerRazorpayService ownerRazorpayService,
             PaymentReviewRepository paymentReviewRepository
     ) {
         this.transactionRepository = transactionRepository;
@@ -66,7 +64,7 @@ public class AdminPaymentService {
         this.electricityPaymentRepository = electricityPaymentRepository;
         this.otherChargePaymentRepository = otherChargePaymentRepository;
         this.settlementRequestRepository = settlementRequestRepository;
-        this.ownerRazorpayConfigRepository = ownerRazorpayConfigRepository;
+        this.ownerRazorpayService = ownerRazorpayService;
         this.paymentReviewRepository = paymentReviewRepository;
     }
 
@@ -128,14 +126,7 @@ public class AdminPaymentService {
     }
 
     public List<OwnerGatewayHealth> getOwnerGatewayHealth() {
-        return ownerRazorpayConfigRepository.findAll().stream()
-                .map(config -> OwnerGatewayHealth.builder().ownerId(config.getOwner().getUserId())
-                        .ownerName(config.getOwner().getDisplayName()).ownerUsername(config.getOwner().getUsername())
-                        .maskedKeyId(mask(config.getRazorpayKeyId())).verificationStatus(config.getVerificationStatus().name())
-                        .active(config.getIsActive()).overrideDisabled(config.getMcpOverrideDisabled())
-                        .overrideReason(config.getMcpOverrideReason()).lastVerifiedAt(config.getLastVerifiedAt()).build())
-                .sorted(Comparator.comparing(OwnerGatewayHealth::getOwnerName, Comparator.nullsLast(String::compareToIgnoreCase)))
-                .toList();
+        return ownerRazorpayService.getOwnerGatewayHealth();
     }
 
     public List<OwnerOption> getOwnerOptions() {
@@ -158,7 +149,7 @@ public class AdminPaymentService {
         settlementRequestRepository.findAll().forEach(settlement -> records.add(settlementRecord(settlement, reviews)));
         return records.stream().filter(record -> matches(record, filter))
                 .sorted(Comparator.comparing(PaymentRecord::getOccurredAt, Comparator.nullsLast(Comparator.reverseOrder())))
-                .toList();
+            .toList();
     }
 
     private PaymentRecord subscriptionRecord(SubscriptionPayment payment, Map<String, PaymentReview> reviews) {
@@ -269,5 +260,4 @@ public class AdminPaymentService {
     private boolean contains(String value, String search) { return lower(value).contains(search); }
     private String lower(String value) { return value == null ? "" : value.toLowerCase(Locale.ROOT); }
     private String reviewKey(PaymentReview review) { return review.getSourceType() + ":" + review.getSourceId(); }
-    private String mask(String key) { return key == null || key.length() < 8 ? "Configured" : key.substring(0, 4) + "..." + key.substring(key.length() - 4); }
-}
+ }

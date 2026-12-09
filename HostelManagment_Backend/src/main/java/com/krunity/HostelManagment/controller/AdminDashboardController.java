@@ -19,6 +19,7 @@ import java.util.LinkedHashMap;
  */
 @RestController
 @RequestMapping("/admin")
+@PreAuthorize("hasRole('ADMIN')")
 @CrossOrigin(origins = "${app.cors.allowed-origins}", allowCredentials = "true")
 @Slf4j
 public class AdminDashboardController {
@@ -36,7 +37,6 @@ public class AdminDashboardController {
      * @return Complete dashboard data
      */
     @GetMapping("/dashboard")
-    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<?> getDashboard() {
         try {
             AdminDashboardDto dashboard = analyticsService.generateDashboard();

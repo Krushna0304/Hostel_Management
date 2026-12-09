@@ -1,0 +1,2 @@
+ALTER TABLE notification_templates
+    ADD COLUMN IF NOT EXISTS variable_type VARCHAR(16) NOT NULL DEFAULT 'NUMBER';

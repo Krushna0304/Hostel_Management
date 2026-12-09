@@ -1,10 +1,15 @@
 package com.krunity.HostelManagment.service;
 
+import com.krunity.HostelManagment.dto.RoomAllocationAvailabilityResponse;
+import com.krunity.HostelManagment.dto.RoomAllocationRoomResponse;
+import com.krunity.HostelManagment.dto.RoomAvailabilityDto;
 import com.krunity.HostelManagment.enums.RoomAllotmentStatus;
+import com.krunity.HostelManagment.exception.NotFoundException;
 import com.krunity.HostelManagment.model.*;
 import com.krunity.HostelManagment.repository.RoomAllotmentRepository;
 import com.krunity.HostelManagment.repository.RoomOverbookingLogRepository;
 import com.krunity.HostelManagment.repository.RoomRepository;
+import com.krunity.HostelManagment.repository.UserRepository;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -26,6 +31,9 @@ public class RoomOverbookingManager {
 
     @Autowired
     private RoomRepository roomRepository;
+
+    @Autowired
+    private UserRepository userRepository;
 
     @Autowired
     private RoomAllotmentRepository roomAllotmentRepository;
@@ -116,7 +124,13 @@ public class RoomOverbookingManager {
      * Implements first-come-first-served allocation when capacity is exceeded
      */
     @Transactional
-    public RoomAllocationResult allocateRoom(UUID roomId, String agreementId, User tenant) {
+    public RoomAllocationResult allocateRoom(UUID roomId, String agreementId, UUID tenantId) {
+        User tenant = userRepository.findById(tenantId)
+                .orElseThrow(() -> new NotFoundException("Tenant not found with ID: " + tenantId));
+        return allocateRoomForTenant(roomId, agreementId, tenant);
+    }
+
+    private RoomAllocationResult allocateRoomForTenant(UUID roomId, String agreementId, User tenant) {
         log.info("Attempting room allocation for room {} with agreement {} for tenant {}", 
                 roomId, agreementId, tenant.getUserId());
 
@@ -212,12 +226,10 @@ public class RoomOverbookingManager {
      * Calculates room availability by room ID
      */
     public RoomAvailabilityInfo calculateRoomAvailability(UUID roomId) {
-        Optional<Room> roomOptional = roomRepository.findById(roomId);
-        if (roomOptional.isEmpty()) {
-            throw new IllegalArgumentException("Room not found: " + roomId);
-        }
 
-        Room room = roomOptional.get();
+        Room room = roomRepository.findById(roomId).orElseThrow(
+                ()-> new IllegalArgumentException("Room not found: " + roomId)
+        );
 
         // Get active allotments (UPCOMING, ACTIVE)
         Collection<RoomAllotmentStatus> activeStatuses = Arrays.asList(
@@ -297,30 +309,26 @@ public class RoomOverbookingManager {
     /**
      * Get room availability for display with pending action counts
      */
-    public Map<String, Object> getRoomAvailabilityDisplay(UUID roomId) {
+    public RoomAllocationAvailabilityResponse getRoomAvailabilityDisplay(UUID roomId) {
         RoomAvailabilityInfo info = calculateRoomAvailability(roomId);
 
-        Map<String, Object> display = new HashMap<>();
-        display.put("roomId", info.getRoomId());
-        display.put("roomNumber", info.getRoomNumber());
-        display.put("totalBedCapacity", info.getTotalBedCapacity());
-        display.put("currentOccupancy", info.getActiveAllotments());
-        display.put("tenantActionPendingCount", info.getPendingActionCount());
-        display.put("actualAvailableBeds", info.getActualAvailableBeds());
-        display.put("overbookingDetected", info.isOverbookingScenario());
-        display.put("allocationStatus", info.getAllocationStatus());
-
-        // Add upcoming departures information
-        List<Map<String, Object>> upcomingDepartures = getUpcomingDepartures(roomId);
-        display.put("upcomingDepartures", upcomingDepartures);
-
-        return display;
+        return RoomAllocationAvailabilityResponse.builder()
+                .roomId(info.getRoomId())
+                .roomNumber(info.getRoomNumber())
+                .totalBedCapacity(info.getTotalBedCapacity())
+                .currentOccupancy(info.getActiveAllotments())
+                .tenantActionPendingCount(info.getPendingActionCount())
+                .actualAvailableBeds(info.getActualAvailableBeds())
+                .overbookingDetected(info.isOverbookingScenario())
+                .allocationStatus(info.getAllocationStatus())
+                .upcomingDepartures(getUpcomingDepartures(roomId))
+                .build();
     }
 
     /**
      * Get rooms sorted by TenantActionPending count (ascending order)
      */
-    public List<Map<String, Object>> getRoomsSortedByPendingActions(UUID hostelId) {
+    public List<RoomAllocationRoomResponse> getRoomsSortedByPendingActions(UUID hostelId) {
         log.info("Getting rooms sorted by pending actions for hostel: {}", hostelId);
         
         try {
@@ -352,38 +360,32 @@ public class RoomOverbookingManager {
                             boolean isOverbooking = activeCount > totalBeds;
                             String status = determineAllocationStatus(totalBeds, activeCount, pendingCount);
                             
-                            Map<String, Object> roomInfo = new HashMap<>();
-                            roomInfo.put("roomId", room.getRoomId());
-                            roomInfo.put("roomNumber", room.getRoomNumber());
-                            roomInfo.put("totalBedCapacity", totalBeds);
-                            roomInfo.put("currentOccupancy", activeCount);
-                            roomInfo.put("tenantActionPendingCount", pendingCount);
-                            roomInfo.put("actualAvailableBeds", actualAvailable);
-                            roomInfo.put("overbookingDetected", isOverbooking);
-                            roomInfo.put("allocationStatus", status);
-                            
-                            return roomInfo;
+                            return RoomAllocationRoomResponse.builder()
+                                    .roomId(room.getRoomId())
+                                    .roomNumber(room.getRoomNumber())
+                                    .totalBedCapacity(totalBeds)
+                                    .currentOccupancy(activeCount)
+                                    .tenantActionPendingCount(pendingCount)
+                                    .actualAvailableBeds(actualAvailable)
+                                    .overbookingDetected(isOverbooking)
+                                    .allocationStatus(status)
+                                    .build();
                         } catch (Exception e) {
                             log.warn("Error calculating availability for room {}: {}", room.getRoomId(), e.getMessage());
                             // Return default info for problematic rooms
-                            Map<String, Object> roomInfo = new HashMap<>();
-                            roomInfo.put("roomId", room.getRoomId());
-                            roomInfo.put("roomNumber", room.getRoomNumber());
-                            roomInfo.put("totalBedCapacity", room.getTotalBeds());
-                            roomInfo.put("currentOccupancy", 0);
-                            roomInfo.put("tenantActionPendingCount", 0);
-                            roomInfo.put("actualAvailableBeds", room.getTotalBeds());
-                            roomInfo.put("overbookingDetected", false);
-                            roomInfo.put("allocationStatus", "AVAILABLE");
-                            return roomInfo;
+                            return RoomAllocationRoomResponse.builder()
+                                    .roomId(room.getRoomId())
+                                    .roomNumber(room.getRoomNumber())
+                                    .totalBedCapacity(room.getTotalBeds())
+                                    .currentOccupancy(0)
+                                    .tenantActionPendingCount(0)
+                                    .actualAvailableBeds(room.getTotalBeds())
+                                    .overbookingDetected(false)
+                                    .allocationStatus("AVAILABLE")
+                                    .build();
                         }
                     })
-                    .sorted((room1, room2) -> {
-                        // Sort by TenantActionPending count in ascending order (lowest first)
-                        Integer pending1 = (Integer) room1.get("tenantActionPendingCount");
-                        Integer pending2 = (Integer) room2.get("tenantActionPendingCount");
-                        return pending1.compareTo(pending2);
-                    })
+                    .sorted(Comparator.comparing(RoomAllocationRoomResponse::getTenantActionPendingCount))
                     .collect(Collectors.toList());
                     
         } catch (Exception e) {
@@ -442,7 +444,7 @@ public class RoomOverbookingManager {
         }
     }
 
-    private List<Map<String, Object>> getUpcomingDepartures(UUID roomId) {
+    private List<RoomAvailabilityDto.UpcomingDeparture> getUpcomingDepartures(UUID roomId) {
         // Get allotments ending soon
         // This is a placeholder implementation
         return new ArrayList<>();

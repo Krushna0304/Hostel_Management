@@ -1,13 +1,7 @@
 package com.krunity.HostelManagment.service;
 
-import com.krunity.HostelManagment.dto.CreateOrderRequest;
-import com.krunity.HostelManagment.dto.CreateOrderResponse;
-import com.krunity.HostelManagment.dto.VerifyPaymentRequest;
-import com.krunity.HostelManagment.dto.VerifyPaymentResponse;
-import com.krunity.HostelManagment.enums.PaymentStatus;
-import com.krunity.HostelManagment.enums.RoomAllotmentStatus;
-import com.krunity.HostelManagment.enums.TransactionMode;
-import com.krunity.HostelManagment.enums.TransactionStatus;
+import com.krunity.HostelManagment.dto.*;
+import com.krunity.HostelManagment.enums.*;
 import com.krunity.HostelManagment.exception.NotFoundException;
 import com.krunity.HostelManagment.model.*;
 import com.krunity.HostelManagment.repository.*;
@@ -15,10 +9,13 @@ import com.razorpay.RazorpayException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.*;
 
@@ -27,21 +24,22 @@ import java.util.*;
 @RequiredArgsConstructor
 public class OtherChargePaymentService {
 
+    private final CashPaymentOtpService cashPaymentOtpService;
+    private final OtherChargeService otherChargeService;
+
     private final OtherChargeRepository otherChargeRepository;
     private final OtherChargeInstallmentRepository installmentRepository;
     private final OtherChargePaymentRepository otherChargePaymentRepository;
+
     private final TransactionRepository transactionRepository;
-    private final PaymentService paymentService;
     private final UserRepository userRepository;
     private final RoomAllotmentRepository roomAllotmentRepository;
     private final OwnerRazorpayService ownerRazorpayService;
 
-    /**
-     * Create payment order for other charge (full payment)
-     */
+
+//  Create payment order for other charge (full payment)
     @Transactional
     public CreateOrderResponse createOtherChargePaymentOrder(UUID chargeId, Long amount, String currency, UUID tenantId) {
-        log.info("Creating payment order for other charge: {} by tenant: {}", chargeId, tenantId);
 
         OtherCharge charge = otherChargeRepository.findById(chargeId)
                 .orElseThrow(() -> new IllegalArgumentException("Charge not found"));
@@ -49,14 +47,9 @@ public class OtherChargePaymentService {
         User tenant = userRepository.findById(tenantId)
                 .orElseThrow(() -> new IllegalArgumentException("Tenant not found"));
 
-        // Validate tenant can pay this charge
         validateTenantCanPayCharge(charge, tenant);
-
-        // Validate amount
         BigDecimal chargeAmount = getChargeAmountForTenant(charge, tenant);
-        if (!chargeAmount.equals(BigDecimal.valueOf(amount).divide(BigDecimal.valueOf(100)))) {
-            throw new IllegalArgumentException("Invalid payment amount");
-        }
+        validateAmount(chargeAmount, amount);
 
         // Get owner for payment gateway selection
         UUID ownerId = charge.getOwner().getUserId();
@@ -74,12 +67,9 @@ public class OtherChargePaymentService {
         return gateway.createOrder(request);
     }
 
-    /**
-     * Create payment order for other charge installment
-     */
+//  Create payment order for other charge installment
     @Transactional
     public CreateOrderResponse createOtherChargeInstallmentPaymentOrder(UUID installmentId, Long amount, String currency, UUID tenantId) {
-        log.info("Creating payment order for other charge installment: {} by tenant: {}", installmentId, tenantId);
 
         OtherChargeInstallment installment = installmentRepository.findById(installmentId)
                 .orElseThrow(() -> new IllegalArgumentException("Installment not found"));
@@ -89,13 +79,8 @@ public class OtherChargePaymentService {
             throw new IllegalArgumentException("Not authorized to pay this installment");
         }
 
-        // Validate amount
         BigDecimal installmentAmount = installment.getRemainingAmount();
-        if (!installmentAmount.equals(BigDecimal.valueOf(amount).divide(BigDecimal.valueOf(100)))) {
-            throw new IllegalArgumentException("Invalid payment amount");
-        }
-
-        // Get owner for payment gateway selection
+        validateAmount(installmentAmount, amount);
         UUID ownerId = installment.getOtherCharge().getOwner().getUserId();
 
         // Create payment order
@@ -111,12 +96,9 @@ public class OtherChargePaymentService {
         return gateway.createOrder(request);
     }
 
-    /**
-     * Verify payment for other charge
-     */
+//  Verify payment for other charge
     @Transactional
     public VerifyPaymentResponse verifyOtherChargePayment(VerifyPaymentRequest request, UUID chargeId, UUID tenantId) {
-        log.info("Verifying payment for other charge: {} by tenant: {}", chargeId, tenantId);
 
         OtherCharge charge = otherChargeRepository.findById(chargeId)
                 .orElseThrow(() -> new IllegalArgumentException("Charge not found"));
@@ -141,9 +123,7 @@ public class OtherChargePaymentService {
         return verificationResponse;
     }
 
-    /**
-     * Verify payment for other charge installment
-     */
+//  Verify payment for other charge installment
     @Transactional
     public VerifyPaymentResponse verifyOtherChargeInstallmentPayment(VerifyPaymentRequest request, UUID installmentId, UUID tenantId) {
         log.info("Verifying payment for other charge installment: {} by tenant: {}", installmentId, tenantId);
@@ -169,9 +149,7 @@ public class OtherChargePaymentService {
         return verificationResponse;
     }
 
-    /**
-     * Record cash payment for other charge (Owner collection)
-     */
+//  Record cash payment for other charge (Owner collection)
     @Transactional
     public void recordOtherChargeCashPayment(UUID chargeId, UUID tenantId, BigDecimal amount, UUID ownerId, String notes) {
         log.info("Recording cash payment for other charge: {} by tenant: {} collected by owner: {}", chargeId, tenantId, ownerId);
@@ -191,13 +169,9 @@ public class OtherChargePaymentService {
 
         // Process payment
         processOtherChargePayment(chargeId, tenantId, "CASH_" + System.currentTimeMillis(), amount);
-
-        log.info("Cash payment recorded for other charge: {}", chargeId);
     }
 
-    /**
-     * Record cash payment for other charge installment (Owner collection)
-     */
+//  Record cash payment for other charge installment (Owner collection)
     @Transactional
     public void recordOtherChargeInstallmentCashPayment(UUID installmentId, BigDecimal amount, UUID tenantId, String notes) {
         log.info("Recording cash payment for other charge installment: {} by tenant: {}", installmentId, tenantId);
@@ -211,10 +185,10 @@ public class OtherChargePaymentService {
         // Process payment
         processOtherChargeInstallmentPayment(installmentId, tenantId, 
                 "CASH_" + System.currentTimeMillis(), amount);
-
-        log.info("Cash payment recorded for other charge installment: {}", installmentId);
     }
 
+
+//  helper methods
     private void processOtherChargePayment(UUID chargeId, UUID tenantId, String transactionId, BigDecimal amount) {
         OtherCharge charge = otherChargeRepository.findById(chargeId)
                 .orElseThrow(() -> new IllegalArgumentException("Charge not found"));
@@ -303,13 +277,10 @@ public class OtherChargePaymentService {
         }
 
         installmentRepository.save(installment);
-
         // Update parent charge status
         updateParentChargeStatus(installment.getOtherCharge());
-
         // Create transaction record
         createInstallmentTransactionRecord(installment, tenant, amount, transactionId);
-
         log.info("Processed installment payment: {} amount: {}", installmentId, amount);
     }
 
@@ -413,9 +384,24 @@ public class OtherChargePaymentService {
         log.info("Created transaction record for installment payment: {} amount: {}", installment.getInstallmentId(), amount);
     }
 
-    /**
-     * Get payment gateway for a specific owner (following PaymentService pattern)
-     */
+    private UUID getTenantId(OtherCharge charge,UUID requestedTenantId) {
+        UUID tenantId = null;
+        if (charge.getCategory() == ChargeCategory.OTHER_CHARGE_TENANT) {
+            if (charge.getTenant() == null) {
+                throw new IllegalArgumentException("Tenant-specific charge has no assigned tenant");
+            }
+            tenantId = charge.getTenant().getUserId();
+        } else {
+            if (requestedTenantId == null) {
+                throw new IllegalArgumentException("Tenant ID is required for room-based charges");
+            }
+            tenantId = requestedTenantId;
+        }
+        return tenantId;
+    }
+
+
+    //   Get payment gateway for a specific owner (following PaymentService pattern)
     private PaymentGateway getPaymentGatewayForOwner(UUID ownerId) {
         try {
             // Check if owner has payments enabled
@@ -444,7 +430,62 @@ public class OtherChargePaymentService {
         }
     }
 
+    private void validateAmount(BigDecimal chargeAmount, Long amount) {
+        if (!chargeAmount.equals(BigDecimal.valueOf(amount).divide(BigDecimal.valueOf(100)))) {
+            throw new IllegalArgumentException("Invalid payment amount");
+        }
+    }
 
+//  use by owner controller to collect other charge payment
+//  Record cash payment for other charge (Owner collection)
+    @Transactional
+    public void collectOtherChargeCashPaymentByOwner(UUID chargeId,UUID ownerId,
+            UUID requestedTenantId,BigDecimal amount,String notes) {
+        OtherCharge charge = otherChargeRepository.findById(chargeId)
+                .orElseThrow(() -> new IllegalArgumentException("Charge not found"));
+
+        if (!charge.getOwner().getUserId().equals(ownerId)) {
+            throw new AccessDeniedException("Not authorized to collect payment for this charge");
+        }
+
+        UUID tenantId = getTenantId(charge,requestedTenantId);
+
+        recordOtherChargeCashPayment(
+                chargeId,
+                tenantId,
+                amount,
+                ownerId,
+                notes != null ? notes : "Cash payment collected by owner"
+        );
+    }
+
+//  Record cash payment for an other charge installment (Owner collection)
+    @Transactional
+    public void collectOtherChargeInstallmentCashPaymentByOwner(UUID installmentId,UUID ownerId,
+            UUID tenantId,BigDecimal amount,String notes) {
+        if (tenantId == null) {
+            throw new IllegalArgumentException("Tenant ID is required for installment payments");
+        }
+
+        OtherChargeInstallment installment = installmentRepository.findById(installmentId)
+                .orElseThrow(() -> new IllegalArgumentException("Installment not found"));
+
+        if (!installment.getOtherCharge().getOwner().getUserId().equals(ownerId)) {
+            throw new AccessDeniedException("Not authorized to collect payment for this installment");
+        }
+        if (!installment.getTenant().getUserId().equals(tenantId)) {
+            throw new IllegalArgumentException("Tenant does not match this installment");
+        }
+
+        recordOtherChargeInstallmentCashPayment(
+                installmentId,
+                amount,
+                tenantId,
+                notes != null ? notes : "Cash payment collected by owner"
+        );
+    }
+
+//  use by settelment service
     public BigDecimal calculateOutstandingCharge(UUID tenantId){
         Collection<PaymentStatus> statuses = Arrays.asList(PaymentStatus.PENDING, PaymentStatus.OVERDUE);
         List<OtherChargePayment> charges = otherChargePaymentRepository.findByTenantIdAndStatusIn(tenantId,statuses);
@@ -452,12 +493,127 @@ public class OtherChargePaymentService {
         return charges.stream() .map(charge -> charge.getAmount())
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
     }
-
     public List<OtherChargePayment> getOutstandingCharge(UUID tenantId){
         Collection<PaymentStatus> statuses = Arrays.asList(PaymentStatus.PENDING, PaymentStatus.OVERDUE);
         List<OtherChargePayment> charges = otherChargePaymentRepository.findByTenantIdAndStatusIn(tenantId,statuses);
-
         return charges;
-//        return null;
+    }
+
+//  use by tenant controller to pay other charge
+    public String payOtherChargeInstallment(UUID installmentId, OtherChargePaymentRequest request,UUID tenantId) {
+
+        // Validate OTP for cash payments
+        if (PaymentMode.CASH.equals(request.paymentMode())) {
+            if (request.otp() == null || request.otp().trim().isEmpty()) {
+                throw new IllegalArgumentException("OTP is required for cash payments");
+            }
+
+            // For installments, we verify OTP against the parent charge ID
+            // We need to get the charge ID from the installment
+            boolean otpValid = cashPaymentOtpService.verifyOtherChargeOtp(installmentId.toString(), request.otp());
+            if (!otpValid) {
+                throw new IllegalArgumentException("Invalid or expired OTP");
+            }
+        }
+
+        // Process the installment payment
+        if (PaymentMode.CASH.equals(request.paymentMode())) {
+            // For cash payments, record directly
+            // The service method will get the owner ID from the installment's parent charge
+            recordOtherChargeInstallmentCashPayment(
+                    installmentId,
+                    request.amount(),
+                    tenantId, // Pass tenant ID, service will get owner ID from installment
+                    "Cash payment with OTP verification"
+            );
+        } else {
+            // For online payments, this would go through Razorpay flow
+            throw new IllegalArgumentException("Online payments not yet implemented for other charge installments");
+        }
+        return "Installment payment processed successfully";
+    }
+    public String payOtherCharge(OtherChargePaymentRequest request,UUID tenantId,UUID chargeId)
+    {
+        OtherChargeResponse charge = otherChargeService.getChargeByIdForTenant(chargeId, tenantId);
+        UUID ownerId = charge.getOwnerId(); // Assuming this field exists in the response
+
+        // Validate OTP for cash payments
+        if (PaymentMode.CASH.equals(request.paymentMode())) {
+            if (request.otp() == null || request.otp().trim().isEmpty()) {
+                return "OTP is required for cash payments";
+            }
+
+            boolean otpValid = cashPaymentOtpService.verifyOtherChargeOtp(chargeId.toString(), request.otp());
+            if (!otpValid) {
+                return "Invalid or expired OTP";
+            }
+        }
+
+        // Process the payment
+        if (PaymentMode.CASH.equals(request.paymentMode())) {
+            // For cash payments, record directly
+            recordOtherChargeCashPayment(
+                    chargeId,
+                    tenantId,
+                    request.amount(),
+                    ownerId, // Use the actual owner ID from the charge
+                    "Cash payment with OTP verification"
+            );
+        } else {
+            // For online payments, this would go through Razorpay flow
+            // Implementation would be similar to installment payments
+            return "Online payments not yet implemented for other charges";
+        }
+
+        return "Payment processed successfully";
+    }
+
+
+    public void finalizeOtherChargesOnSettlement(UUID tenantId, LocalDate settlementDate) {
+        User tenant = userRepository.findById(tenantId).orElse(null);
+        if (tenant == null) return;
+
+        // ── OtherCharge rows (tenant-specific, not yet fully paid) ──
+        List<OtherCharge> openCharges = otherChargeRepository
+                .findByTenantAndPaymentStatusIn(tenant,
+                        Arrays.asList(PaymentStatus.PENDING, PaymentStatus.OVERDUE));
+
+        List<OtherCharge> chargesToUpdate = new ArrayList<>();
+        for (OtherCharge charge : openCharges) {
+            // Only touch non-terminal charges
+            if (charge.getPaymentStatus() == PaymentStatus.COMPLETED
+                    || charge.getPaymentStatus() == PaymentStatus.CANCELLED) {
+                continue;
+            }
+            // All open charges for this tenant are cancelled when the tenancy settles
+            charge.setPaymentStatus(PaymentStatus.CANCELLED);
+            chargesToUpdate.add(charge);
+            log.debug("OtherCharge '{}' (id={}) cancelled on settlement",
+                    charge.getChargeName(), charge.getChargeId());
+        }
+        if (!chargesToUpdate.isEmpty()) {
+            otherChargeRepository.saveAll(chargesToUpdate);
+            log.info("Finalised {} other charge(s) for tenant {}", chargesToUpdate.size(), tenantId);
+        }
+
+        // ── OtherChargePayment share rows (for room-split charges) ──
+        List<com.krunity.HostelManagment.model.OtherChargePayment> openPaymentShares =
+                getOutstandingCharge(tenantId);
+
+        List<com.krunity.HostelManagment.model.OtherChargePayment> sharesToUpdate = new ArrayList<>();
+        for (com.krunity.HostelManagment.model.OtherChargePayment share : openPaymentShares) {
+            if (share.getStatus() == PaymentStatus.COMPLETED
+                    || share.getStatus() == PaymentStatus.CANCELLED) {
+                continue;
+            }
+            share.setStatus(PaymentStatus.CANCELLED);
+            sharesToUpdate.add(share);
+            log.debug("OtherChargePayment share (id={}) cancelled on settlement", share.getPaymentId());
+        }
+        if (!sharesToUpdate.isEmpty()) {
+            otherChargePaymentRepository.saveAll(sharesToUpdate);
+            log.info("Finalised {} other-charge payment share(s) for tenant {}",
+                    sharesToUpdate.size(), tenantId);
+        }
     }
 }

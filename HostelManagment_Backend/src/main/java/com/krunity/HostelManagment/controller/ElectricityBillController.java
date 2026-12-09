@@ -1,8 +1,6 @@
 package com.krunity.HostelManagment.controller;
 
-import com.krunity.HostelManagment.util.ApplicationContext;
 import com.krunity.HostelManagment.dto.*;
-import com.krunity.HostelManagment.model.User;
 import com.krunity.HostelManagment.service.ElectricityBillService;
 import jakarta.validation.Valid;
 import lombok.extern.slf4j.Slf4j;
@@ -25,15 +23,13 @@ public class ElectricityBillController {
     @PostMapping("/accounts")
     public ResponseEntity<ElectricityAccountDto> createElectricityAccount(
             @Valid @RequestBody CreateElectricityAccountRequest request) {
-        User currentUser = ApplicationContext.getUser();
-        ElectricityAccountDto account = electricityBillService.createElectricityAccount(request, currentUser.getUserId());
+        ElectricityAccountDto account = electricityBillService.createElectricityAccount(request);
         return ResponseEntity.ok(account);
     }
 
     @GetMapping("/accounts")
     public ResponseEntity<List<ElectricityAccountDto>> getOwnerAccounts() {
-        User currentUser = ApplicationContext.getUser();
-        List<ElectricityAccountDto> accounts = electricityBillService.getOwnerAccounts(currentUser.getUserId());
+        List<ElectricityAccountDto> accounts = electricityBillService.getOwnerAccounts();
         return ResponseEntity.ok(accounts);
     }
 
@@ -41,39 +37,33 @@ public class ElectricityBillController {
     public ResponseEntity<ElectricityAccountDto> updateElectricityAccount(
             @PathVariable UUID accountId,
             @Valid @RequestBody CreateElectricityAccountRequest request) {
-        User currentUser = ApplicationContext.getUser();
         ElectricityAccountDto account = electricityBillService.updateElectricityAccount(
-                accountId, request, currentUser.getUserId());
+                accountId, request);
         return ResponseEntity.ok(account);
     }
 
-    // Electricity Bill Management
     @PostMapping("/bills")
     public ResponseEntity<List<ElectricityBillDto>> createElectricityBills(
             @Valid @RequestBody CreateElectricityBillsRequest request) {
-        User currentUser = ApplicationContext.getUser();
-        List<ElectricityBillDto> bills = electricityBillService.createElectricityBills(request, currentUser.getUserId());
+        List<ElectricityBillDto> bills = electricityBillService.createElectricityBills(request);
         return ResponseEntity.ok(bills);
     }
 
     @GetMapping("/bills/owner")
     public ResponseEntity<List<ElectricityBillDto>> getOwnerBills() {
-        User currentUser = ApplicationContext.getUser();
-        List<ElectricityBillDto> bills = electricityBillService.getOwnerBills(currentUser.getUserId());
+        List<ElectricityBillDto> bills = electricityBillService.getOwnerBills();
         return ResponseEntity.ok(bills);
     }
 
     @GetMapping("/bills/tenant")
     public ResponseEntity<List<ElectricityBillDto>> getTenantBills() {
-        User currentUser = ApplicationContext.getUser();
-        List<ElectricityBillDto> bills = electricityBillService.getTenantBills(currentUser.getUserId());
+        List<ElectricityBillDto> bills = electricityBillService.getTenantBills();
         return ResponseEntity.ok(bills);
     }
 
     @GetMapping("/bills/{billId}")
     public ResponseEntity<ElectricityBillDto> getBillDetails(@PathVariable UUID billId) {
-        User currentUser = ApplicationContext.getUser();
-        ElectricityBillDto bill = electricityBillService.getBillDetails(billId, currentUser.getUserId());
+        ElectricityBillDto bill = electricityBillService.getBillDetails(billId);
         return ResponseEntity.ok(bill);
     }
 
@@ -81,39 +71,34 @@ public class ElectricityBillController {
     @PostMapping("/payments")
     public ResponseEntity<ElectricityPaymentDto> recordPayment(
             @Valid @RequestBody ElectricityPaymentRequest request) {
-        User currentUser = ApplicationContext.getUser();
-        ElectricityPaymentDto payment = electricityBillService.recordPayment(request, currentUser.getUserId());
+        ElectricityPaymentDto payment = electricityBillService.recordPayment(request);
         return ResponseEntity.ok(payment);
     }
 
     // Send a single cash OTP covering all of the tenant's outstanding bills (pay all)
     @PostMapping("/payments/pay-all-otp")
     public ResponseEntity<?> sendPayAllOtp() {
-        User currentUser = ApplicationContext.getUser();
-        String message = electricityBillService.sendPayAllOtp(currentUser.getUserId());
+        String message = electricityBillService.sendPayAllOtp();
         return ResponseEntity.ok(java.util.Map.of("message", message));
     }
 
     // Owner Collections dashboard
     @GetMapping("/collections/owner")
     public ResponseEntity<List<ElectricityCollectionRowDto>> getOwnerCollectionSummary() {
-        User currentUser = ApplicationContext.getUser();
         return ResponseEntity.ok(
-                electricityBillService.getOwnerCollectionSummary(currentUser.getUserId()));
+                electricityBillService.getOwnerCollectionSummary());
     }
 
     @GetMapping("/collections/history/{tenantId}")
     public ResponseEntity<List<ElectricityPaymentDto>> getTenantElectricityHistory(
             @PathVariable UUID tenantId) {
-        User currentUser = ApplicationContext.getUser();
         return ResponseEntity.ok(
-                electricityBillService.getTenantElectricityHistory(currentUser.getUserId(), tenantId));
+                electricityBillService.getTenantElectricityHistory(tenantId));
     }
 
     @PostMapping("/collections/collect/{tenantId}")
     public ResponseEntity<?> collectTenantDues(@PathVariable UUID tenantId) {
-        User currentUser = ApplicationContext.getUser();
-        int collected = electricityBillService.collectTenantDues(currentUser.getUserId(), tenantId);
+        int collected = electricityBillService.collectTenantDues(tenantId);
         return ResponseEntity.ok(java.util.Map.of("collected", collected));
     }
 }

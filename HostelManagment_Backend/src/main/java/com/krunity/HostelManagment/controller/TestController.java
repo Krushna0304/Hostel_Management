@@ -2,27 +2,22 @@ package com.krunity.HostelManagment.controller;
 
 import com.krunity.HostelManagment.service.PaymentOverdueJob;
 import com.krunity.HostelManagment.service.ReminderService;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/**
- * Test Controller for manually triggering scheduled jobs
- * WARNING: Only use this in development/testing environment
- * Remove or secure this controller in production
- */
 @RestController
 @RequestMapping("/api/test")
 public class TestController {
 
-    @Autowired
-    private PaymentOverdueJob paymentOverdueJob;
+    private final PaymentOverdueJob paymentOverdueJob;
+    private final ReminderService reminderService;
 
-    @Autowired
-    private ReminderService reminderService;
-
+    public TestController(PaymentOverdueJob paymentOverdueJob, ReminderService reminderService) {
+        this.paymentOverdueJob = paymentOverdueJob;
+        this.reminderService = reminderService;
+    }
     /**
      * Manually trigger the overdue payment job
      * This will mark SCHEDULED payments with past due dates as OVERDUE

@@ -12,10 +12,6 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import javax.crypto.Mac;
-import javax.crypto.spec.SecretKeySpec;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 
 /** Receives signed Razorpay events so subscription activation does not depend on the browser. */
 @RestController
@@ -42,7 +38,7 @@ public class SubscriptionPaymentWebhookController {
             @RequestHeader(value = "X-Razorpay-Signature", required = false) String signature,
             @RequestBody String payload
     ) {
-        if (webhookSecret.isBlank() || !validSignature(payload, signature)) {
+        if (webhookSecret.isBlank() || !subscriptionPaymentService.validSignature(payload, signature,webhookSecret)) {
             log.warn("Rejected subscription payment webhook with an invalid signature");
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
         }
@@ -85,35 +81,5 @@ public class SubscriptionPaymentWebhookController {
         return ResponseEntity.ok().build();
     }
 
-    private boolean validSignature(String payload, String signature) {
-        if (signature == null || signature.isBlank()) {
-            return false;
-        }
-        try {
-            Mac mac = Mac.getInstance("HmacSHA256");
-            mac.init(new SecretKeySpec(webhookSecret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
-            byte[] expected = mac.doFinal(payload.getBytes(StandardCharsets.UTF_8));
-            byte[] supplied = hexToBytes(signature);
-            return MessageDigest.isEqual(expected, supplied);
-        } catch (Exception exception) {
-            log.error("Unable to validate Razorpay webhook signature", exception);
-            return false;
-        }
-    }
 
-    private byte[] hexToBytes(String value) {
-        if (value.length() % 2 != 0) {
-            return new byte[0];
-        }
-        byte[] result = new byte[value.length() / 2];
-        for (int index = 0; index < value.length(); index += 2) {
-            int high = Character.digit(value.charAt(index), 16);
-            int low = Character.digit(value.charAt(index + 1), 16);
-            if (high < 0 || low < 0) {
-                return new byte[0];
-            }
-            result[index / 2] = (byte) ((high << 4) + low);
-        }
-        return result;
-    }
 }

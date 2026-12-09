@@ -1,7 +1,5 @@
 package com.krunity.HostelManagment.controller;
 
-import com.krunity.HostelManagment.Mapper.AgreementMapper;
-import com.krunity.HostelManagment.annotation.QuotaLimit;
 import com.krunity.HostelManagment.dto.AcceptAgreementRequest;
 import com.krunity.HostelManagment.dto.AcceptAgreementResponse;
 import com.krunity.HostelManagment.dto.AgreementCardResponse;
@@ -12,264 +10,135 @@ import com.krunity.HostelManagment.dto.ExistingTenantOnboardingRequest;
 import com.krunity.HostelManagment.dto.ExistingTenantOnboardingResponse;
 import com.krunity.HostelManagment.dto.QrActivationResponse;
 import com.krunity.HostelManagment.dto.QrCodeResponse;
-import com.krunity.HostelManagment.model.Agreement;
-import com.krunity.HostelManagment.model.RoomAgreementPlan;
-import com.krunity.HostelManagment.model.User;
-import com.krunity.HostelManagment.model.Room;
-import com.krunity.HostelManagment.model.Floor;
-import com.krunity.HostelManagment.model.Hostel;
-import com.krunity.HostelManagment.service.AgreementService;
-import com.krunity.HostelManagment.service.RoomAgreementPlanService;
-import com.krunity.HostelManagment.repository.ExtendAllotmentRequestRepository;
-import com.krunity.HostelManagment.repository.UserRepository;
-import com.krunity.HostelManagment.repository.RoomRepository;
-import com.krunity.HostelManagment.util.QrCodeGenerator;
 
-import org.springframework.transaction.annotation.Transactional;
+import com.krunity.HostelManagment.service.AgreementService;
+import com.krunity.HostelManagment.service.ExistingTenantOnboardingService;
+import com.krunity.HostelManagment.service.TenantAgreementSelectionService;
+import com.krunity.HostelManagment.service.UserService;
+import com.krunity.HostelManagment.annotation.QuotaLimit;
+
+import jakarta.validation.constraints.NotBlank;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
 import jakarta.validation.Valid;
-import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
-import java.util.Optional;
-import java.util.stream.Collectors;
+import java.util.UUID;
 
-@Slf4j
 @RestController
 @RequestMapping("/api/agreements")
+@RequiredArgsConstructor
 public class AgreementController {
-    
-    @Autowired
-    private AgreementService agreementService;
-    
-    @Autowired UserRepository userRepository;
-    
-    @Autowired
-    private RoomRepository roomRepository;
-    
-    @Autowired
-    private RoomAgreementPlanService planService;
 
-    @Autowired
-    private ExtendAllotmentRequestRepository extendAllotmentRequestRepository;
+    private final AgreementService agreementService;
+    private final ExistingTenantOnboardingService existingTenantOnboardingService;
+    private final TenantAgreementSelectionService tenantAgreementSelectionService;
+    private final UserService userService;
+
+//  owner specific endpoints
+    @GetMapping("/cards")
+    @PreAuthorize("hasRole('OWNER')")
+    public ResponseEntity<List<AgreementCardResponse>> getAgreementCards() {
+        List<AgreementCardResponse> responses = agreementService.getAgreementCardResponses();
+        return ResponseEntity.ok(responses);
+    }
+
+    @GetMapping
+    @PreAuthorize("hasRole('OWNER')")
+    public ResponseEntity<List<AgreementResponse>> getAllAgreements() {
+        List<AgreementResponse>  responses = agreementService.getAllAgreementsResponses();
+        return ResponseEntity.ok(responses);
+    }
 
     @QuotaLimit("TENANTS")
     @PostMapping("/room")
+    @PreAuthorize("hasRole('OWNER')")
     public ResponseEntity<QrActivationResponse> createRoomAgreement(
             @Valid @RequestBody CreateRoomAgreementRequest request) {
-        // Fetch the plan and create a snapshot
-        RoomAgreementPlan planSnapshot = planService.getPlanById(request.getPlanId());
-        
-        // Create agreement with plan snapshot
-        Agreement agreement = AgreementMapper.toEntity(request, planSnapshot);
-        Agreement created = agreementService.createAgreement(agreement);
-        
-        // Mark plan as in use
-        planService.markPlanAsInUse(request.getPlanId());
-        
-        QrActivationResponse response = new QrActivationResponse();
-        response.setAgreementId(created.getId());
-        response.setQrToken(created.getQrToken());
-        response.setExpiry(created.getQrExpiry());
-        
-        return ResponseEntity.ok(response);
+        QrActivationResponse response = agreementService.createRoomAgreement(request);
+        return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 
     @QuotaLimit("TENANTS")
     @PostMapping("/flat")
+    @PreAuthorize("hasRole('OWNER')")
     public ResponseEntity<QrActivationResponse> createFlatAgreement(
             @Valid @RequestBody CreateFlatAgreementRequest request) {
         QrActivationResponse response = agreementService.createFlatAgreement(request);
-        return ResponseEntity.status(org.springframework.http.HttpStatus.CREATED).body(response);
+        return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 
-    /** Batch onboarding for tenants who are already resident and therefore do not use QR acceptance. */
     @QuotaLimit(value = "TENANTS", amount = 0) // Variable amount - calculated from request size
     @PostMapping("/onboard-existing")
+    @PreAuthorize("hasRole('OWNER')")
     public ResponseEntity<ExistingTenantOnboardingResponse> onboardExistingTenants(
-            @Valid @RequestBody ExistingTenantOnboardingRequest request) {
-        return ResponseEntity.ok(agreementService.onboardExistingTenants(request));
-    }
-
-
-    //What is the use of this
-    @GetMapping("/qr/{token}")
-    public ResponseEntity<AgreementResponse> getAgreementByQrToken(@PathVariable String token) {
-        Optional<Agreement> agreementOpt = agreementService.validateQrToken(token);
-        
-        if (agreementOpt.isEmpty()) {
-            return ResponseEntity.notFound().build();
-        }
-        
-        Agreement agreement = agreementOpt.get();
-        AgreementResponse response = AgreementMapper.toResponse(agreement);
-        extendAllotmentRequestRepository.findByNewAgreementId(agreement.getId()).ifPresent(request -> {
-            response.setActivationPayableAmount(request.getTotalAmount());
-            response.setPreviousAgreementRefundableCredit(request.getPreviousAgreementRefundableAmount());
-        });
-        return ResponseEntity.ok(response);
-    }
-
-    //What is the use of this
-    @GetMapping("/qr/{token}/image")
-    public ResponseEntity<QrCodeResponse> getQrCodeImage(@PathVariable String token) {
-        Optional<Agreement> agreementOpt = agreementService.validateQrToken(token);
-        
-        if (agreementOpt.isEmpty()) {
-            return ResponseEntity.notFound().build();
-        }
-        
-        Agreement agreement = agreementOpt.get();
-        try {
-            String frontendUrl = "https://hostel-management-dashboard.onrender.com";
-            String activationUrl = frontendUrl + "/tenant/activate?token=" + agreement.getQrToken();
-            String qrCodeBase64 = QrCodeGenerator.generateQrCodeBase64(activationUrl);
-            
-            QrCodeResponse response = new QrCodeResponse();
-            response.setQrCodeBase64(qrCodeBase64);
-            response.setActivationUrl(activationUrl);
-            response.setQrToken(agreement.getQrToken());
-            
-            return ResponseEntity.ok(response);
-        } catch (Exception e) {
-            return ResponseEntity.internalServerError().build();
-        }
-    }
-    
-    @GetMapping
-    public ResponseEntity<List<AgreementResponse>> getAllAgreements() {
-        List<Agreement> agreements = agreementService.getAllAgreements();
-        List<AgreementResponse> responses = agreements.stream()
-                .map(agreement -> {
-                    // Fetch related entities
-                    User tenant = null;
-                    Room room = null;
-                    Floor floor = null;
-                    Hostel hostel = null;
-                    
-                    try {
-                        // Fetch tenant details
-                        if (agreement.getUserId() != null) {
-                            tenant = userRepository.findById(agreement.getUserId()).orElse(null);
-                        }
-                        
-                        // Fetch room and related entities
-                        if (agreement.getRoomId() != null) {
-                            Optional<Room> roomOpt = roomRepository.findById(agreement.getRoomId());
-                            if (roomOpt.isPresent()) {
-                                room = roomOpt.get();
-                                floor = room.getFloor();
-                                hostel = floor != null ? floor.getHostel() : null;
-                            }
-                        }
-                    } catch (Exception e) {
-                        // Log error but continue with basic mapping
-                        log.error("Error fetching agreement details: {}", e.getMessage());
-                    }
-                    
-                    return AgreementMapper.toResponseWithDetails(agreement, tenant, room, floor, hostel);
-                })
-                .collect(Collectors.toList());
-        return ResponseEntity.ok(responses);
-    }
-
-    @GetMapping("/cards")
-    @Transactional(readOnly = true) 
-    public ResponseEntity<List<AgreementCardResponse>> getAgreementCards() {
-        List<Agreement> agreements = agreementService.getAllAgreements();
-        List<AgreementCardResponse> responses = agreements.stream()
-                .map(agreement -> {
-                    // Fetch only necessary related entities for card display
-                    User tenant = null;
-                    Room room = null;
-                    Floor floor = null;
-                    Hostel hostel = null;
-                    
-                    try {
-                        // Fetch tenant details
-                        if (agreement.getUserId() != null) {
-                            tenant = userRepository.findById(agreement.getUserId()).orElse(null);
-                        }
-                        
-                        // Fetch room and related entities
-                        if (agreement.getRoomId() != null) {
-                            Optional<Room> roomOpt = roomRepository.findById(agreement.getRoomId());
-                            if (roomOpt.isPresent()) {
-                                room = roomOpt.get();
-                                floor = room.getFloor();
-                                hostel = floor != null ? floor.getHostel() : null;
-                            }
-                        }
-                    } catch (Exception e) {
-                        // Log error but continue with basic mapping
-                        log.error("Error fetching agreement card details: {}", e.getMessage());
-                    }
-                    
-                    return AgreementMapper.toCardResponse(agreement, tenant, room, floor, hostel);
-                })
-                .collect(Collectors.toList());
-        return ResponseEntity.ok(responses);
+            @Valid @RequestBody ExistingTenantOnboardingRequest request)
+    {
+        ExistingTenantOnboardingResponse response = existingTenantOnboardingService.onboardExistingTenants(request);
+        return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 
     @GetMapping("/{id}")
+    @PreAuthorize("hasAnyRole('OWNER', 'TENANT')")
     public ResponseEntity<AgreementResponse> getAgreementById(@PathVariable String id) {
-        Optional<Agreement> agreementOpt = agreementService.getAgreementById(id);
-        
-        if (agreementOpt.isEmpty()) {
-            return ResponseEntity.notFound().build();
-        }
-        
-        Agreement agreement = agreementOpt.get();
-        
-        // Fetch related entities for complete details
-        User tenant = null;
-        Room room = null;
-        Floor floor = null;
-        Hostel hostel = null;
-        
-        try {
-            // Fetch tenant details
-            if (agreement.getUserId() != null) {
-                tenant = userRepository.findById(agreement.getUserId()).orElse(null);
-            }
-            
-            // Fetch room and related entities
-            if (agreement.getRoomId() != null) {
-                Optional<Room> roomOpt = roomRepository.findById(agreement.getRoomId());
-                if (roomOpt.isPresent()) {
-                    room = roomOpt.get();
-                    floor = room.getFloor();
-                    hostel = floor != null ? floor.getHostel() : null;
-                }
-            }
-        } catch (Exception e) {
-            // Log error but continue with basic mapping
-            log.error("Error fetching agreement details for id {}: {}", id, e.getMessage());
-        }
-        
-        AgreementResponse response = AgreementMapper.toResponseWithDetails(agreement, tenant, room, floor, hostel);
+        AgreementResponse response = agreementService.getAgreementResponseById(id);
         return ResponseEntity.ok(response);
     }
 
+    // Tenant specific endpoints
+    @GetMapping("/my")
+    @PreAuthorize("hasRole('TENANT')")
+    public ResponseEntity<List<AgreementResponse>> getMyAgreements() {
+        UUID tenantId = userService.getLoggedInUserId();
+        return ResponseEntity.ok(agreementService.getMyTenantAgreements(tenantId));
+    }
+
+    @GetMapping("/my/current")
+    @PreAuthorize("hasRole('TENANT')")
+    public ResponseEntity<AgreementResponse> getMyCurrentAgreement() {
+        UUID tenantId = userService.getLoggedInUserId();
+        return ResponseEntity.ok(
+                tenantAgreementSelectionService.getAgreementResponseForTenant(tenantId));
+    }
+
     @PostMapping("/{id}/accept")
+    @PreAuthorize("hasRole('TENANT')")
     public ResponseEntity<AcceptAgreementResponse> acceptAgreement(
-            @PathVariable String id,
+            @PathVariable @NotBlank String id,
             @Valid @RequestBody AcceptAgreementRequest request) {
-        Agreement activated = agreementService.activateAgreement(id, request);
-        AcceptAgreementResponse response = new AcceptAgreementResponse();
-        response.setAgreementId(activated.getId());
-        response.setStatus(activated.getStatus());
-        response.setActivatedAt(activated.getActivatedAt());
-        response.setPasswordResetToken(activated.getPasswordResetToken());
+
+        AcceptAgreementResponse response = agreementService.activateAgreement(id, request);
         return ResponseEntity.ok(response);
     }
 
     @PostMapping("/{id}/reject")
-    public ResponseEntity<AgreementResponse> rejectAgreement(@PathVariable String id) {
-        Agreement rejected = agreementService.rejectAgreement(id);
-        AgreementResponse response = AgreementMapper.toResponse(rejected);
+    @PreAuthorize("hasRole('TENANT')")
+    public ResponseEntity<AgreementResponse> rejectAgreement(@PathVariable @NotBlank String id) {
+        AgreementResponse response = agreementService.rejectAgreement(id);
+        return ResponseEntity.ok(response);
+    }
+
+    // QR Code based endpoints for public access
+    @GetMapping("/qr/{token}")
+    @PreAuthorize("permitAll()")
+    public ResponseEntity<AgreementResponse> getAgreementByQrToken(@PathVariable String token) {
+
+        AgreementResponse response = agreementService.getAgreementByQrToken(token);
+        return ResponseEntity.ok(response);
+    }
+
+    @GetMapping("/qr/{token}/image")
+    @PreAuthorize("permitAll()")
+    public ResponseEntity<QrCodeResponse> getQrCodeImage(@PathVariable String token) {
+        QrCodeResponse response = agreementService.getQRCodeImage(token);
         return ResponseEntity.ok(response);
     }
 }

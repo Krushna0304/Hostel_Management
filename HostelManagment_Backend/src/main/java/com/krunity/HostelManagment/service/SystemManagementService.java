@@ -10,13 +10,13 @@ import com.krunity.HostelManagment.repository.SystemMaintenanceAuditRepository;
 import com.krunity.HostelManagment.repository.UserRepository;
 import com.krunity.HostelManagment.util.SecurityUtils;
 import jakarta.annotation.PostConstruct;
+import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.PageRequest;
-import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 import javax.sql.DataSource;
 import java.lang.management.ManagementFactory;
@@ -26,6 +26,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Provides safe, platform-wide operations controls. Only maintenance mode is
@@ -43,6 +44,7 @@ public class SystemManagementService {
     private final OwnerSubscriptionRepository subscriptionRepository;
     private final DataSource dataSource;
     private final String applicationName;
+    @Getter
     private volatile SystemManagementDto.MaintenanceSettings maintenanceSettings = defaultMaintenanceSettings();
 
     public SystemManagementService(
@@ -95,10 +97,6 @@ public class SystemManagementService {
         );
     }
 
-    public SystemManagementDto.MaintenanceSettings getMaintenanceSettings() {
-        return maintenanceSettings;
-    }
-
     public boolean isMaintenanceModeEnabled() {
         return maintenanceSettings.enabled();
     }
@@ -109,8 +107,7 @@ public class SystemManagementService {
     ) {
         String message = normalizeMessage(request.message());
         if (Boolean.TRUE.equals(request.enabled()) && message == null) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "A maintenance message is required before enabling maintenance mode.");
+            throw new IllegalArgumentException("A maintenance message is required before enabling maintenance mode.");
         }
 
         String changedBy = SecurityUtils.getCurrentUsername();
@@ -167,5 +164,9 @@ public class SystemManagementService {
 
     private String normalizeMessage(String message) {
         return message == null || message.isBlank() ? null : message.trim();
+    }
+
+    public ResponseEntity<Map<String, Object>> ok(Object data) {
+        return ResponseEntity.ok(Map.of("success", true, "data", data, "timestamp", LocalDateTime.now()));
     }
 }

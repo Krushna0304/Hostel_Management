@@ -1,5 +1,7 @@
 package com.krunity.HostelManagment.service;
 
+import com.krunity.HostelManagment.Mapper.SecurityEventMapper;
+import com.krunity.HostelManagment.dto.SecurityEventDto;
 import com.krunity.HostelManagment.model.SecurityAuditEvent;
 import com.krunity.HostelManagment.repository.SecurityAuditEventRepository;
 import com.krunity.HostelManagment.repository.UserRepository;
@@ -43,8 +45,8 @@ public class SecurityAuditService {
     }
 
     @Transactional(readOnly = true)
-    public Page<SecurityAuditEvent> search(String query, Boolean success, String eventType,
-                                           LocalDateTime fromTime, LocalDateTime toTime, Pageable pageable) {
+    public Page<SecurityEventDto> search(String query, Boolean success, String eventType,
+                                         LocalDateTime fromTime, LocalDateTime toTime, Pageable pageable) {
         Specification<SecurityAuditEvent> filters = (root, criteriaQuery, builder) -> builder.conjunction();
         if (query != null && !query.isBlank()) {
             String pattern = "%" + query.trim().toLowerCase() + "%";
@@ -63,6 +65,8 @@ public class SecurityAuditService {
         if (toTime != null) {
             filters = filters.and((root, criteriaQuery, builder) -> builder.lessThan(root.get("createdAt"), toTime));
         }
-        return repository.findAll(filters, pageable);
+        return repository.findAll(filters, pageable).map(SecurityEventMapper::toDto);
     }
+
+
 }

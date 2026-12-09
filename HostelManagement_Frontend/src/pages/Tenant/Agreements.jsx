@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Alert, Badge, Button, Card, CardContent, EmptyState, PageHeader, Skeleton } from '../../components/ui'
-import { tenantService } from '../../services/agreementService'
+import agreementService from '../../services/agreementService'
 
 const todayKey = () => new Date().toLocaleDateString('en-CA')
 const dateKey = (value) => value ? String(value).slice(0, 10) : null
@@ -39,7 +39,7 @@ export default function TenantAgreements() {
   const [agreements, setAgreements] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
-  const load = async () => { try { setLoading(true); setError(''); const result = await tenantService.getTenantAgreements(); setAgreements(Array.isArray(result) ? result : result?.data || []) } catch (err) { setError(err?.response?.data?.message || 'Failed to load your agreements.') } finally { setLoading(false) } }
+  const load = async () => { try { setLoading(true); setError(''); const result = await agreementService.getTenantAgreements(); setAgreements(Array.isArray(result) ? result : result?.data || []) } catch (err) { setError(err?.response?.data?.message || 'Failed to load your agreements.') } finally { setLoading(false) } }
   useEffect(() => { load() }, [])
   const grouped = useMemo(() => agreements.reduce((result, agreement) => { result[groupFor(agreement)].push(agreement); return result }, { current: [], action: [], upcoming: [], previous: [] }), [agreements])
   return <div className="space-y-6">

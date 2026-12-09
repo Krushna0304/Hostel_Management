@@ -1,12 +1,8 @@
 package com.krunity.HostelManagment.controller;
 
 import com.krunity.HostelManagment.dto.*;
-import com.krunity.HostelManagment.enums.SubscriptionAccessDecision;
-import com.krunity.HostelManagment.enums.SubscriptionAccessResult;
 import com.krunity.HostelManagment.exception.MfaVerificationFailedException;
-import com.krunity.HostelManagment.exception.UnauthorizedException;
 import com.krunity.HostelManagment.model.User;
-import com.krunity.HostelManagment.security.JwtUtils;
 import com.krunity.HostelManagment.service.*;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
@@ -26,40 +22,27 @@ import java.util.Map;
 public class MfaController {
 
     private final MfaTotpService mfaTotpService;
+    private final UserService userService;
     private final MfaSmsOtpService mfaSmsOtpService;
     private final MfaRecoveryCodeService mfaRecoveryCodeService;
     private final MfaDisableAttemptService mfaDisableAttemptService;
     private final MfaAuditService mfaAuditService;
-    private final JwtUtils jwtUtils;
     private final PasswordEncoder passwordEncoder;
-    private final SubscriptionService subscriptionService;
 
     public MfaController(MfaTotpService mfaTotpService,
                          MfaSmsOtpService mfaSmsOtpService,
                          MfaRecoveryCodeService mfaRecoveryCodeService,
                          MfaDisableAttemptService mfaDisableAttemptService,
                          MfaAuditService mfaAuditService,
-                         JwtUtils jwtUtils,
                          PasswordEncoder passwordEncoder,
-                         SubscriptionService subscriptionService) {
+                         UserService userService) {
         this.mfaTotpService = mfaTotpService;
         this.mfaSmsOtpService = mfaSmsOtpService;
         this.mfaRecoveryCodeService = mfaRecoveryCodeService;
         this.mfaDisableAttemptService = mfaDisableAttemptService;
         this.mfaAuditService = mfaAuditService;
-        this.jwtUtils = jwtUtils;
         this.passwordEncoder = passwordEncoder;
-        this.subscriptionService = subscriptionService;
-    }
-
-    /**
-     * Get current user from authentication context
-     */
-    private User getCurrentUser(Authentication authentication) {
-        if (authentication == null || authentication.getPrincipal() == null) {
-            throw new UnauthorizedException("Not authenticated");
-        }
-        return (User) authentication.getPrincipal();
+        this.userService = userService;
     }
 
     /**
@@ -67,7 +50,7 @@ public class MfaController {
      */
     @GetMapping("/status")
     public ResponseEntity<MfaStatusResponse> getMfaStatus(Authentication authentication) {
-        User user = getCurrentUser(authentication);
+        User user = userService.getCurrentUser(authentication);
         
         MfaStatusResponse response = MfaStatusResponse.builder()
                 .mfaEnabled(user.isMfaEnabled())
@@ -83,7 +66,7 @@ public class MfaController {
      */
     @PostMapping("/totp/enroll/start")
     public ResponseEntity<MfaEnrollTotpResponse> startTotpEnrollment(Authentication authentication) {
-        User user = getCurrentUser(authentication);
+        User user = userService.getCurrentUser(authentication);
         
         MfaEnrollTotpResponse response = mfaTotpService.generateEnrollmentData(user);
         return ResponseEntity.ok(response);
@@ -98,8 +81,8 @@ public class MfaController {
             Authentication authentication,
             HttpServletRequest httpRequest) {
         
-        User user = getCurrentUser(authentication);
-        
+        User user = userService.getCurrentUser(authentication);
+        mfaDisableAttemptService.ensureCanAttempt(user);
         try {
             // Verify and enable MFA
             mfaTotpService.verifyAndEnroll(user, request.getTotpCode());
@@ -133,7 +116,7 @@ public class MfaController {
             Authentication authentication,
             HttpServletRequest httpRequest) {
         
-        User user = getCurrentUser(authentication);
+        User user = userService.getCurrentUser(authentication);
         mfaDisableAttemptService.ensureCanAttempt(user);
         
         // Verify password
@@ -171,7 +154,7 @@ public class MfaController {
      */
     @PostMapping("/sms/send")
     public ResponseEntity<Map<String, String>> sendSmsOtp(Authentication authentication, HttpServletRequest httpRequest) {
-        User user = getCurrentUser(authentication);
+        User user = userService.getCurrentUser(authentication);
         
         try {
             mfaSmsOtpService.generateAndSendSmsOtp(user);
@@ -192,7 +175,7 @@ public class MfaController {
             Authentication authentication,
             HttpServletRequest httpRequest) {
         
-        User user = getCurrentUser(authentication);
+        User user = userService.getCurrentUser(authentication);
         
         try {
             // Verify TOTP or recovery code
@@ -209,7 +192,7 @@ public class MfaController {
             }
             
             // Generate full access token
-            return ResponseEntity.ok(generateLoginResponse(user));
+            return ResponseEntity.ok(userService.generateLoginResponse(user));
         } catch (MfaVerificationFailedException e) {
             String eventType = request.getTotpCode() != null ? "TOTP_VERIFY" : "RECOVERY_USE";
             mfaAuditService.logEvent(user, eventType, false, httpRequest);
@@ -226,14 +209,14 @@ public class MfaController {
             Authentication authentication,
             HttpServletRequest httpRequest) {
         
-        User user = getCurrentUser(authentication);
+        User user = userService.getCurrentUser(authentication);
         
         try {
             mfaSmsOtpService.verifySmsOtp(user, request.getOtpCode());
             mfaAuditService.logEvent(user, "SMS_VERIFY", true, httpRequest);
             
             // Generate full access token
-            return ResponseEntity.ok(generateLoginResponse(user));
+            return ResponseEntity.ok(userService.generateLoginResponse(user));
         } catch (MfaVerificationFailedException e) {
             mfaAuditService.logEvent(user, "SMS_VERIFY", false, httpRequest);
             throw e;
@@ -247,7 +230,7 @@ public class MfaController {
     public ResponseEntity<MfaRecoveryCodesResponse> generateRecoveryCodes(
             Authentication authentication,
             HttpServletRequest httpRequest) {
-        User user = getCurrentUser(authentication);
+        User user = userService.getCurrentUser(authentication);
         
         if (!user.isMfaEnabled()) {
             throw new MfaVerificationFailedException("MFA is not enabled");
@@ -261,30 +244,5 @@ public class MfaController {
         return ResponseEntity.ok(MfaRecoveryCodesResponse.builder()
                 .recoveryCodes(codes)
                 .build());
-    }
-
-    /**
-     * Generate LoginResponse with subscription check for OWNER role
-     */
-    private LoginResponse generateLoginResponse(User user) {
-        String token = jwtUtils.generateToken(user.getUsername());
-        
-        // Check subscription for OWNER role
-        if ("OWNER".equalsIgnoreCase(user.getRole().getName())) {
-            SubscriptionAccessDecision decision = subscriptionService.checkAccess(user.getUserId());
-            
-            return LoginResponse.builder()
-                    .token(token)
-                    .subscriptionStatus(decision.result().name())
-                    .paymentRequired(decision.result() != SubscriptionAccessResult.SUSPENDED && !decision.allowed())
-                    .build();
-        }
-        
-        // Non-OWNER users
-        return LoginResponse.builder()
-                .token(token)
-                .subscriptionStatus(null)
-                .paymentRequired(false)
-                .build();
     }
 }

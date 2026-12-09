@@ -1,7 +1,6 @@
 package com.krunity.HostelManagment.service;
 
 import com.krunity.HostelManagment.dto.AdminSubscriptionPlanDto;
-import com.krunity.HostelManagment.dto.SubscriptionResponse;
 import com.krunity.HostelManagment.dto.OwnerRegistrationRequest;
 import com.krunity.HostelManagment.dto.OwnerRegistrationResponse;
 import com.krunity.HostelManagment.enums.SubscriptionAccessDecision;
@@ -16,14 +15,13 @@ import com.krunity.HostelManagment.model.SubscriptionPlan;
 import com.krunity.HostelManagment.model.SubscriptionPlanVersion;
 import com.krunity.HostelManagment.model.User;
 import com.krunity.HostelManagment.model.Role;
-import com.krunity.HostelManagment.repository.AdminSubscriptionPlanRepository;
 import com.krunity.HostelManagment.repository.OwnerSubscriptionRepository;
 import com.krunity.HostelManagment.repository.SubscriptionPlanVersionRepository;
 import com.krunity.HostelManagment.repository.UserRepository;
-import com.krunity.HostelManagment.repository.RoleRepository;
+//import com.krunity.HostelManagment.repository.RoleRepository;
 import lombok.AllArgsConstructor;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -38,24 +36,23 @@ import java.util.stream.Collectors;
 
 @Slf4j
 @Service
-@AllArgsConstructor
+@RequiredArgsConstructor
 public class SubscriptionService {
 
-    private OwnerSubscriptionRepository subscriptionRepository;
-    private AdminSubscriptionAssignmentService adminSubscriptionAssignmentService;
-    private SubscriptionPlanVersionRepository subscriptionPlanVersionRepository;
-    private UserRepository userRepository;
-    private AdminSubscriptionPlanRepository adminSubscriptionPlanRepository;
-    private AdminSubscriptionPlanService adminSubscriptionPlanService;
-    private PasswordEncoder passwordEncoder;
-    private RoleRepository roleRepository;
-    private CashPaymentOtpService cashPaymentOtpService;
-    private SubscriptionAuditTrailService auditService;
-    private OwnerSubscriptionEntitlementService entitlementService;
+    private final OwnerSubscriptionRepository subscriptionRepository;
+    private final AdminSubscriptionAssignmentService adminSubscriptionAssignmentService;
+    private final SubscriptionPlanVersionRepository subscriptionPlanVersionRepository;
+    private final UserRepository userRepository;
+    private final AdminSubscriptionPlanService adminSubscriptionPlanService;
+    private final PasswordEncoder passwordEncoder;
+    private final UserService userService;
+    private final CashPaymentOtpService cashPaymentOtpService;
+    private final SubscriptionAuditTrailService auditService;
+    private final OwnerSubscriptionEntitlementService entitlementService;
 
     @Transactional(readOnly = true) 
     public List<AdminSubscriptionPlanDto.PlanDetail> getActivePlans() {
-        List<SubscriptionPlan> activePlans = adminSubscriptionPlanRepository.findByIsActive(true);
+        List<SubscriptionPlan> activePlans = adminSubscriptionPlanService.getActiveSubscriptionPlans();
         return activePlans.stream()
                 .map(plan -> adminSubscriptionPlanService.getPlanDetail(plan.getPlanId()))
                 .filter(plan -> plan.getCurrentVersionId() != null) // Only include plans with current version
@@ -255,8 +252,7 @@ public class SubscriptionService {
     }
 
         public void assignDefaultSubscriptionPlan(User owner) {
-            SubscriptionPlan defaultPlan = adminSubscriptionPlanRepository.findByIsDefaultPlanTrue()
-                    .orElseThrow(() -> new NotFoundException("No default subscription plan configured"));
+            SubscriptionPlan defaultPlan = adminSubscriptionPlanService.getDefaultSubscriptionPlan();
                     
             SubscriptionPlanVersion subPlanVersion = subscriptionPlanVersionRepository.findByPlanPlanIdAndIsCurrentTrue(defaultPlan.getPlanId())
                     .orElseThrow(() -> new NotFoundException("No default subscription plan Version configured"));
@@ -297,8 +293,7 @@ public class SubscriptionService {
         BillingCyclePricing.priceFor(version, billingCycle);
 
         // Create user with OWNER role
-        Role ownerRole = roleRepository.findByName("OWNER")
-                .orElseThrow(() -> new NotFoundException("OWNER role not found"));
+        Role ownerRole = userService.getRoleByName("OWNER");
 
         String hashedPassword = passwordEncoder.encode(request.getPassword());
 

@@ -19,7 +19,6 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.time.LocalDateTime;
-import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
 
@@ -38,25 +37,25 @@ public class SupportTicketController {
     @PostMapping("/tickets")
     @PreAuthorize("hasRole('OWNER') or hasRole('TENANT')")
     public ResponseEntity<?> createTicket(@Valid @RequestBody CreateTicketRequest request) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(success(supportTicketService.createAuthenticatedTicket(request)));
+        return ResponseEntity.status(HttpStatus.CREATED).body(supportTicketService.success(supportTicketService.createAuthenticatedTicket(request)));
     }
 
     @GetMapping("/tickets")
     @PreAuthorize("hasRole('OWNER') or hasRole('TENANT')")
     public ResponseEntity<?> getMyTickets(@RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
-        return ResponseEntity.ok(success(supportTicketService.getMyTickets(page, size)));
+        return ResponseEntity.ok(supportTicketService.success(supportTicketService.getMyTickets(page, size)));
     }
 
     @GetMapping("/tickets/{ticketId}")
     @PreAuthorize("hasRole('OWNER') or hasRole('TENANT')")
     public ResponseEntity<?> getMyTicket(@PathVariable UUID ticketId) {
-        return ResponseEntity.ok(success(supportTicketService.getMyTicket(ticketId)));
+        return ResponseEntity.ok(supportTicketService.success(supportTicketService.getMyTicket(ticketId)));
     }
 
     @PostMapping("/tickets/{ticketId}/replies")
     @PreAuthorize("hasRole('OWNER') or hasRole('TENANT')")
     public ResponseEntity<?> replyToTicket(@PathVariable UUID ticketId, @Valid @RequestBody ReplyRequest request) {
-        return ResponseEntity.ok(success(supportTicketService.replyAsRequester(ticketId, request)));
+        return ResponseEntity.ok(supportTicketService.success(supportTicketService.replyAsRequester(ticketId, request)));
     }
 
     @PostMapping("/external/requests")
@@ -70,27 +69,19 @@ public class SupportTicketController {
 
     @PostMapping("/external/verify")
     public ResponseEntity<?> verifyExternalRequest(@RequestParam String token) {
-        return ResponseEntity.ok(success(supportTicketService.verifyExternalRequest(token)));
+        return ResponseEntity.ok(supportTicketService.success(supportTicketService.verifyExternalRequest(token)));
     }
 
     @GetMapping("/external/tickets/{ticketId}")
     public ResponseEntity<?> getExternalTicket(@PathVariable UUID ticketId,
                                                 @RequestHeader("X-Support-Access-Token") String accessToken) {
-        return ResponseEntity.ok(success(supportTicketService.getExternalTicket(ticketId, accessToken)));
+        return ResponseEntity.ok(supportTicketService.success(supportTicketService.getExternalTicket(ticketId, accessToken)));
     }
 
     @PostMapping("/external/tickets/{ticketId}/replies")
     public ResponseEntity<?> replyExternalTicket(@PathVariable UUID ticketId,
                                                   @RequestHeader("X-Support-Access-Token") String accessToken,
                                                   @Valid @RequestBody ReplyRequest request) {
-        return ResponseEntity.ok(success(supportTicketService.replyAsExternalRequester(ticketId, accessToken, request)));
-    }
-
-    private Map<String, Object> success(Object data) {
-        Map<String, Object> response = new LinkedHashMap<>();
-        response.put("success", true);
-        response.put("data", data);
-        response.put("timestamp", LocalDateTime.now());
-        return response;
+        return ResponseEntity.ok(supportTicketService.success(supportTicketService.replyAsExternalRequester(ticketId, accessToken, request)));
     }
 }

@@ -28,11 +28,11 @@ import java.util.UUID;
 @RequestMapping("/api/v1/settlements")
 public class EnhancedSettlementController {
 
-    @Autowired
-    private EnhancedSettlementService enhancedSettlementService;
+    private final EnhancedSettlementService enhancedSettlementService;
 
-    @Autowired
-    private SettlementTransactionCalculator settlementCalculator;
+    public EnhancedSettlementController(EnhancedSettlementService enhancedSettlementService) {
+        this.enhancedSettlementService = enhancedSettlementService;
+    }
 
     // ─── Settlement Transaction Endpoints ────────────────────────────────────
 

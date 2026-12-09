@@ -8,7 +8,7 @@ import com.krunity.HostelManagment.exception.AlreadyExistException;
 import com.krunity.HostelManagment.exception.NotFoundException;
 import com.krunity.HostelManagment.model.Role;
 import com.krunity.HostelManagment.model.User;
-import com.krunity.HostelManagment.repository.RoleRepository;
+//import com.krunity.HostelManagment.repository.RoleRepository;
 import com.krunity.HostelManagment.repository.UserRepository;
 import com.krunity.HostelManagment.util.SecurityUtils;
 import org.springframework.data.domain.Page;
@@ -31,19 +31,19 @@ public class AdminUserService {
     private static final Set<String> MANAGEABLE_ROLES = Set.of("ADMIN", "OWNER", "TENANT");
 
     private final UserRepository userRepository;
-    private final RoleRepository roleRepository;
+    private final UserService userService;
     private final PasswordEncoder passwordEncoder;
     private final CashPaymentOtpService cashPaymentOtpService;
     private final SubscriptionService subscriptionService;
 
     public AdminUserService(
             UserRepository userRepository,
-            RoleRepository roleRepository,
+            UserService userService,
             PasswordEncoder passwordEncoder,
             CashPaymentOtpService cashPaymentOtpService,
             SubscriptionService subscriptionService) {
         this.userRepository = userRepository;
-        this.roleRepository = roleRepository;
+        this.userService = userService;
         this.passwordEncoder = passwordEncoder;
         this.cashPaymentOtpService = cashPaymentOtpService;
         this.subscriptionService = subscriptionService;
@@ -72,7 +72,7 @@ public class AdminUserService {
     @Transactional(readOnly = true)
     public List<String> getCreatableRoles() {
         return MANAGEABLE_ROLES.stream()
-                .filter(role -> roleRepository.findByName(role).isPresent())
+                .filter(role -> userService.getRoleByName(role) == null)
                 .sorted()
                 .toList();
     }
@@ -89,8 +89,7 @@ public class AdminUserService {
             throw new AlreadyExistException("Phone number already exists.");
         }
 
-        Role role = roleRepository.findByName(roleName)
-                .orElseThrow(() -> new NotFoundException("The selected role is not available."));
+        Role role = userService.getRoleByName(roleName);
         User user = User.builder()
                 .displayName(request.getDisplayName().trim())
                 .username(username)

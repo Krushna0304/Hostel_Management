@@ -4,7 +4,9 @@ import com.krunity.HostelManagment.dto.McpOverrideRequest;
 import com.krunity.HostelManagment.dto.RazorpayConfigResponse;
 import com.krunity.HostelManagment.exception.NotFoundException;
 import com.krunity.HostelManagment.model.OwnerRazorpayConfig;
+import com.krunity.HostelManagment.model.User;
 import com.krunity.HostelManagment.repository.OwnerRazorpayConfigRepository;
+import com.krunity.HostelManagment.util.ApplicationContext;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
@@ -28,6 +30,8 @@ public class McpRazorpayService {
     @Autowired
     private OwnerRazorpayConfigRepository configRepository;
 
+    @Autowired
+    private UserService userService;
     /**
      * Get all owner Razorpay configurations (MCP view)
      */
@@ -50,8 +54,10 @@ public class McpRazorpayService {
      * MCP override - Enable/Disable payments for an owner
      */
     @Transactional
-    public RazorpayConfigResponse mcpOverride(UUID ownerId, McpOverrideRequest request, UUID mcpUserId) {
-        log.info("MCP override for owner {}: disabled={}, reason={}", 
+    public RazorpayConfigResponse mcpOverride(UUID ownerId, McpOverrideRequest request) {
+
+        UUID mcpUserId = userService.getLoggedInUserId();
+        log.info("MCP override for owner {}: disabled={}, reason={}",
                 ownerId, request.getDisabled(), request.getReason());
 
         OwnerRazorpayConfig config = configRepository.findByOwner_UserId(ownerId)

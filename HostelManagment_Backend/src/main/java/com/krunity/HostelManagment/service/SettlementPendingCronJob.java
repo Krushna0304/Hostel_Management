@@ -30,7 +30,7 @@ public class SettlementPendingCronJob {
 
     private final RoomAllotmentRepository roomAllotmentRepository;
     private final RoomAllotmentStatusTransitionValidator transitionValidator;
-    private final NotificationService notificationService;
+    private final NotificationManagementService notificationManagementService;
 
     private static final Set<RoomAllotmentStatus> ELIGIBLE_STATUSES =
             Set.of(RoomAllotmentStatus.UPCOMING, RoomAllotmentStatus.ACTIVE);
@@ -60,7 +60,14 @@ public class SettlementPendingCronJob {
                     allotment.setLastStatusChangedAt(LocalDateTime.now());
                     roomAllotmentRepository.save(allotment);
 
-                    notificationService.sendSettlementPendingReminder(allotment.getTenant(), allotment);
+                    notificationManagementService.enqueueEnabledChannels(
+                            "SETTLEMENT_WINDOW_OPEN",
+                            allotment.getTenant().getPhoneNumber(),
+                            java.util.Map.of(
+                                    "agreementId", allotment.getAgreementId(),
+                                    "endDate", allotment.getEndDate().toString(),
+                                    "roomNumber", allotment.getRoom() == null ? "N/A" : allotment.getRoom().getRoomNumber()),
+                            "settlement-window:" + allotment.getAllotmentId());
                     marked++;
 
                     log.info("Allotment {} → SETTLEMENT_PENDING (end={}, noticePeriod={} months)",

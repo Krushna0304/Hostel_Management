@@ -51,7 +51,7 @@ public class ExtendedAllotmentService {
     private SettlementTransactionCalculator settlementCalculator;
 
     @Autowired
-    private NotificationService notificationService;
+    private NotificationManagementService notificationManagementService;
     
     @Autowired
     private RoomAgreementPlanService roomAgreementPlanService;
@@ -569,13 +569,13 @@ public class ExtendedAllotmentService {
     private void sendTenantNotification(ExtendAllotmentRequest extensionRequest, NotificationType type) {
         try {
             String message = createNotificationMessage(extensionRequest, type, true);
-            notificationService.sendNotification(
-                    extensionRequest.getTenant(),
-                    type,
-                    type.getDisplayName(),
-                    message,
-                    createNotificationVariables(extensionRequest)
-            );
+            java.util.Map<String, String> variables = createNotificationVariables(extensionRequest);
+            variables.put("message", message);
+            notificationManagementService.enqueueEnabledChannels(
+                    type.name(),
+                    extensionRequest.getTenant().getPhoneNumber(),
+                    variables,
+                    "extension:" + extensionRequest.getExtendRequestId() + ":" + type.name());
         } catch (Exception e) {
             log.warn("Failed to send tenant notification: {}", e.getMessage());
         }
@@ -584,13 +584,13 @@ public class ExtendedAllotmentService {
     private void sendOwnerNotification(ExtendAllotmentRequest extensionRequest, NotificationType type) {
         try {
             String message = createNotificationMessage(extensionRequest, type, false);
-            notificationService.sendNotification(
-                    extensionRequest.getOwner(),
-                    type,
-                    type.getDisplayName(),
-                    message,
-                    createNotificationVariables(extensionRequest)
-            );
+            java.util.Map<String, String> variables = createNotificationVariables(extensionRequest);
+            variables.put("message", message);
+            notificationManagementService.enqueueEnabledChannels(
+                    type.name(),
+                    extensionRequest.getOwner().getPhoneNumber(),
+                    variables,
+                    "extension:" + extensionRequest.getExtendRequestId() + ":" + type.name());
         } catch (Exception e) {
             log.warn("Failed to send owner notification: {}", e.getMessage());
         }

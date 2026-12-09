@@ -2,6 +2,7 @@ package com.krunity.HostelManagment.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.krunity.HostelManagment.enums.NotificationType;
+import com.krunity.HostelManagment.enums.DeliveryStatus;
 import jakarta.persistence.*;
 import lombok.*;
 import org.hibernate.annotations.CreationTimestamp;
@@ -108,15 +109,7 @@ public class PlanExpiryNotification {
     @Column(name = "updated_at")
     private LocalDateTime updatedAt;
 
-    // ─── Enums ────────────────────────────────────────────────────────────────
 
-    public enum DeliveryStatus {
-        PENDING,    // Notification scheduled but not yet sent
-        SENT,       // Notification sent to delivery service
-        DELIVERED,  // Notification successfully delivered
-        FAILED,     // Notification delivery failed
-        CANCELLED   // Notification cancelled (e.g., tenant took action)
-    }
 
     // ─── Business Logic Methods ───────────────────────────────────────────────
 

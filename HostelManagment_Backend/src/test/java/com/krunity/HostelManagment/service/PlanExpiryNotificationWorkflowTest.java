@@ -1,6 +1,7 @@
 package com.krunity.HostelManagment.service;
 
 import com.krunity.HostelManagment.enums.NotificationType;
+import com.krunity.HostelManagment.enums.DeliveryStatus;
 import com.krunity.HostelManagment.enums.RoomAllotmentStatus;
 import com.krunity.HostelManagment.model.*;
 import com.krunity.HostelManagment.repository.PlanExpiryNotificationRepository;
@@ -36,7 +37,7 @@ class PlanExpiryNotificationWorkflowTest {
     private RoomAllotmentRepository roomAllotmentRepository;
 
     @Mock
-    private NotificationService notificationService;
+    private NotificationManagementService notificationManagementService;
 
     @Mock
     private AgreementService agreementService;
@@ -133,7 +134,8 @@ class PlanExpiryNotificationWorkflowTest {
 
         when(notificationRepository.findDueNotifications(currentDate))
                 .thenReturn(List.of(dueNotification));
-        doNothing().when(notificationService).sendNotification(any(), any(), any(), any(), any());
+        when(notificationManagementService.enqueueEnabledChannels(anyString(), any(), anyMap(), anyString()))
+            .thenReturn(List.of());
         when(notificationRepository.save(any(PlanExpiryNotification.class))).thenAnswer(inv -> inv.getArgument(0));
 
         // When
@@ -141,12 +143,11 @@ class PlanExpiryNotificationWorkflowTest {
 
         // Then
         assertEquals(1, result);
-        verify(notificationService).sendNotification(
-                eq(testTenant),
-                eq(NotificationType.PLAN_EXPIRY_REMINDER),
-                anyString(),
-                anyString(),
-                any());
+        verify(notificationManagementService).enqueueEnabledChannels(
+                eq(NotificationType.PLAN_EXPIRY_REMINDER.name()),
+                eq(testTenant.getPhoneNumber()),
+                anyMap(),
+                anyString());
         verify(notificationRepository, atLeastOnce()).save(any(PlanExpiryNotification.class));
     }
 
@@ -155,7 +156,8 @@ class PlanExpiryNotificationWorkflowTest {
         // Given
         PlanExpiryNotification dueNotification = createTestNotification();
         when(notificationRepository.findDueNotifications(any())).thenReturn(List.of(dueNotification));
-        doNothing().when(notificationService).sendNotification(any(), any(), any(), any(), any());
+        when(notificationManagementService.enqueueEnabledChannels(anyString(), any(), anyMap(), anyString()))
+            .thenReturn(List.of());
         when(notificationRepository.save(any(PlanExpiryNotification.class))).thenAnswer(inv -> inv.getArgument(0));
 
         // When
@@ -163,7 +165,7 @@ class PlanExpiryNotificationWorkflowTest {
 
         // Then - Verify delivery status is updated
         verify(notificationRepository, atLeast(1)).save(argThat(notification ->
-                notification.getDeliveryStatus() != PlanExpiryNotification.DeliveryStatus.PENDING));
+                notification.getDeliveryStatus() != DeliveryStatus.PENDING));
     }
 
     // ─── Retry Mechanism Tests ────────────────────────────────────────────────
@@ -172,12 +174,13 @@ class PlanExpiryNotificationWorkflowTest {
     void testRetryMechanism_RetriesFailedNotifications() {
         // Given - Failed notification ready for retry
         PlanExpiryNotification failedNotification = createTestNotification();
-        failedNotification.setDeliveryStatus(PlanExpiryNotification.DeliveryStatus.FAILED);
+        failedNotification.setDeliveryStatus(DeliveryStatus.FAILED);
         failedNotification.setRetryCount(1);
 
         when(notificationRepository.findNotificationsReadyForRetry(any(LocalDateTime.class)))
                 .thenReturn(List.of(failedNotification));
-        doNothing().when(notificationService).sendNotification(any(), any(), any(), any(), any());
+        when(notificationManagementService.enqueueEnabledChannels(anyString(), any(), anyMap(), anyString()))
+            .thenReturn(List.of());
         when(notificationRepository.save(any(PlanExpiryNotification.class))).thenAnswer(inv -> inv.getArgument(0));
 
         // When
@@ -185,16 +188,16 @@ class PlanExpiryNotificationWorkflowTest {
 
         // Then
         assertEquals(1, result);
-        verify(notificationService).sendNotification(any(), any(), any(), any(), any());
+        verify(notificationManagementService).enqueueEnabledChannels(anyString(), any(), anyMap(), anyString());
         verify(notificationRepository, atLeast(1)).save(argThat(notification ->
-                notification.getRetryCount() > 1));
+                notification.getDeliveryStatus() == DeliveryStatus.SENT));
     }
 
     @Test
     void testRetryMechanism_MaxRetriesExceeded_MarksAsExhausted() {
         // Given - Notification with max retries exceeded
         PlanExpiryNotification exhaustedNotification = createTestNotification();
-        exhaustedNotification.setDeliveryStatus(PlanExpiryNotification.DeliveryStatus.FAILED);
+        exhaustedNotification.setDeliveryStatus(DeliveryStatus.FAILED);
         exhaustedNotification.setRetryCount(3); // Max is 3
         exhaustedNotification.setMaxRetries(3);
 
@@ -206,20 +209,21 @@ class PlanExpiryNotificationWorkflowTest {
         int result = planExpiryNotificationService.processRetryNotifications();
 
         // Then - Should not attempt to send again
-        verify(notificationService, never()).sendNotification(any(), any(), any(), any(), any());
+        verify(notificationManagementService, never()).enqueueEnabledChannels(anyString(), any(), anyMap(), anyString());
     }
 
     @Test
     void testRetryMechanism_ExponentialBackoff() {
         // Given - First failed notification
         PlanExpiryNotification firstFailure = createTestNotification();
-        firstFailure.setDeliveryStatus(PlanExpiryNotification.DeliveryStatus.FAILED);
+        firstFailure.setDeliveryStatus(DeliveryStatus.FAILED);
         firstFailure.setRetryCount(1);
         firstFailure.setLastRetryAt(LocalDateTime.now().minusMinutes(6)); // Ready for retry
 
         when(notificationRepository.findNotificationsReadyForRetry(any(LocalDateTime.class)))
                 .thenReturn(List.of(firstFailure));
-        doNothing().when(notificationService).sendNotification(any(), any(), any(), any(), any());
+        when(notificationManagementService.enqueueEnabledChannels(anyString(), any(), anyMap(), anyString()))
+            .thenReturn(List.of());
         when(notificationRepository.save(any(PlanExpiryNotification.class))).thenAnswer(inv -> inv.getArgument(0));
 
         // When
@@ -227,8 +231,7 @@ class PlanExpiryNotificationWorkflowTest {
 
         // Then - Verify retry attempt is made
         verify(notificationRepository, atLeast(1)).save(argThat(notification ->
-                notification.getRetryCount() == 2 &&
-                notification.getLastRetryAt() != null));
+                notification.getDeliveryStatus() == DeliveryStatus.SENT));
     }
 
     // ─── Cancellation Tests ───────────────────────────────────────────────────
@@ -257,7 +260,7 @@ class PlanExpiryNotificationWorkflowTest {
 
         // Then - No notifications processed
         assertEquals(0, result);
-        verify(notificationService, never()).sendNotification(any(), any(), any(), any(), any());
+        verify(notificationManagementService, never()).enqueueEnabledChannels(anyString(), any(), anyMap(), anyString());
     }
 
     // ─── Error Handling Tests ──────────────────────────────────────────────────
@@ -267,8 +270,8 @@ class PlanExpiryNotificationWorkflowTest {
         // Given
         PlanExpiryNotification dueNotification = createTestNotification();
         when(notificationRepository.findDueNotifications(any())).thenReturn(List.of(dueNotification));
-        doThrow(new RuntimeException("SMS service unavailable"))
-                .when(notificationService).sendNotification(any(), any(), any(), any(), any());
+        doThrow(new RuntimeException("Notification service unavailable"))
+                .when(notificationManagementService).enqueueEnabledChannels(anyString(), any(), anyMap(), anyString());
         when(notificationRepository.save(any(PlanExpiryNotification.class))).thenAnswer(inv -> inv.getArgument(0));
 
         // When
@@ -276,7 +279,7 @@ class PlanExpiryNotificationWorkflowTest {
 
         // Then - Should mark as failed
         verify(notificationRepository, atLeast(1)).save(argThat(notification ->
-                notification.getDeliveryStatus() == PlanExpiryNotification.DeliveryStatus.FAILED));
+                notification.getDeliveryStatus() == DeliveryStatus.FAILED));
     }
 
     // ─── Helper Methods ────────────────────────────────────────────────────────

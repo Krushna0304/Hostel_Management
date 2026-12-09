@@ -14,6 +14,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -347,5 +348,13 @@ public class FeatureMasterService {
                 .activeFeatures(activeFeatures)
                 .inactiveFeatures(inactiveFeatures)
                 .build();
+    }
+
+    public List<FeatureMaster> getByFeatureMasterIdIn(List<UUID> ids){
+        return featureMasterRepository.findByFeatureMasterIdIn(ids);
+    }
+
+    public FeatureMaster getFeatureByCodeWithNull(String featureCode) {
+        return featureMasterRepository.findByFeatureCode(featureCode).orElse(null);
     }
 }

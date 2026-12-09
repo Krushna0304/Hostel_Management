@@ -1,20 +1,18 @@
 package com.krunity.HostelManagment.service;
 
+import com.krunity.HostelManagment.dto.OwnerCollectionSummaryResponse;
 import com.krunity.HostelManagment.dto.OwnerDashboardDto;
 import com.krunity.HostelManagment.enums.RoomAllotmentStatus;
 import com.krunity.HostelManagment.enums.TransactionMode;
 import com.krunity.HostelManagment.enums.TransactionStatus;
 import com.krunity.HostelManagment.exception.NotFoundException;
-import com.krunity.HostelManagment.model.Hostel;
-import com.krunity.HostelManagment.model.PaymentRequestSchedule;
-import com.krunity.HostelManagment.model.RoomAllotment;
-import com.krunity.HostelManagment.model.Transaction;
-import com.krunity.HostelManagment.model.User;
+import com.krunity.HostelManagment.model.*;
 import com.krunity.HostelManagment.repository.HostelRepository;
 import com.krunity.HostelManagment.repository.PaymentRequestScheduleRepository;
 import com.krunity.HostelManagment.repository.RoomAllotmentRepository;
 import com.krunity.HostelManagment.repository.RoomRepository;
 import com.krunity.HostelManagment.repository.TransactionRepository;
+import com.krunity.HostelManagment.util.ApplicationContext;
 import jakarta.transaction.Transactional;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
@@ -55,22 +53,32 @@ public class OwnerDashboardService {
     private final RoomRepository roomRepository;
     private final RoomAllotmentRepository allotmentRepository;
     private final TransactionRepository transactionRepository;
+    private final AllotmentService allotmentService;
+    private final PaymentScheduleService paymentScheduleService;
 
     public OwnerDashboardService(
             HostelRepository hostelRepository,
             PaymentRequestScheduleRepository scheduleRepository,
             RoomRepository roomRepository,
             RoomAllotmentRepository allotmentRepository,
-            TransactionRepository transactionRepository) {
+            TransactionRepository transactionRepository,
+            AllotmentService allotmentService,
+            PaymentScheduleService paymentScheduleService) {
         this.hostelRepository = hostelRepository;
         this.scheduleRepository = scheduleRepository;
         this.roomRepository = roomRepository;
         this.allotmentRepository = allotmentRepository;
         this.transactionRepository = transactionRepository;
+        this.allotmentService = allotmentService;
+        this.paymentScheduleService = paymentScheduleService;
     }
 
     @Transactional
-    public OwnerDashboardDto getSummary(User owner, UUID hostelId, LocalDate from, LocalDate to) {
+    public OwnerDashboardDto getSummary(UUID hostelId, LocalDate from, LocalDate to,User owner) {
+        if(owner == null){
+            owner = ApplicationContext.getUser();
+        }
+            ApplicationContext.getUser();
         if (owner == null || owner.getUserId() == null) {
             throw new IllegalStateException("An authenticated owner is required");
         }
@@ -287,4 +295,221 @@ public class OwnerDashboardService {
     }
 
     private enum TrendGranularity { DAY, WEEK, MONTH }
+
+
+    public OwnerCollectionSummaryResponse getOwnerCollectionSummary(
+            UUID ownerId) {
+
+        List<RoomAllotment> allotments =allotmentService.getAllotmentsByOwnerId(ownerId);
+
+        long totalCollected = 0L;
+        long totalPending = 0L;
+        long totalOverdue = 0L;
+        int overdueTenantsCount = 0;
+
+        List<OwnerCollectionSummaryResponse.TenantCollectionRow> rows =
+                new ArrayList<>();
+
+        List<RoomAllotment> sortedAllotments = allotments.stream()
+                .sorted(
+                        Comparator.comparing(
+                                RoomAllotment::getStartDate,
+                                Comparator.nullsLast(
+                                        Comparator.reverseOrder()
+                                )
+                        )
+                )
+                .toList();
+
+        for (RoomAllotment allotment : sortedAllotments) {
+
+            TenantPaymentPlan plan = allotment.getPaymentPlanId();
+
+            if (plan == null) {
+                continue;
+            }
+
+            List<PaymentRequestSchedule> schedules =
+                    paymentScheduleService.getPaymentSchedules(plan.getPlanId());
+
+            long tenantPaid = calculateTenantPaid(schedules);
+
+            long tenantPending = calculateTenantPending(schedules);
+
+            List<PaymentRequestSchedule> overdueSchedules =
+                    getOverdueSchedules(schedules);
+
+            long tenantOverdue =
+                    calculateTenantOverdue(overdueSchedules);
+
+            totalCollected += tenantPaid;
+            totalPending += tenantPending;
+            totalOverdue += tenantOverdue;
+
+            if (!overdueSchedules.isEmpty()) {
+                overdueTenantsCount++;
+            }
+
+            rows.add(
+                    buildTenantCollectionRow(
+                            allotment,
+                            plan,
+                            overdueSchedules,
+                            tenantOverdue
+                    )
+            );
+        }
+
+        return buildOwnerCollectionResponse(
+                totalCollected,
+                totalPending,
+                totalOverdue,
+                overdueTenantsCount,
+                rows
+        );
+    }
+
+    private long calculateTenantPaid(
+            List<PaymentRequestSchedule> schedules) {
+
+        return schedules.stream()
+                .filter(this::isCompleted)
+                .mapToLong(PaymentRequestSchedule::getPaidAmount)
+                .sum();
+    }
+
+    @Deprecated
+    private boolean isCompleted(PaymentRequestSchedule schedule) {
+        return schedule.getPaymentStatus() ==
+                TransactionStatus.COMPLETED;
+    }
+
+    private long calculateTenantPending(
+            List<PaymentRequestSchedule> schedules) {
+
+        return schedules.stream()
+                .filter(s ->
+                        s.getPaymentStatus() ==
+                                TransactionStatus.SCHEDULED
+                                || s.getPaymentStatus() ==
+                                TransactionStatus.PARTIALLY_PAID
+                )
+                .mapToLong(s ->
+                        s.getAmount() - s.getPaidAmount()
+                )
+                .sum();
+    }
+
+    private List<PaymentRequestSchedule> getOverdueSchedules(
+            List<PaymentRequestSchedule> schedules) {
+
+        return schedules.stream()
+                .filter(this::isOverdue)
+                .toList();
+    }
+
+    @Deprecated
+    private boolean isOverdue(PaymentRequestSchedule schedule) {
+        return schedule.getPaymentStatus() ==
+                TransactionStatus.OVERDUE;
+    }
+
+    private long calculateTenantOverdue(
+            List<PaymentRequestSchedule> overdueSchedules) {
+
+        return overdueSchedules.stream()
+                .mapToLong(s ->
+                        s.getAmount()
+                                - s.getPaidAmount()
+                                + s.getLateFeeApplied()
+                )
+                .sum();
+    }
+
+    private OwnerCollectionSummaryResponse.TenantCollectionRow
+    buildTenantCollectionRow(
+            RoomAllotment allotment,
+            TenantPaymentPlan plan,
+            List<PaymentRequestSchedule> overdueSchedules,
+            long tenantOverdue) {
+
+        OwnerCollectionSummaryResponse.TenantCollectionRow row =
+                new OwnerCollectionSummaryResponse.TenantCollectionRow();
+
+        row.setTenantId(
+                allotment.getTenant()
+                        .getUserId()
+                        .toString()
+        );
+
+        row.setTenantName(
+                allotment.getTenant().getDisplayName()
+        );
+
+        row.setRoomNumber(
+                allotment.getRoom().getRoomNumber()
+        );
+
+        row.setHostelName(
+                allotment.getRoom()
+                        .getHostel()
+                        .getHostelName()
+        );
+
+        row.setInstallmentAmount(
+                plan.getInstallmentAmount()
+        );
+
+        row.setPendingInstallments(
+                plan.getPendingInstallments()
+        );
+
+        row.setOverdueInstallments(
+                overdueSchedules.size()
+        );
+
+        row.setTotalOverdueAmount(
+                tenantOverdue
+        );
+
+        row.setAgreementId(
+                plan.getAgreementId()
+        );
+
+        row.setPlanId(
+                plan.getPlanId().toString()
+        );
+
+        row.setStartDate(
+                plan.getStartDate()
+        );
+
+        row.setEndDate(
+                plan.getEndDate()
+        );
+
+        return row;
+    }
+
+    private OwnerCollectionSummaryResponse buildOwnerCollectionResponse(
+            long totalCollected,
+            long totalPending,
+            long totalOverdue,
+            int overdueTenantsCount,
+            List<OwnerCollectionSummaryResponse.TenantCollectionRow> rows) {
+
+        OwnerCollectionSummaryResponse response =
+                new OwnerCollectionSummaryResponse();
+
+        response.setTotalCollected(totalCollected);
+        response.setTotalPending(totalPending);
+        response.setTotalOverdue(totalOverdue);
+        response.setActiveTenants(rows.size());
+        response.setOverdueTenantsCount(overdueTenantsCount);
+        response.setTenants(rows);
+
+        return response;
+    }
+
+
 }

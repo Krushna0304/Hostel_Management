@@ -1,13 +1,10 @@
 package com.krunity.HostelManagment.controller;
 
-import com.krunity.HostelManagment.util.ApplicationContext;
 import com.krunity.HostelManagment.dto.McpOverrideRequest;
 import com.krunity.HostelManagment.dto.RazorpayConfigResponse;
-import com.krunity.HostelManagment.model.User;
 import com.krunity.HostelManagment.service.McpRazorpayService;
 import jakarta.validation.Valid;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
@@ -15,27 +12,18 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 import java.util.UUID;
 
-/**
- * MCP (Master Control Panel) endpoints for monitoring and controlling
- * owner Razorpay integrations.
- * 
- * MCP can:
- * - View all owner configurations
- * - Enable/Disable payments per owner
- * - Force re-verification
- * - View statistics
- * 
- * MCP cannot:
- * - View or access raw Razorpay secrets
- */
 @Slf4j
 @RestController
 @RequestMapping("/mcp/payment-monitoring")
 @PreAuthorize("hasRole('MCP') or hasRole('ADMIN')")
 public class McpRazorpayController {
 
-    @Autowired
-    private McpRazorpayService mcpService;
+    private final McpRazorpayService mcpService;
+
+    public  McpRazorpayController(McpRazorpayService mcpService) {
+        this.mcpService = mcpService;
+    }
+
 
     /**
      * Get all owner Razorpay configurations
@@ -63,8 +51,8 @@ public class McpRazorpayController {
             @PathVariable UUID ownerId,
             @Valid @RequestBody McpOverrideRequest request) {
         
-        User mcp = ApplicationContext.getUser();
-        RazorpayConfigResponse result = mcpService.mcpOverride(ownerId, request, mcp.getUserId());
+
+        RazorpayConfigResponse result = mcpService.mcpOverride(ownerId, request);
         return ResponseEntity.ok(result);
     }
 

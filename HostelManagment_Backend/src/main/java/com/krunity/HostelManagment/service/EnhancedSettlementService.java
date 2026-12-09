@@ -45,7 +45,7 @@ public class EnhancedSettlementService {
     private AgreementService agreementService;
 
     @Autowired
-    private NotificationService notificationService;
+    private NotificationManagementService notificationManagementService;
 
     @Autowired
     private UserRepository userRepository;
@@ -300,14 +300,18 @@ public class EnhancedSettlementService {
 
     private void notifyTenantOfSettlementTransaction(SettlementRequest settlement) {
         try {
-            // Use the existing settlement notification method or create a simple SMS
-            String message = String.format("Settlement transaction created for agreement %s. " +
-                    "Amount: ₹%.2f (%s). Please check your account for details.",
-                    settlement.getAgreementId().substring(0, Math.min(8, settlement.getAgreementId().length())),
-                    settlement.getFinalSettlementAmount(),
-                    settlement.getSettlementType().equals("OWNER_PAYABLE") ? "Owner pays to you" : "You pay to owner"
-            );
-            notificationService.sendSms(settlement.getTenant().getPhoneNumber(), message);
+            notificationManagementService.enqueueEnabledChannels(
+                    "SETTLEMENT_TRANSACTION_CREATED",
+                    settlement.getTenant().getPhoneNumber(),
+                    java.util.Map.of(
+                            "agreementId", settlement.getAgreementId(),
+                            "amount", settlement.getFinalSettlementAmount() == null
+                                    ? "0.00"
+                                    : settlement.getFinalSettlementAmount().toPlainString(),
+                            "settlementType", settlement.getSettlementType() == null
+                                    ? "Settlement"
+                                    : settlement.getSettlementType()),
+                    "settlement-created:" + settlement.getSettlementId());
         } catch (Exception e) {
             log.warn("Failed to send settlement transaction notification: {}", e.getMessage());
         }
@@ -315,12 +319,16 @@ public class EnhancedSettlementService {
 
     private void notifyOwnerOfEarlySettlementRequest(SettlementRequest settlement) {
         try {
-            // Use existing settlement request notification
-            notificationService.sendSettlementRequestNotification(
-                    settlement.getOwner(), 
-                    settlement.getTenant(), 
-                    settlement
-            );
+            notificationManagementService.enqueueEnabledChannels(
+                    "EARLY_SETTLEMENT_REQUESTED",
+                    settlement.getOwner().getPhoneNumber(),
+                    java.util.Map.of(
+                            "tenantName", settlement.getTenant().getDisplayName(),
+                            "agreementId", settlement.getAgreementId(),
+                            "amount", settlement.getFinalSettlementAmount() == null
+                                    ? "0.00"
+                                    : settlement.getFinalSettlementAmount().toPlainString()),
+                    "settlement-request:" + settlement.getSettlementId());
         } catch (Exception e) {
             log.warn("Failed to send early settlement request notification: {}", e.getMessage());
         }
@@ -328,8 +336,16 @@ public class EnhancedSettlementService {
 
     private void notifyTenantOfSettlementApproval(SettlementRequest settlement) {
         try {
-            // Use existing settlement approval notification
-            notificationService.sendSettlementApprovalNotification(settlement.getTenant(), settlement);
+            notificationManagementService.enqueueEnabledChannels(
+                    "SETTLEMENT_APPROVED",
+                    settlement.getTenant().getPhoneNumber(),
+                    java.util.Map.of(
+                            "agreementId", settlement.getAgreementId(),
+                            "amount", settlement.getFinalSettlementAmount() == null
+                                    ? "0.00"
+                                    : settlement.getFinalSettlementAmount().toPlainString(),
+                            "status", settlement.getStatus() == null ? "APPROVED" : settlement.getStatus().name()),
+                    "settlement-approved:" + settlement.getSettlementId());
         } catch (Exception e) {
             log.warn("Failed to send settlement approval notification: {}", e.getMessage());
         }

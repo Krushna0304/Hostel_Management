@@ -1,10 +1,10 @@
 package com.krunity.HostelManagment.controller;
 
+import com.krunity.HostelManagment.dto.ResetPasswordRequest;
+import com.krunity.HostelManagment.dto.SuccessResponse;
+import com.krunity.HostelManagment.dto.ValidationResponse;
 import com.krunity.HostelManagment.service.PasswordResetService;
 import com.krunity.HostelManagment.dto.TokenResponse;
-import jakarta.validation.constraints.NotBlank;
-import lombok.Data;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -13,9 +13,12 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/api/password-reset")
 public class PasswordResetController {
-    
-    @Autowired
-    private PasswordResetService passwordResetService;
+
+    public final PasswordResetService passwordResetService;
+
+    public PasswordResetController(PasswordResetService passwordResetService) {
+        this.passwordResetService = passwordResetService;
+    }
     
     @PostMapping("/generate/{userId}")
     public ResponseEntity<?> generateResetToken(@PathVariable UUID userId) {
@@ -34,33 +37,6 @@ public class PasswordResetController {
     public ResponseEntity<?> validateToken(@PathVariable String token) {
         boolean isValid = passwordResetService.validateToken(token);
         return ResponseEntity.ok(new ValidationResponse(isValid));
-    }
-    
-    
-    @Data
-    private static class ResetPasswordRequest {
-        @NotBlank
-        private String token;
-        @NotBlank
-        private String newPassword;
-    }
-    
-    @Data
-    private static class SuccessResponse {
-        private String message;
-        public SuccessResponse(String message) { this.message = message; }
-    }
-    
-    @Data
-    private static class ErrorResponse {
-        private String error;
-        public ErrorResponse(String error) { this.error = error; }
-    }
-    
-    @Data
-    private static class ValidationResponse {
-        private boolean valid;
-        public ValidationResponse(boolean valid) { this.valid = valid; }
     }
 }
 

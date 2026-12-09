@@ -193,6 +193,17 @@ public class AdminHostelDto {
         private String newStatus;
     }
 
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class HealthResponse {
+        private boolean success;
+        private String status;
+        private String module;
+        private LocalDateTime timestamp;
+    }
+
     // ─── OCCUPANCY INFO ─────────────────────────────────────────
 
     @Data

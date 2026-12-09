@@ -19,6 +19,7 @@ import com.krunity.HostelManagment.model.User;
 import com.krunity.HostelManagment.repository.RoleRepository;
 import com.krunity.HostelManagment.repository.UserRepository;
 
+import com.krunity.HostelManagment.util.ApplicationContext;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -27,6 +28,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.UUID;
 import java.util.Locale;
 import java.util.Set;
+import java.util.List;
 
 @Service
 public class UserService {
@@ -50,6 +52,11 @@ public class UserService {
         this.subscriptionService = subscriptionService;
     }
 
+
+    public Role getRoleByName(String roleName) {
+        return roleRepository.findByName(roleName)
+                .orElseThrow(() -> new NotFoundException("Role not found with name: " + roleName));
+    }
     public UUID getCurrentUserId(Authentication authentication) {
         String username = authentication.getName();
         User user = userRepository.findByUsername(username)
@@ -57,9 +64,19 @@ public class UserService {
         return user.getUserId();
     }
 
+    public List<User> getUsersByIds(List<UUID> userIds) {
+        return userRepository.findAllById(userIds);
+    }
     public User getUserById(UUID userId) {
         return userRepository.findById(userId)
                 .orElseThrow(() -> new NotFoundException("User not found with ID: " + userId));
+    }
+    public User getUserByIdDefaultNull(UUID userId) {
+        if(userId == null) {
+            return null;
+        }
+        return userRepository.findById(userId)
+                .orElse(null);
     }
     
     public UserResponse getUser(String username) {
@@ -106,7 +123,7 @@ public class UserService {
 
     public UserResponse updateUser(String username, CreateUserRequest createUserRequest) {
         User user = userRepository.findByUsername(username).orElseThrow(
-                () -> new NotFoundException()
+                () -> new NotFoundException("User not found")
         );
         Role role = roleRepository.findByName(createUserRequest.getRole()).orElseThrow(
                 () -> new NotFoundException("Role not found with role Name: " + createUserRequest.getRole())
@@ -134,7 +151,7 @@ public class UserService {
 
         if (!user.getPhoneNumber().equals(request.getPhoneNumber())) {
             if (userRepository.existsByPhoneNumber(request.getPhoneNumber())) {
-                throw new AlreadyExistException("Phone number already exists");
+                throw new AlreadyExistException("This Phone number already set by other user");
             }
         }
 
@@ -207,4 +224,83 @@ public class UserService {
                     .paymentRequired(false)
                     .build();
         }
+
+        public User getUserEntityByUsername(String username) {
+            return userRepository.findByUsername(username)
+                    .orElseThrow(() -> new NotFoundException("User not found with username: " + username));
+        }
+
+        public User findFirstOwner() {
+            return userRepository.findAll().stream()
+                    .filter(user -> "OWNER".equalsIgnoreCase(user.getRole().getName()))
+                    .findFirst()
+                    .orElseThrow(() -> new NotFoundException("Owner not found"));
+        }
+        public boolean existsByUsername(String username) {
+            return userRepository.existsByUsername(username);
+        }
+
+        public boolean existsByPhoneNumber(String phoneNumber) {
+            return userRepository.existsByPhoneNumber(phoneNumber);
+        }
+        public User saveUser(User user) {
+            return userRepository.save(user);
+        }
+
+        public User validateUserExistWithTargetRole(UUID userId, String targetRoleName) {
+            User user = userRepository.findById(userId)
+                    .orElseThrow(() -> new NotFoundException("User not found with ID: " + userId));
+            if (!targetRoleName.equalsIgnoreCase(user.getRole().getName())) {
+                throw new UnauthorizedException("User with ID: " + userId + " does not have " + targetRoleName + " role");
+            }
+            return user;
+        }
+
+    public User getLoginUser(){
+            User user = ApplicationContext.getUser();
+            if(user == null){
+                throw new NotFoundException("User not found");
+            }
+            return user;
+        }
+
+    public UUID getLoggedInUserId(){
+            return getLoginUser().getUserId();
+        }
+
+    /**
+     * Get current user from authentication context
+     */
+    public User getCurrentUser(Authentication authentication) {
+        if (authentication == null || authentication.getPrincipal() == null) {
+            throw new UnauthorizedException("Not authenticated");
+        }
+        return (User) authentication.getPrincipal();
+    }
+
+    /**
+     * Generate LoginResponse with subscription check for OWNER role
+     */
+    public LoginResponse generateLoginResponse(User user) {
+        String token = jwtUtils.generateToken(user.getUsername());
+
+        // Check subscription for OWNER role
+        if ("OWNER".equalsIgnoreCase(user.getRole().getName())) {
+            SubscriptionAccessDecision decision = subscriptionService.checkAccess(user.getUserId());
+
+            return LoginResponse.builder()
+                    .token(token)
+                    .subscriptionStatus(decision.result().name())
+                    .paymentRequired(decision.result() != SubscriptionAccessResult.SUSPENDED && !decision.allowed())
+                    .build();
+        }
+
+        // Non-OWNER users
+        return LoginResponse.builder()
+                .token(token)
+                .subscriptionStatus(null)
+                .paymentRequired(false)
+                .build();
+    }
+
 }

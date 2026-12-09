@@ -1,9 +1,7 @@
 package com.krunity.HostelManagment.controller;
 
 import com.krunity.HostelManagment.dto.OwnerDashboardDto;
-import com.krunity.HostelManagment.model.User;
 import com.krunity.HostelManagment.service.OwnerDashboardService;
-import com.krunity.HostelManagment.util.ApplicationContext;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -33,8 +31,7 @@ public class OwnerDashboardController {
             @RequestParam(required = false) UUID hostelId,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
-        User owner = ApplicationContext.getUser();
-        OwnerDashboardDto summary = ownerDashboardService.getSummary(owner, hostelId, from, to);
+        OwnerDashboardDto summary = ownerDashboardService.getSummary(hostelId, from, to,null);
         return ResponseEntity.ok(Map.of("success", true, "data", summary, "timestamp", Instant.now()));
     }
 }

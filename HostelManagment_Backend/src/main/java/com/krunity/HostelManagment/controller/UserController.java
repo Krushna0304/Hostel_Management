@@ -2,20 +2,19 @@ package com.krunity.HostelManagment.controller;
 
 import com.krunity.HostelManagment.dto.CreateUserRequest;
 import com.krunity.HostelManagment.dto.LoginRequest;
-import com.krunity.HostelManagment.dto.LoginResponse;
 import com.krunity.HostelManagment.dto.UpdateProfileRequest;
 import com.krunity.HostelManagment.dto.UserResponse;
-import com.krunity.HostelManagment.exception.AlreadyExistException;
-import com.krunity.HostelManagment.exception.NotFoundException;
 import com.krunity.HostelManagment.service.UserService;
 import com.krunity.HostelManagment.service.SecurityAuditService;
 import jakarta.validation.Valid;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
-import java.util.Map;
 
 @RestController
 @RequestMapping("/users")
@@ -35,69 +34,49 @@ public class UserController {
     @PostMapping
     public ResponseEntity<?> createUser(@RequestBody @Valid CreateUserRequest createUserRequest) {
             userService.createUser(createUserRequest);
-            return ResponseEntity.status(201).build();
+            return ResponseEntity.status(HttpStatus.CREATED).build();
     }
 
     @PostMapping("/login")
-    public ResponseEntity<?> login(@RequestBody @Valid LoginRequest loginRequest, HttpServletRequest request) {
-        Object response;
-        try {
-            response = userService.loginUser(loginRequest);
-            securityAuditService.recordLogin(loginRequest.getUsername(), true, request);
-            return ResponseEntity.status(200).body(response);
+    public ResponseEntity<?> login(@RequestBody @Valid LoginRequest request, HttpServletRequest httpRequest) {
+        try{
+            var response = userService.loginUser(request);
+            securityAuditService.recordLogin(request.getUsername(), true, httpRequest);
+            return ResponseEntity.ok(response);
         } catch (RuntimeException exception) {
-            securityAuditService.recordLogin(loginRequest.getUsername(), false, request);
+            securityAuditService.recordLogin(request.getUsername(), false, httpRequest);
             throw exception;
         }
     }
 
     //Get User
     @GetMapping("/{username}")
-    @PreAuthorize("authentication.principal.username == #username or hasRole('ADMIN')")
-    public ResponseEntity<UserResponse> getUser(@PathVariable String username) {
-        try{
-            UserResponse userResponse = userService.getUser(username);
-            return ResponseEntity.status(200).body(userResponse);
-        }catch(Exception ex){
-            return ResponseEntity.status(500).build();
-        }
+    @PreAuthorize("authentication.principal.username == #username or hasAnyRole('ADMIN', 'OWNER')")
+    public ResponseEntity<UserResponse> getUser(@PathVariable @NotBlank @Size(min = 2, max = 100) String username) {
+            return ResponseEntity.ok(userService.getUser(username));
     }
-
 
     //Get user by username and role
     @GetMapping("/{username}/role/{roleName}")
-    @PreAuthorize("authentication.principal.username == #username or hasRole('ADMIN')")
-    public ResponseEntity<UserResponse> getUserBy(@PathVariable String username,@PathVariable String roleName) {
-            UserResponse userResponse = userService.getUser(username,roleName);
-            return ResponseEntity.status(200).body(userResponse);
+    @PreAuthorize("authentication.principal.username == #username or hasAnyRole('ADMIN', 'OWNER')")
+    public ResponseEntity<UserResponse> getUserBy(@PathVariable @NotBlank @Size(min = 2, max = 100) String username,@PathVariable @NotBlank @Size(min = 2, max = 100) String roleName) {
+            return ResponseEntity.ok(userService.getUser(username,roleName));
     }
 
     @DeleteMapping("/{username}")
     @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<UserResponse> deleteUser(@PathVariable String username) {
-        try{
+    public ResponseEntity<?> deleteUser(@PathVariable @NotBlank @Size(min = 2, max = 100) String username) {
             userService.deleteUser(username);
             return ResponseEntity.noContent().build();
-        }catch(Exception ex){
-            return ResponseEntity.status(500).build();
-        }
     }
 
     // Update profile (displayName, phoneNumber, optional password)
     @PatchMapping("/{username}/profile")
     @PreAuthorize("authentication.principal.username == #username or hasRole('ADMIN')")
     public ResponseEntity<?> updateProfile(
-            @PathVariable String username,
+            @PathVariable @NotBlank @Size(min = 2, max = 100) String username,
             @RequestBody @Valid UpdateProfileRequest request) {
-        try {
             UserResponse userResponse = userService.updateProfile(username, request);
             return ResponseEntity.ok(userResponse);
-        } catch (NotFoundException e) {
-            return ResponseEntity.status(404).body(Map.of("message", e.getMessage()));
-        } catch (AlreadyExistException e) {
-            return ResponseEntity.status(409).body(Map.of("message", e.getMessage()));
-        } catch (Exception e) {
-            return ResponseEntity.status(500).body(Map.of("message", "Failed to update profile: " + e.getMessage()));
-        }
     }
 }

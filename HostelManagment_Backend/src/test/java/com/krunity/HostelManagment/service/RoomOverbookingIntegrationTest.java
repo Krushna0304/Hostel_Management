@@ -1,10 +1,13 @@
 package com.krunity.HostelManagment.service;
 
+import com.krunity.HostelManagment.dto.RoomAllocationAvailabilityResponse;
+import com.krunity.HostelManagment.dto.RoomAllocationRoomResponse;
 import com.krunity.HostelManagment.enums.RoomAllotmentStatus;
 import com.krunity.HostelManagment.model.*;
 import com.krunity.HostelManagment.repository.RoomAllotmentRepository;
 import com.krunity.HostelManagment.repository.RoomOverbookingLogRepository;
 import com.krunity.HostelManagment.repository.RoomRepository;
+import com.krunity.HostelManagment.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -40,6 +43,9 @@ class RoomOverbookingIntegrationTest {
     @Mock
     private RoomOverbookingLogRepository overbookingLogRepository;
 
+    @Mock
+    private UserRepository userRepository;
+
     @InjectMocks
     private RoomOverbookingManager roomOverbookingManager;
 
@@ -70,6 +76,7 @@ class RoomOverbookingIntegrationTest {
     @Test
     void testRoomAllocation_SucceedsWhenBedsAvailable() {
         // Given - 5 of 10 beds occupied
+        when(userRepository.findById(testTenant.getUserId())).thenReturn(Optional.of(testTenant));
         when(roomRepository.findById(roomId)).thenReturn(Optional.of(testRoom));
         when(roomAllotmentRepository.findActiveAllotmentsByRoom(eq(testRoom), anyList()))
                 .thenReturn(createMockAllotments(5, RoomAllotmentStatus.ACTIVE));
@@ -80,7 +87,7 @@ class RoomOverbookingIntegrationTest {
 
         // When
         RoomOverbookingManager.RoomAllocationResult result =
-                roomOverbookingManager.allocateRoom(roomId, "agreement-new-001", testTenant);
+                roomOverbookingManager.allocateRoom(roomId, "agreement-new-001", testTenant.getUserId());
 
         // Then
         assertTrue(result.isSuccessful());
@@ -137,6 +144,7 @@ class RoomOverbookingIntegrationTest {
     @Test
     void testOverbookingDetection_AllocationStillAllowed_ForFirstComeFirstServed() {
         // Given - Already overbooked (system allows overbooking but tracks it)
+        when(userRepository.findById(testTenant.getUserId())).thenReturn(Optional.of(testTenant));
         when(roomRepository.findById(roomId)).thenReturn(Optional.of(testRoom));
         when(roomAllotmentRepository.findActiveAllotmentsByRoom(eq(testRoom), anyList()))
                 .thenReturn(createMockAllotments(12, RoomAllotmentStatus.ACTIVE));
@@ -147,7 +155,7 @@ class RoomOverbookingIntegrationTest {
 
         // When
         RoomOverbookingManager.RoomAllocationResult result =
-                roomOverbookingManager.allocateRoom(roomId, "agreement-overbook-001", testTenant);
+                roomOverbookingManager.allocateRoom(roomId, "agreement-overbook-001", testTenant.getUserId());
 
         // Then - System records overbooking but still processes (first-come-first-served)
         assertTrue(result.isSuccessful());
@@ -161,11 +169,12 @@ class RoomOverbookingIntegrationTest {
     @Test
     void testAllocationFails_RoomNotFound() {
         // Given
+        when(userRepository.findById(testTenant.getUserId())).thenReturn(Optional.of(testTenant));
         when(roomRepository.findById(roomId)).thenReturn(Optional.empty());
 
         // When
         RoomOverbookingManager.RoomAllocationResult result =
-                roomOverbookingManager.allocateRoom(roomId, "agreement-001", testTenant);
+                roomOverbookingManager.allocateRoom(roomId, "agreement-001", testTenant.getUserId());
 
         // Then
         assertFalse(result.isSuccessful());
@@ -226,17 +235,17 @@ class RoomOverbookingIntegrationTest {
                 .thenReturn(createMockAllotments(2, RoomAllotmentStatus.ALLOTMENT_ACTION_PENDING));
 
         // When
-        Map<String, Object> display = roomOverbookingManager.getRoomAvailabilityDisplay(roomId);
+        RoomAllocationAvailabilityResponse display = roomOverbookingManager.getRoomAvailabilityDisplay(roomId);
 
         // Then
         assertNotNull(display);
-        assertEquals(roomId, display.get("roomId"));
-        assertEquals("D-404", display.get("roomNumber"));
-        assertEquals(10, display.get("totalBedCapacity"));
-        assertEquals(6, display.get("currentOccupancy"));
-        assertEquals(2, display.get("tenantActionPendingCount"));
-        assertEquals(4, display.get("actualAvailableBeds")); // 10 - 6 = 4
-        assertEquals(false, display.get("overbookingDetected"));
+        assertEquals(roomId, display.getRoomId());
+        assertEquals("D-404", display.getRoomNumber());
+        assertEquals(10, display.getTotalBedCapacity());
+        assertEquals(6, display.getCurrentOccupancy());
+        assertEquals(2, display.getTenantActionPendingCount());
+        assertEquals(4, display.getActualAvailableBeds()); // 10 - 6 = 4
+        assertEquals(false, display.getOverbookingDetected());
     }
 
     // ─── Concurrent Allocation Safety Tests ───────────────────────────────────
@@ -248,6 +257,7 @@ class RoomOverbookingIntegrationTest {
         AtomicInteger successCount = new AtomicInteger(0);
         AtomicInteger allocationOrder = new AtomicInteger(0);
 
+        when(userRepository.findById(testTenant.getUserId())).thenReturn(Optional.of(testTenant));
         when(roomRepository.findById(roomId)).thenReturn(Optional.of(testRoom));
         when(roomAllotmentRepository.findActiveAllotmentsByRoom(eq(testRoom), anyList()))
                 .thenReturn(createMockAllotments(5, RoomAllotmentStatus.ACTIVE));
@@ -271,7 +281,7 @@ class RoomOverbookingIntegrationTest {
             executor.submit(() -> {
                 try {
                     RoomOverbookingManager.RoomAllocationResult result =
-                            roomOverbookingManager.allocateRoom(roomId, agreementId, testTenant);
+                            roomOverbookingManager.allocateRoom(roomId, agreementId, testTenant.getUserId());
                     results.add(result);
                     if (result.isSuccessful()) {
                         successCount.incrementAndGet();
@@ -322,13 +332,13 @@ class RoomOverbookingIntegrationTest {
                 .thenReturn(createMockAllotmentsForRoom(room3, 2, RoomAllotmentStatus.ALLOTMENT_ACTION_PENDING));
 
         // When
-        List<Map<String, Object>> sorted = roomOverbookingManager.getRoomsSortedByPendingActions(hostelId);
+        List<RoomAllocationRoomResponse> sorted = roomOverbookingManager.getRoomsSortedByPendingActions(hostelId);
 
         // Then - Sorted ascending by pending count: 1 (room2), 2 (room3), 4 (room1)
         assertEquals(3, sorted.size());
-        assertEquals("E-102", sorted.get(0).get("roomNumber")); // 1 pending
-        assertEquals("E-103", sorted.get(1).get("roomNumber")); // 2 pending
-        assertEquals("E-101", sorted.get(2).get("roomNumber")); // 4 pending
+        assertEquals("E-102", sorted.get(0).getRoomNumber()); // 1 pending
+        assertEquals("E-103", sorted.get(1).getRoomNumber()); // 2 pending
+        assertEquals("E-101", sorted.get(2).getRoomNumber()); // 4 pending
     }
 
     // ─── Helper Methods ────────────────────────────────────────────────────────

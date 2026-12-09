@@ -10,6 +10,7 @@ import com.krunity.HostelManagment.exception.ConflictException;
 import com.krunity.HostelManagment.exception.NotFoundException;
 import com.krunity.HostelManagment.model.*;
 import com.krunity.HostelManagment.repository.*;
+import com.krunity.HostelManagment.util.ApplicationContext;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -30,37 +31,47 @@ import java.util.stream.Collectors;
 @Service
 public class ElectricityBillService {
 
-    @Autowired
-    private ElectricityAccountRepository accountRepository;
+    private final ElectricityAccountRepository accountRepository;
+    private final ElectricityBillRepository billRepository;
+    private final ElectricityPaymentRepository paymentRepository;
+    private final RoomRepository roomRepository;
+    private final RoomAllotmentRepository roomAllotmentRepository;
+    private final TransactionRepository transactionRepository;
+    private final UserRepository userRepository;
 
-    @Autowired
-    private ElectricityBillRepository billRepository;
+    private final CashPaymentOtpService cashPaymentOtpService;
+    private final UserService userService;
 
-    @Autowired
-    private ElectricityPaymentRepository paymentRepository;
-
-    @Autowired
-    private RoomRepository roomRepository;
-
-    @Autowired
-    private RoomAllotmentRepository roomAllotmentRepository;
-
-    // A tenant is billed for a month only if they have been allotted the room for
-    // at least this many days as of the bill creation date.
+    // A tenant is billed for a month only if they have been allotted
+// the room for at least this many days as of the bill creation date.
     private static final long MIN_OCCUPANCY_DAYS = 0;
 
-    @Autowired
-    private CashPaymentOtpService cashPaymentOtpService;
+    public ElectricityBillService(
+            UserService userService,
+            ElectricityAccountRepository accountRepository,
+            ElectricityBillRepository billRepository,
+            ElectricityPaymentRepository paymentRepository,
+            RoomRepository roomRepository,
+            RoomAllotmentRepository roomAllotmentRepository,
+            CashPaymentOtpService cashPaymentOtpService,
+            TransactionRepository transactionRepository,
+            UserRepository userRepository) {
 
-    @Autowired
-    private TransactionRepository transactionRepository;
-
-    @Autowired
-    private UserRepository userRepository;
+        this.userService = userService;
+        this.accountRepository = accountRepository;
+        this.billRepository = billRepository;
+        this.paymentRepository = paymentRepository;
+        this.roomRepository = roomRepository;
+        this.roomAllotmentRepository = roomAllotmentRepository;
+        this.cashPaymentOtpService = cashPaymentOtpService;
+        this.transactionRepository = transactionRepository;
+        this.userRepository = userRepository;
+    }
 
     // Electricity Account Management
     @Transactional
-    public ElectricityAccountDto createElectricityAccount(CreateElectricityAccountRequest request, UUID ownerId) {
+    public ElectricityAccountDto createElectricityAccount(CreateElectricityAccountRequest request) {
+        UUID ownerId = userService.getLoggedInUserId();
         log.info("Creating electricity account for room: {} by owner: {}", request.getRoomId(), ownerId);
 
         // Validate room exists and belongs to owner
@@ -94,7 +105,8 @@ public class ElectricityBillService {
     }
 
     @Transactional(readOnly = true)
-    public List<ElectricityAccountDto> getOwnerAccounts(UUID ownerId) {
+    public List<ElectricityAccountDto> getOwnerAccounts() {
+        UUID ownerId = userService.getLoggedInUserId();
         List<ElectricityAccount> accounts = accountRepository.findByOwnerIdWithRoomDetails(ownerId);
         return accounts.stream()
                 .map(account -> mapToAccountDto(account, account.getRoom()))
@@ -103,7 +115,8 @@ public class ElectricityBillService {
 
     @Transactional
     public ElectricityAccountDto updateElectricityAccount(
-            UUID accountId, CreateElectricityAccountRequest request, UUID ownerId) {
+            UUID accountId, CreateElectricityAccountRequest request) {
+        UUID ownerId = userService.getLoggedInUserId();
         ElectricityAccount account = accountRepository.findById(accountId)
                 .orElseThrow(() -> new NotFoundException("Electricity account not found"));
 
@@ -130,7 +143,8 @@ public class ElectricityBillService {
 
     // Electricity Bill Management
     @Transactional
-    public List<ElectricityBillDto> createElectricityBills(CreateElectricityBillsRequest request, UUID ownerId) {
+    public List<ElectricityBillDto> createElectricityBills(CreateElectricityBillsRequest request) {
+        UUID ownerId = userService.getLoggedInUserId();
         log.info("Creating electricity bills for month: {}/{} by owner: {}", request.getBillMonth(), request.getBillYear(), ownerId);
 
         List<ElectricityBill> createdBills = new ArrayList<>();
@@ -179,7 +193,8 @@ public class ElectricityBillService {
     }
 
     @Transactional(readOnly = true)
-    public List<ElectricityBillDto> getOwnerBills(UUID ownerId) {
+    public List<ElectricityBillDto> getOwnerBills() {
+        UUID ownerId = userService.getLoggedInUserId();
         List<ElectricityBill> bills = billRepository.findByOwnerIdWithAccountAndRoomDetails(ownerId);
         return bills.stream()
                 .map(this::mapToBillDto)
@@ -187,7 +202,9 @@ public class ElectricityBillService {
     }
 
     @Transactional(readOnly = true)
-    public List<ElectricityBillDto> getTenantBills(UUID tenantId) {
+    public List<ElectricityBillDto> getTenantBills() {
+        UUID tenantId = userService.getLoggedInUserId();
+
         // A tenant sees one entry per share they own; amounts reflect their share.
         List<ElectricityPayment> shares = paymentRepository.findByTenantIdWithBillDetails(tenantId);
         return shares.stream()
@@ -196,7 +213,9 @@ public class ElectricityBillService {
     }
 
     @Transactional(readOnly = true)
-    public ElectricityBillDto getBillDetails(UUID billId, UUID userId) {
+    public ElectricityBillDto getBillDetails(UUID billId) {
+        UUID userId = userService.getLoggedInUserId();
+
         ElectricityBill bill = billRepository.findById(billId)
                 .orElseThrow(() -> new NotFoundException("Bill not found"));
 
@@ -234,7 +253,9 @@ public class ElectricityBillService {
 
     // Payment Management
     @Transactional
-    public ElectricityPaymentDto recordPayment(ElectricityPaymentRequest request, UUID tenantId) {
+    public ElectricityPaymentDto recordPayment(ElectricityPaymentRequest request) {
+
+        UUID tenantId = userService.getLoggedInUserId();
         log.info("Recording electricity payment for bill: {} by tenant: {}", request.getBillId(), tenantId);
 
         ElectricityBill bill = billRepository.findById(request.getBillId())
@@ -298,7 +319,8 @@ public class ElectricityBillService {
      * row per bill, so the tenant can pay every bill (pay-all) with the same OTP.
      */
     @Transactional
-    public String sendPayAllOtp(UUID tenantId) {
+    public String sendPayAllOtp() {
+        UUID tenantId = userService.getLoggedInUserId();
         List<ElectricityPayment> pendingShares = paymentRepository.findByTenantIdWithBillDetails(tenantId).stream()
                 .filter(s -> s.getStatus() != PaymentStatus.COMPLETED)
                 .collect(Collectors.toList());
@@ -326,7 +348,9 @@ public class ElectricityBillService {
      * for the owner Collections dashboard.
      */
     @Transactional(readOnly = true)
-    public List<ElectricityCollectionRowDto> getOwnerCollectionSummary(UUID ownerId) {
+    public List<ElectricityCollectionRowDto> getOwnerCollectionSummary() {
+
+        UUID ownerId = userService.getLoggedInUserId();
         LocalDateTime now = LocalDateTime.now();
         List<ElectricityPayment> shares = paymentRepository.findByOwnerIdWithDetails(ownerId);
 
@@ -379,7 +403,8 @@ public class ElectricityBillService {
 
     /** Electricity payment history (all shares) for one tenant, owner view. */
     @Transactional(readOnly = true)
-    public List<ElectricityPaymentDto> getTenantElectricityHistory(UUID ownerId, UUID tenantId) {
+    public List<ElectricityPaymentDto> getTenantElectricityHistory(UUID tenantId) {
+        UUID ownerId = userService.getLoggedInUserId();
         return paymentRepository.findByOwnerIdAndTenantIdWithDetails(ownerId, tenantId).stream()
                 .map(this::mapToPaymentDtoWithBill)
                 .collect(Collectors.toList());
@@ -390,7 +415,9 @@ public class ElectricityBillService {
      * for a tenant across the owner's bills. Returns the number of shares collected.
      */
     @Transactional
-    public int collectTenantDues(UUID ownerId, UUID tenantId) {
+    public int collectTenantDues(UUID tenantId) {
+
+        UUID ownerId = userService.getLoggedInUserId();
         List<ElectricityPayment> shares = paymentRepository
                 .findByOwnerIdAndTenantIdWithDetails(ownerId, tenantId);
 
@@ -600,4 +627,63 @@ public class ElectricityBillService {
                 .confirmedAt(LocalDateTime.now())
                 .build());
     }
+
+    public ElectricityBill getElectricityBillById(UUID billId) {
+        return billRepository.findById(billId)
+                .orElseThrow(() -> new NotFoundException("Electricity bill not found"));
+    }
+
+    public BigDecimal calculateOutstandingElectricityBills(Agreement agreement, LocalDate settlementDate) {
+        if (agreement.getRoomId() == null) {
+            return BigDecimal.ZERO;
+        }
+
+        return paymentRepository.findByTenantIdWithBillDetails(agreement.getUserId()).stream()
+                .filter(payment -> payment.getStatus() != PaymentStatus.COMPLETED)
+                .filter(payment -> payment.getElectricityBill() != null)
+                .filter(payment -> agreement.getRoomId().equals(payment.getElectricityBill().getRoomId()))
+                .map(ElectricityPayment::getAmount)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+
+
+    public void finalizeElectricityPaymentsOnSettlement(Agreement agreement, LocalDate settlementDate) {
+        if (agreement.getRoomId() == null) return;
+
+        List<ElectricityPayment> payments =
+                paymentRepository.findByTenantIdWithBillDetails(agreement.getUserId());
+
+        List<ElectricityPayment> toUpdate = new ArrayList<>();
+        for (ElectricityPayment payment : payments) {
+            // Already paid or already cancelled – skip
+            if (payment.getStatus() == PaymentStatus.COMPLETED
+                    || payment.getStatus() == PaymentStatus.CANCELLED) {
+                continue;
+            }
+
+            ElectricityBill bill = payment.getElectricityBill();
+            if (bill == null) continue;
+
+            // Only touch bills for this tenant's room (mirrors calculateOutstandingElectricityBills)
+            if (!agreement.getRoomId().equals(bill.getRoomId())) continue;
+
+            // Mark cancelled – absorbed into settlement (whether before or after settlementDate)
+            payment.setStatus(PaymentStatus.CANCELLED);
+            toUpdate.add(payment);
+            log.debug("ElectricityPayment (id={}, bill={}/{}) cancelled on settlement",
+                    payment.getPaymentId(), bill.getBillMonth(), bill.getBillYear());
+        }
+
+        if (!toUpdate.isEmpty()) {
+            paymentRepository.saveAll(toUpdate);
+            log.info("Finalised {} electricity payment(s) for agreement {}",
+                    toUpdate.size(), agreement.getId());
+        }
+    }
+
+    public List<ElectricityPayment> findByTenantIdWithBillDetails(UUID tenantId) {
+        return paymentRepository.findByTenantIdWithBillDetails(tenantId);
+    }
+
+
 }

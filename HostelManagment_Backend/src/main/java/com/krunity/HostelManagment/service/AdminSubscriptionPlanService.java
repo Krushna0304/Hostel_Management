@@ -10,7 +10,6 @@ import com.krunity.HostelManagment.model.SubscriptionPlan;
 import com.krunity.HostelManagment.model.SubscriptionPlanVersion;
 import com.krunity.HostelManagment.model.SubscriptionVersionFeature;
 import com.krunity.HostelManagment.repository.AdminSubscriptionPlanRepository;
-import com.krunity.HostelManagment.repository.FeatureMasterRepository;
 import com.krunity.HostelManagment.repository.SubscriptionPlanVersionRepository;
 import com.krunity.HostelManagment.repository.SubscriptionVersionFeatureRepository;
 import lombok.extern.slf4j.Slf4j;
@@ -30,18 +29,18 @@ public class AdminSubscriptionPlanService {
     private final AdminSubscriptionPlanRepository planRepository;
     private final SubscriptionPlanVersionRepository versionRepository;
     private final SubscriptionVersionFeatureRepository featureRepository;
-    private final FeatureMasterRepository featureMasterRepository;
+    private final FeatureMasterService featureMasterService;
 
     public AdminSubscriptionPlanService(
             AdminSubscriptionPlanRepository planRepository,
             SubscriptionPlanVersionRepository versionRepository,
             SubscriptionVersionFeatureRepository featureRepository,
-            FeatureMasterRepository featureMasterRepository
+            FeatureMasterService featureMasterService
     ) {
         this.planRepository = planRepository;
         this.versionRepository = versionRepository;
         this.featureRepository = featureRepository;
-        this.featureMasterRepository = featureMasterRepository;
+        this.featureMasterService = featureMasterService;
     }
 
     @Transactional(readOnly = true)
@@ -622,8 +621,7 @@ public class AdminSubscriptionPlanService {
                 .map(request -> UUID.fromString(request.getFeatureMasterId()))
                 .toList();
 
-        Map<UUID, FeatureMaster> featureMasterMap = featureMasterRepository
-                .findByFeatureMasterIdIn(ids)
+        Map<UUID, FeatureMaster> featureMasterMap = featureMasterService.getByFeatureMasterIdIn(ids)
                 .stream()
                 .collect(Collectors.toMap(FeatureMaster::getFeatureMasterId, fm -> fm));
 
@@ -895,9 +893,7 @@ public class AdminSubscriptionPlanService {
         if (featureMaster == null && feature.getFeatureCode() != null) {
             // Older database rows may have a missing feature_master_id while
             // retaining the feature snapshot. Recover the link by its unique code.
-            featureMaster = featureMasterRepository
-                    .findByFeatureCode(feature.getFeatureCode())
-                    .orElse(null);
+            featureMaster = featureMasterService.getFeatureByCodeWithNull(feature.getFeatureCode());
         }
 
         if (featureMaster == null) {
@@ -1227,5 +1223,14 @@ public class AdminSubscriptionPlanService {
                 2,
                 java.math.RoundingMode.HALF_UP
         );
+    }
+
+    public  SubscriptionPlan getDefaultSubscriptionPlan(){
+        return planRepository.findByIsDefaultPlanTrue()
+                .orElseThrow(() -> new NotFoundException("No default subscription plan configured"));
+    }
+
+    public List<SubscriptionPlan> getActiveSubscriptionPlans(){
+        return planRepository.findByIsActive(true);
     }
 }

@@ -40,6 +40,7 @@ const AdminSupport = lazy(() => import('./pages/Admin/Support'))
 const AdminRevenuePayments = lazy(() => import('./pages/Admin/RevenuePayments'))
 const AdminAuditSecurity = lazy(() => import('./pages/Admin/AuditSecurity'))
 const AdminNotifications = lazy(() => import('./pages/Admin/Notifications'))
+const AdminNotificationManagement = lazy(() => import('./pages/Admin/NotificationManagement'))
 
 // Owner imports
 const OwnerDashboard = lazy(() => import('./pages/Owner/Dashboard'))
@@ -120,6 +121,7 @@ function App() {
               <Route path="agreements" element={<AdminAgreements />} />
               <Route path="support" element={<AdminSupport />} />
               <Route path="notifications" element={<AdminNotifications />} />
+              <Route path="notification-management" element={<AdminNotificationManagement />} />
               <Route path="reports" element={<AdminReports/>} />
               <Route path="revenue-payments" element={<AdminRevenuePayments />} />
               <Route path="audit" element={<AdminAuditSecurity />} />

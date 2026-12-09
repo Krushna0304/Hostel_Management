@@ -6,7 +6,6 @@ import com.krunity.HostelManagment.service.InstallmentDistributionService;
 import com.krunity.HostelManagment.service.PaymentCalculationService;
 import com.krunity.HostelManagment.service.RoomAgreementPlanService;
 import jakarta.validation.Valid;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -16,17 +15,20 @@ import java.util.List;
 @RequestMapping("/api/plans")
 public class PlanController {
 
-    @Autowired
-    private RoomAgreementPlanService planService;
-    
-    @Autowired
-    private PaymentCalculationService paymentCalculationService;
-    
-    @Autowired
-    private EnhancedBillingCalculationService enhancedBillingCalculationService;
-    
-    @Autowired
-    private InstallmentDistributionService installmentDistributionService;
+    public final RoomAgreementPlanService planService;
+    public final PaymentCalculationService paymentCalculationService;
+    public final EnhancedBillingCalculationService enhancedBillingCalculationService;
+    public final InstallmentDistributionService installmentDistributionService;
+
+    public PlanController(RoomAgreementPlanService planService,
+                          PaymentCalculationService paymentCalculationService,
+                          EnhancedBillingCalculationService enhancedBillingCalculationService,
+                          InstallmentDistributionService installmentDistributionService) {
+        this.planService = planService;
+        this.paymentCalculationService = paymentCalculationService;
+        this.enhancedBillingCalculationService = enhancedBillingCalculationService;
+        this.installmentDistributionService = installmentDistributionService;
+    }
 
     /** GET /api/plans/active — returns global + owner's own plans, optionally filtered by planType */
     @GetMapping("/active")

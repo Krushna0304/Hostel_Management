@@ -53,7 +53,7 @@ class ExtensionWorkflowIntegrationTest {
     private SettlementTransactionCalculator settlementCalculator;
 
     @Mock
-    private NotificationService notificationService;
+    private NotificationManagementService notificationManagementService;
 
     @Mock
     private RoomAgreementPlanService roomAgreementPlanService;
@@ -169,7 +169,8 @@ class ExtensionWorkflowIntegrationTest {
         assertNotNull(approvedRequest);
         assertEquals(ExtendAllotmentStatus.APPROVED_PENDING_PAYMENT, approvedRequest.getStatus());
         assertNotNull(approvedRequest.getNewAgreementId());
-        verify(notificationService, atLeastOnce()).sendNotification(eq(tenant), any(), any(), any(), any());
+        verify(notificationManagementService, atLeastOnce()).enqueueEnabledChannels(
+                anyString(), eq(tenant.getPhoneNumber()), anyMap(), anyString());
     }
 
     @Test
@@ -210,7 +211,7 @@ class ExtensionWorkflowIntegrationTest {
         // Then
         verify(agreementService).createAgreement(argThat(agreement ->
                 agreement.getStatus() == com.krunity.HostelManagment.enums.AgreementStatus.DRAFT &&
-                agreement.getType() == com.krunity.HostelManagment.enums.AgreementType.ROOM));
+                agreement.getType() == com.krunity.HostelManagment.enums.AgreementType.PG_ROOM));
         assertEquals("new-draft-agreement-789", result.getNewAgreementId());
     }
 
