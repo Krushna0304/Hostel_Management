@@ -31,7 +31,7 @@ public class JwtFilter extends OncePerRequestFilter {
 
         String authHeader = req.getHeader("Authorization");
         if (authHeader == null || !authHeader.startsWith("Bearer ")) {
-            filterChain.doFilter(request, response);
+            chain.doFilter(request, response);
             return;
         }
                 
