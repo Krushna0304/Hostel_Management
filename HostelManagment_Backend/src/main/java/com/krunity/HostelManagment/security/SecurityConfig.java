@@ -81,6 +81,7 @@ public class SecurityConfig {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         // Self-service signup and login are public; all account records and changes require authentication.
+                         .requestMatchers(HttpMethod.GET,"/","/error","/actuator/health").permitAll()
                         .requestMatchers(HttpMethod.POST, "/users", "/users/login").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/subscriptions/plans", "/api/subscriptions/plans/*/versions").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/subscriptions/register").permitAll()
