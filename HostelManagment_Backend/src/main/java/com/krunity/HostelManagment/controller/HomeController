@@ -1,0 +1,10 @@
+@RestController
+public class HomeController {
+
+    @GetMapping("/")
+    public ResponseEntity<String> home() {
+        return ResponseEntity.ok(
+            "Hostel Management API is running successfully!"
+        );
+    }
+}
