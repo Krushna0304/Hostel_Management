@@ -8,7 +8,11 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
+import java.util.Map;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -16,6 +20,8 @@ import java.util.Map;
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
+
+    
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<Map<String, String>> handleValidationErrors(
             MethodArgumentNotValidException ex) {
@@ -31,6 +37,18 @@ public class GlobalExceptionHandler {
         log.warn("Validation failed: {}", errors);
         return new ResponseEntity<>(errors, HttpStatus.BAD_REQUEST);
     }
+    @ExceptionHandler(NoResourceFoundException.class)
+public ResponseEntity<Map<String, Object>> handleNoResourceFound(
+        NoResourceFoundException ex) {
+
+    return ResponseEntity.status(HttpStatus.NOT_FOUND).body(
+            Map.of(
+                    "status", 404,
+                    "error", "Not Found",
+                    "message", "The requested resource was not found."
+            )
+    );
+}
 
     @ExceptionHandler(ValidationException.class)
     public ResponseEntity<Map<String, String>> handleCustomValidationException(
