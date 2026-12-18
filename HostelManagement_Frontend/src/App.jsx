@@ -203,7 +203,7 @@ function App() {
                       to={userRole === 'ADMIN' ? '/admin/dashboard' : userRole === 'TENANT' ? '/tenant-portal/dashboard' : '/owner/dashboard'} 
                       replace 
                     />
-                  : <Navigate to="/login" replace />
+                  : <Landing />
               }
             />
             <Route path="*" element={<Navigate to="/" replace />} />
