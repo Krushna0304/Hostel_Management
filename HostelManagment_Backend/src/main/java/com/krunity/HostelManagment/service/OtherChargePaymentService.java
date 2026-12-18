@@ -25,7 +25,6 @@ import java.util.*;
 public class OtherChargePaymentService {
 
     private final CashPaymentOtpService cashPaymentOtpService;
-    private final OtherChargeService otherChargeService;
 
     private final OtherChargeRepository otherChargeRepository;
     private final OtherChargeInstallmentRepository installmentRepository;
@@ -534,8 +533,9 @@ public class OtherChargePaymentService {
     }
     public String payOtherCharge(OtherChargePaymentRequest request,UUID tenantId,UUID chargeId)
     {
-        OtherChargeResponse charge = otherChargeService.getChargeByIdForTenant(chargeId, tenantId);
-        UUID ownerId = charge.getOwnerId(); // Assuming this field exists in the response
+        OtherCharge charge = otherChargeRepository.findByChargeIdAndTenant_UserId(chargeId, tenantId)
+                .orElseThrow(() -> new NotFoundException("Other charge not found."));
+        UUID ownerId = charge.getOwner().getUserId();
 
         // Validate OTP for cash payments
         if (PaymentMode.CASH.equals(request.paymentMode())) {

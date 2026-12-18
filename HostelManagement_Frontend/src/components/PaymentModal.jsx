@@ -31,7 +31,7 @@ export default function PaymentModal({
       setError('')
       setOtpMessage('')
       
-      const response = await apiClient.post(`/api/cash-payment-otp/send-installment/${scheduleId}`)
+      const response = await apiClient.post(`/tenant/cash-payment-otp/send-installment/${scheduleId}`)
       setOtpSent(true)
       setOtpMessage(response.data.message || 'OTP sent to owner successfully')
     } catch (err) {

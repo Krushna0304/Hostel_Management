@@ -9,6 +9,7 @@ import com.krunity.HostelManagment.exception.NotFoundException;
 import com.krunity.HostelManagment.model.*;
 import com.krunity.HostelManagment.Mapper.OtherChargeMapper;
 import com.krunity.HostelManagment.repository.*;
+import com.krunity.HostelManagment.util.UtilClass;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -444,7 +445,7 @@ public class OtherChargeService {
 
 
     public OtherCharge getChargeById(String chargeId) {
-        return otherChargeRepository.findById(UUID.fromString(chargeId))
+        return otherChargeRepository.findById(UtilClass.parseUuid(chargeId,"Charge ID"))
                 .orElseThrow(() -> new NotFoundException("Other charge not found"));
     }
 

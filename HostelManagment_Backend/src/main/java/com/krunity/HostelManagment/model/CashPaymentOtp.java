@@ -35,6 +35,13 @@ public class CashPaymentOtp {
     @Column(name = "owner_phone", nullable = false)
     private String ownerPhone;
 
+    /**
+     * Present for the centralized cash-payment flow. Legacy OTPs intentionally
+     * leave this null and continue to resolve through their PaymentOtp rows.
+     */
+    @Column(name = "payment_intent_id")
+    private UUID paymentIntentId;
+
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;

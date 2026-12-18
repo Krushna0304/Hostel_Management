@@ -50,7 +50,7 @@ export default function OtherChargePaymentModal({ charge, installment, onClose, 
       setOtpMessage('')
       
       // Send OTP for other charge payment
-      const response = await apiClient.post(`/api/cash-payment-otp/send-other-charge/${charge.chargeId}`)
+      const response = await apiClient.post(`/tenant/cash-payment-otp/send-other-charge/${charge.chargeId}`)
       setOtpSent(true)
       setOtpMessage(response.data.message || 'OTP sent to owner successfully')
     } catch (err) {

@@ -3,6 +3,7 @@ package com.krunity.HostelManagment.service;
 import com.krunity.HostelManagment.Mapper.HostelMapper;
 import com.krunity.HostelManagment.util.ApplicationContext;
 
+import com.krunity.HostelManagment.util.UtilClass;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.krunity.HostelManagment.dto.*;
@@ -44,7 +45,7 @@ public class HostelService {
     }
 
     public void deleteHostel(String hostelId) {
-        UUID uuid = UUID.fromString(hostelId);
+        UUID uuid = UtilClass.parseUuid(hostelId,"Hostel ID");
         UUID userId = userService.getLoggedInUserId();
 
         long deletedCount = hostelRepository.deleteByHostelIdAndOwner_UserId(
@@ -59,12 +60,10 @@ public class HostelService {
                 .orElseThrow(() -> new IllegalArgumentException("Hostel not found"));
     }
 
-    public HostelResponse updateHostel(String hostelId,CreateHostelRequest createHostelRequest) {
+    public HostelResponse updateHostel(UUID hostelId,CreateHostelRequest createHostelRequest) {
 
-        UUID uuid = UUID.fromString(hostelId);
         UUID userId = userService.getLoggedInUserId();
-
-        Hostel hostel = hostelRepository.findByHostelIdAndOwner_UserId(uuid,userId);
+        Hostel hostel = hostelRepository.findByHostelIdAndOwner_UserId(hostelId,userId);
         
         if (hostel == null) {
             throw new NotFoundException("Hostel not found or unauthorized");
@@ -84,11 +83,10 @@ public class HostelService {
         return HostelMapper.toDto(hostel);
     }
 
-    public HostelResponse getMyHostelDetails(String hostelId) {
-        UUID uuid = UUID.fromString(hostelId);
+    public HostelResponse getMyHostelDetails(UUID hostelId) {
         UUID userId = userService.getLoggedInUserId();
 
-        Hostel hostel = hostelRepository.findByHostelIdAndOwner_UserId(uuid,userId);
+        Hostel hostel = hostelRepository.findByHostelIdAndOwner_UserId(hostelId,userId);
         if(hostel == null) {
             throw new NotFoundException("Hostel not found");
         }

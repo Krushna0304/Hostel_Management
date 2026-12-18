@@ -6,7 +6,6 @@ import com.krunity.HostelManagment.dto.OwnerRegistrationResponse;
 import com.krunity.HostelManagment.enums.SubscriptionAccessDecision;
 import com.krunity.HostelManagment.enums.SubscriptionAccessResult;
 import com.krunity.HostelManagment.enums.SubscriptionStatus;
-import com.krunity.HostelManagment.enums.SubscriptionTier;
 import com.krunity.HostelManagment.exception.NotFoundException;
 import com.krunity.HostelManagment.exception.AlreadyExistException;
 import com.krunity.HostelManagment.exception.ValidationException;
@@ -16,10 +15,9 @@ import com.krunity.HostelManagment.model.SubscriptionPlanVersion;
 import com.krunity.HostelManagment.model.User;
 import com.krunity.HostelManagment.model.Role;
 import com.krunity.HostelManagment.repository.OwnerSubscriptionRepository;
+import com.krunity.HostelManagment.repository.RoleRepository;
 import com.krunity.HostelManagment.repository.SubscriptionPlanVersionRepository;
 import com.krunity.HostelManagment.repository.UserRepository;
-//import com.krunity.HostelManagment.repository.RoleRepository;
-import lombok.AllArgsConstructor;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -27,7 +25,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
-import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Comparator;
 import java.util.List;
@@ -43,10 +40,10 @@ public class SubscriptionService {
     private final AdminSubscriptionAssignmentService adminSubscriptionAssignmentService;
     private final SubscriptionPlanVersionRepository subscriptionPlanVersionRepository;
     private final UserRepository userRepository;
+    private final RoleRepository roleRepository;
     private final AdminSubscriptionPlanService adminSubscriptionPlanService;
     private final PasswordEncoder passwordEncoder;
-    private final UserService userService;
-    private final CashPaymentOtpService cashPaymentOtpService;
+    private final CashPaymentSettingsService cashPaymentSettingsService;
     private final SubscriptionAuditTrailService auditService;
     private final OwnerSubscriptionEntitlementService entitlementService;
 
@@ -81,43 +78,6 @@ public class SubscriptionService {
 
         return subscriptionRepository.save(subscription);
     }
-
-    @Transactional
-    public OwnerSubscription createSubscriptionForTier(User owner, SubscriptionTier tier) {
-        OwnerSubscription.OwnerSubscriptionBuilder builder = OwnerSubscription.builder()
-                .owner(owner)
-                .startDate(LocalDateTime.now())
-                .isActive(true);
-       
-          
-        return subscriptionRepository.save(builder.build());
-    }
-
-   /**
-     * Upgrade subscription tier
-     */
-    // @Transactional
-    // public SubscriptionResponse upgradeSubscription(UUID ownerId, SubscriptionTier newTier) {
-    //     OwnerSubscription subscription = getActiveSubscription(ownerId);
-        
-    //     // Deactivate old subscription
-    //     subscription.setIsActive(false);
-    //     subscriptionRepository.save(subscription);
-
-    //     // Create new subscription with upgraded tier
-    //     OwnerSubscription newSubscription = createSubscriptionForTier(subscription.getOwner(), newTier);
-    //     return toResponse(newSubscription);
-    // }
-
-    // private SubscriptionResponse toResponse(OwnerSubscription subscription) {
-    //     return SubscriptionResponse.builder()
-    //             .subscriptionId(subscription.getOwnerSubscriptionId())
-    //             .startDate(subscription.getStartDate())
-    //             .endDate(subscription.getEndDate())
-    //             .isActive(subscription.getIsActive())
-    //             .build();
-    // }
-
 
 
     public SubscriptionAccessDecision checkAccess(UUID ownerId) {
@@ -293,7 +253,8 @@ public class SubscriptionService {
         BillingCyclePricing.priceFor(version, billingCycle);
 
         // Create user with OWNER role
-        Role ownerRole = userService.getRoleByName("OWNER");
+        Role ownerRole = roleRepository.findByName("OWNER")
+                .orElseThrow(() -> new NotFoundException("Role not found with name: OWNER"));
 
         String hashedPassword = passwordEncoder.encode(request.getPassword());
 
@@ -310,7 +271,7 @@ public class SubscriptionService {
         log.info("Owner user created - userId: {}, username: {}", owner.getUserId(), owner.getUsername());
 
         // Seed defaults for owner
-        cashPaymentOtpService.seedDefaultsForOwner(owner.getUserId());
+        cashPaymentSettingsService.seedDefaultsForOwner(owner.getUserId());
         log.debug("Defaults seeded for owner - userId: {}", owner.getUserId());
 
         // Create subscription from registration
@@ -332,11 +293,10 @@ public class SubscriptionService {
         billingCycle = BillingCyclePricing.normalize(billingCycle);
         BigDecimal selectedPrice = BillingCyclePricing.priceFor(version, billingCycle);
         LocalDateTime now = LocalDateTime.now();
-        LocalDate today = now.toLocalDate();
 
         OwnerSubscription subscription;
         String subscriptionStatus;
-        Boolean paymentRequired;
+        boolean paymentRequired;
         String nextStep;
         String orderId = null;
         String razorpayKey = null;

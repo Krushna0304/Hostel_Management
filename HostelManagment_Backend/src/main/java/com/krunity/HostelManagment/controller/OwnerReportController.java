@@ -15,6 +15,7 @@ import com.krunity.HostelManagment.repository.TenantPaymentPlanRepository;
 import com.krunity.HostelManagment.repository.PaymentRequestScheduleRepository;
 
 import com.krunity.HostelManagment.exception.NotFoundException;
+import com.krunity.HostelManagment.util.UtilClass;
 import jakarta.validation.Valid;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -70,7 +71,7 @@ public class OwnerReportController {
         try {
             UUID tenantUuid;
             try {
-                tenantUuid = UUID.fromString(tenantId);
+                tenantUuid = UtilClass.parseUuid(tenantId,"Tenant ID");
             } catch (IllegalArgumentException e) {
                 return ResponseEntity.badRequest().body("Invalid tenant ID format");
             }
@@ -78,7 +79,7 @@ public class OwnerReportController {
             TenantPaymentPlan plan = planId == null
                     ? paymentPlanRepository.findByTenant_UserIdAndIsActiveTrue(tenantUuid)
                         .orElseThrow(() -> new NotFoundException("No active payment plan found for tenant"))
-                    : paymentPlanRepository.findById(UUID.fromString(planId))
+                    : paymentPlanRepository.findById(UtilClass.parseUuid(planId,"Plan ID"))
                         .filter(candidate -> candidate.getTenant().getUserId().equals(tenantUuid))
                         .orElseThrow(() -> new NotFoundException("Payment plan not found for tenant"));
             com.krunity.HostelManagment.dto.PaymentLedgerResponse ledger =
@@ -103,7 +104,7 @@ public class OwnerReportController {
             // Convert string tenantId to UUID
             UUID tenantUuid;
             try {
-                tenantUuid = UUID.fromString(tenantId);
+                tenantUuid = UtilClass.parseUuid(tenantId,"Tenant ID");
             } catch (IllegalArgumentException e) {
                 log.debug("Invalid tenant ID format: {}", tenantId);
                 return ResponseEntity.badRequest().body("Invalid tenant ID format");
@@ -113,7 +114,7 @@ public class OwnerReportController {
             TenantPaymentPlan plan = planId == null
                     ? paymentPlanRepository.findByTenant_UserIdAndIsActiveTrue(tenantUuid)
                         .orElseThrow(() -> new NotFoundException("No active payment plan found for tenant"))
-                    : paymentPlanRepository.findById(UUID.fromString(planId))
+                    : paymentPlanRepository.findById(UtilClass.parseUuid(planId,"Plan ID"))
                         .filter(candidate -> candidate.getTenant().getUserId().equals(tenantUuid))
                         .orElseThrow(() -> new NotFoundException("Payment plan not found for tenant"));
             
@@ -156,7 +157,7 @@ public class OwnerReportController {
             // Convert string scheduleId to UUID
             UUID scheduleUuid;
             try {
-                scheduleUuid = UUID.fromString(scheduleId);
+                scheduleUuid = UtilClass.parseUuid(scheduleId,"Schedule ID");
             } catch (IllegalArgumentException e) {
                 return ResponseEntity.badRequest().body("Invalid schedule ID format");
             }

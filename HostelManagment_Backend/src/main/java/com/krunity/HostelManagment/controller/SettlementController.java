@@ -1,6 +1,7 @@
 package com.krunity.HostelManagment.controller;
 
 import com.krunity.HostelManagment.dto.*;
+import com.krunity.HostelManagment.model.CashPaymentIntent;
 import com.krunity.HostelManagment.model.Agreement;
 import com.krunity.HostelManagment.model.User;
 import com.krunity.HostelManagment.repository.AgreementRepository;
@@ -107,13 +108,12 @@ public class SettlementController {
     @PostMapping("/{settlementId}/complete")
     public ResponseEntity<SettlementResponseDto> completeSettlement(
             @PathVariable UUID settlementId,
-            @RequestBody Map<String, String> payload) {
+            @Valid @RequestBody SettlementPaymentCompletionRequest request) {
         try {
             User currentUser = ApplicationContext.getUser();
-            String paymentReference = payload.get("paymentReference");
-            log.info("Completing settlement for ID: {} with payment reference: {}", settlementId, paymentReference);
+            log.info("Completing settlement for ID: {} using {} payment", settlementId, request.paymentMode());
 
-            SettlementResponseDto settlement = settlementService.completeSettlement(settlementId, paymentReference, currentUser.getUserId());
+            SettlementResponseDto settlement = settlementService.completeSettlement(settlementId, request, currentUser.getUserId());
             
             log.info("Settlement completed successfully for ID: {}", settlementId);
             
@@ -122,6 +122,17 @@ public class SettlementController {
             log.error("Error completing settlement: ", e);
             throw e;
         }
+    }
+
+    @PostMapping("/{settlementId}/cash-payment-intents")
+    public ResponseEntity<CashPaymentIntentResponse> issueSettlementCashOtp(
+            @PathVariable UUID settlementId,
+            @RequestHeader("Idempotency-Key") String idempotencyKey) {
+        User currentUser = ApplicationContext.getUser();
+        CashPaymentIntent intent = settlementService.issueSettlementCashIntent(
+                settlementId, currentUser.getUserId(), idempotencyKey);
+        return ResponseEntity.ok(new CashPaymentIntentResponse(
+                intent.getIntentId(), intent.getStatus().name(), "OTP sent to payment recipient"));
     }
 
     /**

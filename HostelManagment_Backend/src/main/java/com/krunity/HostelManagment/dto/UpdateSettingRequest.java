@@ -1,4 +1,6 @@
 package com.krunity.HostelManagment.dto;
 
-public  record UpdateSettingRequest(String method, boolean isAllowed) {
+import jakarta.validation.constraints.NotBlank;
+
+public  record UpdateSettingRequest(@NotBlank String method, boolean isAllowed) {
 }

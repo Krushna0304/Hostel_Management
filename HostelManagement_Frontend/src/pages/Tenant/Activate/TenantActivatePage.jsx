@@ -227,7 +227,7 @@ export default function TenantActivatePage() {
       setOtpMessage('')
       setOtp('')
       
-      const response = await apiClient.post(`/api/cash-payment-otp/send/${agreement.id}`)
+      const response = await apiClient.post(`/tenant/cash-payment-otp/send-agreement/${agreement.id}`)
       setOtpSent(true)
       setOtpExpiresAt(new Date(Date.now() + OTP_EXPIRY_SECONDS * 1000))
       setOtpMessage(response.data.message || 'OTP sent to owner successfully')

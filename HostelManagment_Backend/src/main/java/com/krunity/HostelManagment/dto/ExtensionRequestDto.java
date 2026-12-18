@@ -4,7 +4,8 @@ import jakarta.validation.constraints.NotBlank;
 import lombok.Data;
 
 @Data
-public class ExtensionRequestDto {
+public class ExtensionRequestDto 
+{
     
     @NotBlank(message = "Current agreement ID is required")
     private String currentAgreementId;

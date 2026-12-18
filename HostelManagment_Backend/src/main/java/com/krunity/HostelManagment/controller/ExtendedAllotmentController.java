@@ -2,6 +2,7 @@ package com.krunity.HostelManagment.controller;
 
 import com.krunity.HostelManagment.dto.ExtensionApprovalDto;
 import com.krunity.HostelManagment.dto.ExtensionRequestDto;
+import com.krunity.HostelManagment.dto.ExtensionRequestResponse;
 import com.krunity.HostelManagment.dto.PaymentDetailsDto;
 import com.krunity.HostelManagment.model.ExtendAllotmentRequest;
 import com.krunity.HostelManagment.model.Agreement;
@@ -45,33 +46,21 @@ public class ExtendedAllotmentController {
     @PostMapping("/extend")
     @PreAuthorize("hasRole('TENANT')")
     public ResponseEntity<?> createExtensionRequest(@Valid @RequestBody ExtensionRequestDto request) {
-        
-        try {
-            log.info("Creating extension request for agreement {} by tenant {}", 
-                    request.getCurrentAgreementId(), SecurityUtils.getCurrentUserId());
+            return ResponseEntity.status(HttpStatus.CREATED).body(extendedAllotmentService.createExtensionRequest(request));
             
-            ExtendAllotmentRequest extensionRequest = extendedAllotmentService.createExtensionRequest(
-                    SecurityUtils.getCurrentUserId(),
-                    request
-            );
-            
-            return ResponseEntity.status(HttpStatus.CREATED).body(
-                createExtensionRequestResponse(extensionRequest)
-            );
-            
-        } catch (SecurityException e) {
-            log.warn("Unauthorized extension request attempt: {}", e.getMessage());
-            return ResponseEntity.status(HttpStatus.FORBIDDEN)
-                    .body(createErrorResponse("ACCESS_DENIED", e.getMessage()));
-        } catch (IllegalArgumentException | IllegalStateException e) {
-            log.warn("Invalid extension request: {}", e.getMessage());
-            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                    .body(createErrorResponse("INVALID_REQUEST", e.getMessage()));
-        } catch (Exception e) {
-            log.error("Failed to create extension request: {}", e.getMessage(), e);
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(createErrorResponse("EXTENSION_REQUEST_FAILED", e.getMessage()));
-        }
+//        } catch (SecurityException e) {
+//            log.warn("Unauthorized extension request attempt: {}", e.getMessage());
+//            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+//                    .body(createErrorResponse("ACCESS_DENIED", e.getMessage()));
+//        } catch (IllegalArgumentException | IllegalStateException e) {
+//            log.warn("Invalid extension request: {}", e.getMessage());
+//            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+//                    .body(createErrorResponse("INVALID_REQUEST", e.getMessage()));
+//        } catch (Exception e) {
+//            log.error("Failed to create extension request: {}", e.getMessage(), e);
+//            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+//                    .body(createErrorResponse("EXTENSION_REQUEST_FAILED", e.getMessage()));
+//        }
     }
 
     /**
@@ -267,23 +256,7 @@ public class ExtendedAllotmentController {
 
     // ─── Helper Methods ──────────────────────────────────────────────────────
 
-    private java.util.Map<String, Object> createExtensionRequestResponse(ExtendAllotmentRequest request) {
-        java.util.Map<String, Object> response = new java.util.HashMap<>();
-        response.put("requestId", request.getExtendRequestId());
-        response.put("status", request.getStatus());
-        response.put("currentAgreementId", request.getCurrentAgreementId());
-        response.put("extensionStartDate", request.getExtensionStartDate());
-        response.put("extensionEndDate", request.getExtensionEndDate());
-        response.put("activationAmount", request.getActivationAmount());
-        response.put("activationAmountBeforeAdjustment", request.getActivationAmountBeforeAdjustment());
-        response.put("previousAgreementRefundableAmount", request.getPreviousAgreementRefundableAmount());
-        response.put("settlementAdjustment", request.getSettlementAdjustment());
-        response.put("totalAmount", request.getTotalAmount());
-        response.put("expiresAt", request.getExpiresAt());
-        response.put("createdAt", request.getCreatedAt());
-        response.put("message", "Extension request sent to owner for approval");
-        return response;
-    }
+
 
     private java.util.Map<String, Object> createExtensionApprovalResponse(ExtendAllotmentRequest request) {
         return java.util.Map.of(

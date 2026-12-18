@@ -129,6 +129,9 @@ public class OwnerSubscriptionController {
     }
 
     /** Starts Razorpay mandate checkout. The setting changes only after checkout is signed and confirmed. */
+
+
+    //Auto Renewal Endpoints
     @PostMapping("/auto-renew/enable")
     public ResponseEntity<Map<String, Object>> beginAutoRenewal() {
         UUID ownerId = ApplicationContext.getUser().getUserId();

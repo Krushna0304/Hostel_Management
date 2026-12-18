@@ -56,7 +56,7 @@ export default function SettlementPaymentModal({
       setOtpMessage('')
       
       // Use the existing OTP endpoint for settlements
-      const response = await apiClient.post(`/api/cash-payment-otp/send-settlement/${currentSettlement.settlementId}`)
+      const response = await apiClient.post(`/tenant/cash-payment-otp/send-settlement/${currentSettlement.settlementId}`)
       setOtpSent(true)
       setOtpMessage(response.data.message || 'OTP sent to owner successfully')
     } catch (err) {

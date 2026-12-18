@@ -193,7 +193,7 @@ class ErrorHandlingValidationTest {
 
         // When & Then
         assertThrows(Exception.class, () ->
-                extendedAllotmentService.createExtensionRequest(tenant.getUserId(), requestDto));
+                extendedAllotmentService.createExtensionRequest(requestDto));
     }
 
     @Test
@@ -394,7 +394,7 @@ class ErrorHandlingValidationTest {
 
         // When & Then - tenant is requesting extension for another tenant's agreement
         assertThrows(Exception.class, () ->
-                extendedAllotmentService.createExtensionRequest(tenant.getUserId(), requestDto));
+                extendedAllotmentService.createExtensionRequest(requestDto));
     }
 
     @Test
@@ -416,7 +416,7 @@ class ErrorHandlingValidationTest {
 
         // When & Then
         assertThrows(Exception.class, () ->
-                extendedAllotmentService.createExtensionRequest(tenant.getUserId(), requestDto));
+                extendedAllotmentService.createExtensionRequest(requestDto));
 
         // Verify no new extension request was saved
         verify(extendRequestRepository, never()).save(any());

@@ -2,6 +2,7 @@ package com.krunity.HostelManagment.service;
 
 import com.krunity.HostelManagment.dto.ExtensionApprovalDto;
 import com.krunity.HostelManagment.dto.ExtensionRequestDto;
+import com.krunity.HostelManagment.dto.ExtensionRequestResponse;
 import com.krunity.HostelManagment.dto.PaymentDetailsDto;
 import com.krunity.HostelManagment.enums.ExtendAllotmentStatus;
 import com.krunity.HostelManagment.model.*;
@@ -140,15 +141,14 @@ class ExtensionWorkflowIntegrationTest {
         });
 
         // When - Create request
-        ExtendAllotmentRequest createdRequest = extendedAllotmentService.createExtensionRequest(
-                tenant.getUserId(), requestDto);
+        ExtensionRequestResponse createdRequest = extendedAllotmentService.createExtensionRequest(requestDto);
 
         // Then - Verify creation
         assertNotNull(createdRequest);
         assertEquals(ExtendAllotmentStatus.PENDING_OWNER_APPROVAL, createdRequest.getStatus());
 
         // Given - Approve request
-        UUID requestId = createdRequest.getExtendRequestId();
+        UUID requestId = createdRequest.getRequestId();
         ExtensionApprovalDto approvalDto = new ExtensionApprovalDto();
         approvalDto.setApproved(true);
         approvalDto.setOwnerNotes("Approved for extension");
@@ -158,7 +158,7 @@ class ExtensionWorkflowIntegrationTest {
                 .status(com.krunity.HostelManagment.enums.AgreementStatus.DRAFT)
                 .build();
 
-        when(extendRequestRepository.findById(requestId)).thenReturn(Optional.of(createdRequest));
+        // when(extendRequestRepository.findById(requestId)).thenReturn(Optional.of(createdRequest));
         when(agreementService.createAgreement(any(Agreement.class))).thenReturn(newAgreement);
 
         // When - Approve request
@@ -230,7 +230,7 @@ class ExtensionWorkflowIntegrationTest {
 
         // When & Then - Duplicate request should be prevented
         assertThrows(Exception.class, () ->
-                extendedAllotmentService.createExtensionRequest(tenant.getUserId(), requestDto));
+                extendedAllotmentService.createExtensionRequest(requestDto));
 
         verify(extendRequestRepository, never()).save(any());
     }
@@ -318,7 +318,7 @@ class ExtensionWorkflowIntegrationTest {
 
         // When & Then
         assertThrows(Exception.class, () ->
-                extendedAllotmentService.createExtensionRequest(tenant.getUserId(), requestDto));
+                extendedAllotmentService.createExtensionRequest(requestDto));
     }
 
     @Test
@@ -362,8 +362,7 @@ class ExtensionWorkflowIntegrationTest {
         when(extendRequestRepository.save(any(ExtendAllotmentRequest.class))).thenAnswer(inv -> inv.getArgument(0));
 
         // When
-        ExtendAllotmentRequest result = extendedAllotmentService.createExtensionRequest(
-                tenant.getUserId(), requestDto);
+        ExtensionRequestResponse result = extendedAllotmentService.createExtensionRequest(requestDto);
 
         // Then - Extension starts exactly when current allotment ends (no gap, no overlap)
         assertEquals(currentEndDate, result.getExtensionStartDate());

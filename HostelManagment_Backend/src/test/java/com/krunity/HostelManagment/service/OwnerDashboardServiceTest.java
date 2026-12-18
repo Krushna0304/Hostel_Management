@@ -29,7 +29,9 @@ class OwnerDashboardServiceTest {
         RoomRepository rooms = mock(RoomRepository.class);
         RoomAllotmentRepository allotments = mock(RoomAllotmentRepository.class);
         TransactionRepository transactions = mock(TransactionRepository.class);
-        OwnerDashboardService service = new OwnerDashboardService(hostels, schedules, rooms, allotments, transactions);
+        AllotmentService allotmentService = mock(AllotmentService.class);
+        PaymentScheduleService paymentScheduleService = mock(PaymentScheduleService.class);
+        OwnerDashboardService service = new OwnerDashboardService(hostels, schedules, rooms, allotments, transactions,allotmentService,paymentScheduleService);
         UUID ownerId = UUID.randomUUID();
         User owner = User.builder().userId(ownerId).displayName("Test Owner").build();
 

@@ -11,6 +11,7 @@ import com.krunity.HostelManagment.exception.InvalidStatusTransitionException;
 import com.krunity.HostelManagment.exception.NotFoundException;
 import com.krunity.HostelManagment.exception.UnauthorizedException;
 import com.krunity.HostelManagment.repository.RoomAllotmentRepository;
+import com.krunity.HostelManagment.util.Constants;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -19,6 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -396,6 +398,19 @@ public class AllotmentService {
         Integer days = rules.getTenantCancellation().getNoticePeriodDays();
         if (days == null || days <= 0) return null;
         return (int) Math.ceil(days / 30.0);
+    }
+
+    public List<UUID> getCurrentlyOccupiedTenants(UUID roomId)
+    {
+        LocalDate today = LocalDate.now();
+        return roomAllotmentRepository
+                .findByRoom_RoomIdAndRoomAllotmentStatusIn(roomId, RoomAllotmentStatus.occupyingStatuses())
+                .stream()
+                .filter(a -> a.getStartDate() != null
+                        && ChronoUnit.DAYS.between(a.getStartDate(), today) >= Constants.MIN_OCCUPANCY_DAYS)
+                .map(a -> a.getTenant().getUserId())
+                .distinct()
+                .toList();
     }
 
 

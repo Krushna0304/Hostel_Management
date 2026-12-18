@@ -3,7 +3,10 @@ package com.krunity.HostelManagment.controller;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.krunity.HostelManagment.dto.RoomAllocationAvailabilityResponse;
 import com.krunity.HostelManagment.dto.RoomAllocationRoomResponse;
+import com.krunity.HostelManagment.service.AllotmentService;
+import com.krunity.HostelManagment.service.RoomAvailabilityService;
 import com.krunity.HostelManagment.service.RoomOverbookingManager;
+import com.krunity.HostelManagment.service.RoomService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -22,8 +25,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 /**
- * Test class for RoomAllocationController
- * Tests Task 5.2 - Room Allocation API endpoints
+ * Tests room availability and allocation API endpoints.
  */
 @ExtendWith(MockitoExtension.class)
 class RoomAllocationControllerTest {
@@ -32,22 +34,36 @@ class RoomAllocationControllerTest {
     private RoomOverbookingManager roomOverbookingManager;
 
     @InjectMocks
-    private RoomAllocationController roomAllocationController;
+    private RoomAvailabilityController roomAvailabilityController;
+
+    @Mock
+    private RoomAvailabilityService roomAvailabilityService;
+
+    @Mock
+    private RoomService roomService;
+
+    @Mock
+    private AllotmentService allotmentService;
+
+    @InjectMocks
+    private RoomController roomController;
 
     private MockMvc mockMvc;
     private ObjectMapper objectMapper;
     private UUID roomId;
     private UUID hostelId;
+    private UUID floorId;
     private UUID tenantId;
     private String agreementId;
 
     @BeforeEach
     void setUp() {
-        mockMvc = MockMvcBuilders.standaloneSetup(roomAllocationController).build();
+        mockMvc = MockMvcBuilders.standaloneSetup(roomAvailabilityController, roomController).build();
         objectMapper = new ObjectMapper();
         
         roomId = UUID.randomUUID();
         hostelId = UUID.randomUUID();
+        floorId = UUID.randomUUID();
         tenantId = UUID.randomUUID();
         agreementId = "agreement_123";
         
@@ -61,7 +77,7 @@ class RoomAllocationControllerTest {
                 .thenReturn(availabilityData);
 
         // Act & Assert
-        mockMvc.perform(get("/api/v1/rooms/{id}/availability", roomId))
+        mockMvc.perform(get("/api/rooms/{id}/availability", roomId))
                 .andExpect(status().isOk())
                 .andExpect(content().contentType(MediaType.APPLICATION_JSON))
                 .andExpect(jsonPath("$.roomId").value(roomId.toString()))
@@ -78,7 +94,7 @@ class RoomAllocationControllerTest {
                 .thenThrow(new IllegalArgumentException("Room not found"));
 
         // Act & Assert
-        mockMvc.perform(get("/api/v1/rooms/{id}/availability", roomId))
+        mockMvc.perform(get("/api/rooms/{id}/availability", roomId))
                 .andExpect(status().isNotFound());
 
         verify(roomOverbookingManager, times(1)).getRoomAvailabilityDisplay(roomId);
@@ -106,7 +122,7 @@ class RoomAllocationControllerTest {
                 .thenReturn(successResult);
 
         // Act & Assert
-        mockMvc.perform(post("/api/v1/rooms/{id}/allocate", roomId)
+        mockMvc.perform(post("/hostels/{hostelId}/{floorId}/rooms/{roomId}/allocate", hostelId, floorId, roomId)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isOk())
@@ -142,7 +158,7 @@ class RoomAllocationControllerTest {
                 .thenReturn(failureResult);
 
         // Act & Assert
-        mockMvc.perform(post("/api/v1/rooms/{id}/allocate", roomId)
+        mockMvc.perform(post("/hostels/{hostelId}/{floorId}/rooms/{roomId}/allocate", hostelId, floorId, roomId)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isBadRequest())
@@ -160,7 +176,7 @@ class RoomAllocationControllerTest {
         // Missing tenantId
 
         // Act & Assert
-        mockMvc.perform(post("/api/v1/rooms/{id}/allocate", roomId)
+        mockMvc.perform(post("/hostels/{hostelId}/{floorId}/rooms/{roomId}/allocate", hostelId, floorId, roomId)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isBadRequest());
@@ -176,7 +192,7 @@ class RoomAllocationControllerTest {
                 .thenReturn(roomsList);
 
         // Act & Assert
-        mockMvc.perform(get("/api/v1/rooms/search/available")
+        mockMvc.perform(get("/api/rooms/search/available")
                         .param("hostelId", hostelId.toString()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.hostelId").value(hostelId.toString()))
@@ -196,7 +212,7 @@ class RoomAllocationControllerTest {
                 .thenReturn(roomsList);
 
         // Act & Assert
-        mockMvc.perform(get("/api/v1/rooms/dropdown")
+        mockMvc.perform(get("/api/rooms/dropdown")
                         .param("hostelId", hostelId.toString()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.hostelId").value(hostelId.toString()))
@@ -218,7 +234,7 @@ class RoomAllocationControllerTest {
                 .thenReturn(sortedRooms);
 
         // Act & Assert
-        mockMvc.perform(get("/api/v1/rooms/sorted/by-pending-actions")
+        mockMvc.perform(get("/api/rooms/sorted/by-pending-actions")
                         .param("hostelId", hostelId.toString()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.hostelId").value(hostelId.toString()))
@@ -236,7 +252,7 @@ class RoomAllocationControllerTest {
                 .thenThrow(new RuntimeException("Database error"));
 
         // Act & Assert
-        mockMvc.perform(get("/api/v1/rooms/search/available")
+        mockMvc.perform(get("/api/rooms/search/available")
                         .param("hostelId", hostelId.toString()))
                 .andExpect(status().isInternalServerError())
                 .andExpect(jsonPath("$.error").value(org.hamcrest.Matchers.containsString("Failed to search available rooms")));

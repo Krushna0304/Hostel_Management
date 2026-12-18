@@ -78,6 +78,10 @@ List<RoomAllotment>findByRoom_Hostel_Owner_UserId(UUID ownerId);
             Room room,
             Collection<RoomAllotmentStatus> statuses);
 
+    List<RoomAllotment> findByRoom_RoomIdAndRoomAllotmentStatusIn(
+            UUID roomId,
+            Collection<RoomAllotmentStatus> statuses);
+
     List<RoomAllotment> findByRoom_RoomIdAndRoomAllotmentStatusNot(
             UUID room,
             RoomAllotmentStatus statuse);

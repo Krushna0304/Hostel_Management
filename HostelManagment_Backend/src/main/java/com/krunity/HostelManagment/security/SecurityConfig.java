@@ -88,7 +88,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/v1/webhooks/notifications/msg91").permitAll()
                         .requestMatchers("/api/agreements/qr/**").permitAll()
                         .requestMatchers("/api/password-reset/**").permitAll()
-                        .requestMatchers("/api/cash-payment-otp/**").permitAll()
+                        .requestMatchers("/tenant/cash-payment-otp/**").permitAll()
                         .requestMatchers("/api/payments/create-order").permitAll()
                         .requestMatchers("/api/agreements/*/accept").permitAll()
                         .requestMatchers("/api/agreements/*/reject").permitAll()

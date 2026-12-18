@@ -15,6 +15,8 @@ public interface ElectricityPaymentRepository extends JpaRepository<ElectricityP
 
     List<ElectricityPayment> findByBillIdOrderByCreatedAtDesc(UUID billId);
 
+    List<ElectricityPayment> findByBillId(UUID billId);
+
     long countByBillId(UUID billId);
 
     List<ElectricityPayment> findByTenantIdOrderByCreatedAtDesc(UUID tenantId);

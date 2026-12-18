@@ -24,7 +24,7 @@ public class ExistingTenantProvisioningService {
     private final TransactionRepository transactionRepository;
     private final PaymentTypeRepository paymentTypeRepository;
 
-    private final PaymentCalculationService paymentCalculationService;
+    private final BillingCalculationService paymentCalculationService;
     private final RoomAvailabilityService roomAvailabilityService;
 
     private final RoomAllotmentRepository roomAllotmentRepository;
@@ -87,7 +87,7 @@ public class ExistingTenantProvisioningService {
             Agreement agreement,
             User tenant) {
 
-        PaymentCalculationService.PaymentBreakdown breakdown =
+        PaymentBreakdownResponse breakdown =
                 paymentCalculationService.calculatePaymentBreakdown(
                         agreement.getPlanSnapshot()
                 );
@@ -264,7 +264,7 @@ public class ExistingTenantProvisioningService {
 
     private long resolveInstallmentAmount(
             Agreement agreement,
-            PaymentCalculationService.PaymentBreakdown breakdown) {
+            PaymentBreakdownResponse breakdown) {
 
         if (breakdown.getInstallmentAmount()
                 .compareTo(BigDecimal.ZERO) > 0) {

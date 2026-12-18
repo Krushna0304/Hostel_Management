@@ -46,7 +46,7 @@ export const ownerReportService = {
   getTenantInstallments: (tenantId, planId) => apiClient.get(`/owner/reports/tenant/${tenantId}/installments`, { params: planId ? { planId } : undefined }),
   getTenantPaymentHistory: (tenantId, planId) => apiClient.get(`/owner/reports/tenant/${tenantId}/payment-history`, { params: planId ? { planId } : undefined }),
   collectPayment: (scheduleId, data) => apiClient.post(`/owner/reports/collect-payment/${scheduleId}`, data),
-  sendInstallmentOtp: (scheduleId) => apiClient.post(`/api/cash-payment-otp/send-installment/${scheduleId}`),
+  sendInstallmentOtp: (scheduleId) => apiClient.post(`/tenant/cash-payment-otp/send-installment/${scheduleId}`),
 };
 
 export default agreementService;

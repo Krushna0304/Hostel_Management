@@ -23,7 +23,7 @@ export default function ElectricityPaymentModal({ bill, onSuccess, onClose }) {
       setOtpMessage('')
       
       // Use the same OTP endpoint as other payments (assuming it works for electricity bills too)
-      const response = await apiClient.post(`/api/cash-payment-otp/send-electricity/${bill.billId}`)
+      const response = await apiClient.post(`/tenant/cash-payment-otp/send-electricity/${bill.billId}`)
       setOtpSent(true)
       setOtpMessage(response.data.message || 'OTP sent to owner successfully')
     } catch (err) {

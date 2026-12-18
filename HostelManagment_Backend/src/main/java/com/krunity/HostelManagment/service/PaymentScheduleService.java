@@ -17,6 +17,7 @@ import com.krunity.HostelManagment.repository.PaymentRequestScheduleRepository;
 import com.krunity.HostelManagment.repository.TenantPaymentPlanRepository;
 import com.krunity.HostelManagment.repository.TransactionRepository;
 import com.krunity.HostelManagment.repository.RoomAllotmentRepository;
+import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -30,28 +31,16 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 
 @Service
+@RequiredArgsConstructor
 public class PaymentScheduleService {
 
-    @Autowired
-    private PaymentRequestScheduleRepository scheduleRepository;
-
-    @Autowired
-    private TenantPaymentPlanRepository paymentPlanRepository;
-
-    @Autowired
-    private TransactionRepository transactionRepository;
-
-    @Autowired
-    private RoomAllotmentRepository roomAllotmentRepository;
-
-    @Autowired
-    private TenantAgreementSelectionService tenantAgreementSelectionService;
-    
-    @Autowired
-    private CashPaymentOtpService cashPaymentOtpService;
-    
-    @Autowired
-    private PaymentService paymentService;
+    private final PaymentRequestScheduleRepository scheduleRepository;
+    private final TenantPaymentPlanRepository paymentPlanRepository;
+    private final TransactionRepository transactionRepository;
+    private final RoomAllotmentRepository roomAllotmentRepository;
+    private final TenantAgreementSelectionService tenantAgreementSelectionService;
+    private final CashPaymentOtpService cashPaymentOtpService;
+    private final PaymentService paymentService;
 
     /**
      * Generates the full installment schedule for a tenant after agreement activation.

@@ -15,6 +15,7 @@ import com.krunity.HostelManagment.exception.AlreadyExistException;
 import com.krunity.HostelManagment.exception.NotFoundException;
 import com.krunity.HostelManagment.model.*;
 import com.krunity.HostelManagment.repository.*;
+import com.krunity.HostelManagment.util.UtilClass;
 import jakarta.transaction.Transactional;
 import org.springframework.stereotype.Service;
 
@@ -49,8 +50,8 @@ public class RoomService {
 
     @Transactional
     public void createRoom(String hostelId, String floorId,CreateRoomRequest createRoomRequest) {
-        UUID hostelUUID = UUID.fromString(hostelId);
-        UUID floorUUID = UUID.fromString(floorId);
+        UUID hostelUUID = UtilClass.parseUuid(hostelId,"Hostel ID");
+        UUID floorUUID = UtilClass.parseUuid(floorId,"Floor ID");
         UUID ownerId = ApplicationContext.getUser().getUserId();
 
         Hostel hostel = hostelRepository.findByHostelIdAndOwner_UserId(hostelUUID, ownerId);
@@ -70,7 +71,7 @@ public class RoomService {
     }
 
     public RoomResponse getRoom(String hostelId,String roomId) {
-        UUID hostelIdUUID = UUID.fromString(hostelId);
+        UUID hostelIdUUID = UtilClass.parseUuid(hostelId,"Hostel ID");
         UUID ownerId = ApplicationContext.getUser().getUserId();
 
         Hostel hostel = hostelRepository.findByHostelIdAndOwner_UserId(hostelIdUUID, ownerId);
@@ -78,14 +79,15 @@ public class RoomService {
             throw new NotFoundException("Hostel not found or unauthorized");
         }
 
-        UUID uuid = UUID.fromString(roomId);
-        Room room = roomRepository.findById(uuid).orElseThrow(() -> new NotFoundException("Room not found"));
+        UUID uuid = UtilClass.parseUuid(roomId,"Room ID");
+        Room room = findById(UtilClass.parseUuid(roomId,"Room ID"));
 
         return RoomMapper.toDto(room);
     }
+    
 
     public RoomResponse updateRoom(String hostelId,String roomId,CreateRoomRequest createRoomRequest) {
-        UUID hostelIdUUID = UUID.fromString(hostelId);
+        UUID hostelIdUUID = UtilClass.parseUuid(hostelId,"Hostel Id");
         UUID ownerId = ApplicationContext.getUser().getUserId();
 
         Hostel hostel = hostelRepository.findByHostelIdAndOwner_UserId(hostelIdUUID, ownerId);
@@ -93,9 +95,7 @@ public class RoomService {
             throw new NotFoundException("Hostel not found or unauthorized");
         }
 
-        Room room = roomRepository.findById(UUID.fromString(roomId))
-                .orElseThrow(() -> new NotFoundException("Room not found"));
-
+        Room room = findById(UtilClass.parseUuid(roomId,"Room ID"));
         room.setRoomNumber(createRoomRequest.getRoomNumber());
 
         roomRepository.save(room);
@@ -103,18 +103,14 @@ public class RoomService {
     }
 
     public void deleteRoom(String hostelId,String roomId) {
-        UUID hostelIdUUID = UUID.fromString(hostelId);
+        UUID hostelIdUUID = UtilClass.parseUuid(hostelId,"Hostel ID");
         UUID ownerId = ApplicationContext.getUser().getUserId();
 
         Hostel hostel = hostelRepository.findByHostelIdAndOwner_UserId(hostelIdUUID, ownerId);
         if (hostel == null) {
             throw new NotFoundException("Hostel not found or unauthorized");
         }
-
-
-        UUID uuid = UUID.fromString(roomId);
-
-        long deletedCount = roomRepository.deleteByRoomId(uuid);
+        long deletedCount = roomRepository.deleteByRoomId(UtilClass.parseUuid(roomId,"Room ID"));
         if (deletedCount == 0) {throw new NotFoundException("Room not found or unauthorized");}
     }
 
@@ -131,8 +127,8 @@ public class RoomService {
     }
 
     public List<RoomResponse> getAllRooms(String hostelId,String floorId,LocalDate startDate ,LocalDate endDate) {
-        UUID hostelIdUUID = UUID.fromString(hostelId);
-        UUID floorIdUUID = UUID.fromString(floorId);
+        UUID hostelIdUUID = UtilClass.parseUuid(hostelId,"Hostel ID");
+        UUID floorIdUUID = UtilClass.parseUuid(floorId,"Floor ID");
         UUID ownerId = ApplicationContext.getUser().getUserId();
 
         startDate = startDate == null ? LocalDate.now() : startDate;
@@ -151,13 +147,13 @@ public class RoomService {
                 .toList();
 
         for(RoomResponse roomResponse : roomResponses) {
-            roomResponse.setAvailableBeds(roomAvailabilityService.getAvailableBeds(UUID.fromString(roomResponse.getRoomId()),startDate,endDate));
+            roomResponse.setAvailableBeds(roomAvailabilityService.getAvailableBeds(UtilClass.parseUuid(roomResponse.getRoomId(),"Room ID"),startDate,endDate));
         }
         return roomResponses;
     }
     public List<RoomResponse> getAllActiveRooms(String hostelId,String floorId) {
-        UUID hostelIdUUID = UUID.fromString(hostelId);
-        UUID floorIdUUID = UUID.fromString(floorId);
+        UUID hostelIdUUID = UtilClass.parseUuid(hostelId,"Hostel ID");
+        UUID floorIdUUID = UtilClass.parseUuid(floorId,"Floor ID");
         UUID ownerId = ApplicationContext.getUser().getUserId();
 
         Hostel hostel = hostelRepository.findByHostelIdAndOwner_UserId(hostelIdUUID, ownerId);
@@ -195,8 +191,8 @@ public class RoomService {
             throw new IllegalArgumentException("Invalid roomType filter value. Allowed: PG_ROOM, FLAT");
         }
 
-        UUID hostelIdUUID = UUID.fromString(hostelId);
-        UUID floorIdUUID = UUID.fromString(floorId);
+        UUID hostelIdUUID = UtilClass.parseUuid(hostelId,"Hostel ID");
+        UUID floorIdUUID = UtilClass.parseUuid(floorId,"Floor ID");
         UUID ownerId = ApplicationContext.getUser().getUserId();
 
         Hostel hostel = hostelRepository.findByHostelIdAndOwner_UserId(hostelIdUUID, ownerId);
@@ -219,8 +215,8 @@ public class RoomService {
     }
 
     public List<RoomTenantResponse> getTenantList(String hostelId, String roomId) {
-        UUID hostelIdUUID = UUID.fromString(hostelId);
-        UUID roomIdUUID = UUID.fromString(roomId);
+        UUID hostelIdUUID = UtilClass.parseUuid(hostelId,"Hostel ID");
+        UUID roomIdUUID = UtilClass.parseUuid(roomId,"Room ID");
         UUID ownerId = ApplicationContext.getUser().getUserId();
 
         Hostel hostel = hostelRepository.findByHostelIdAndOwner_UserId(hostelIdUUID, ownerId);
@@ -338,5 +334,10 @@ public class RoomService {
         return tenants.stream()
                 .map(UserMapper::toResponse)
                 .collect(Collectors.toList());
+    }
+    
+    //helper methods
+    public Room findById(UUID id) {
+        return roomRepository.findById(id).orElseThrow(() -> new NotFoundException("Room not found"));
     }
 }

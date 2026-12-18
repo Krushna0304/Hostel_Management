@@ -20,7 +20,7 @@ public class SecurityUtils {
         if (principal instanceof UserDetails) {
             UserDetails userDetails = (UserDetails) principal;
             try {
-                return UUID.fromString(userDetails.getUsername());
+                return UtilClass.parseUuid(userDetails.getUsername(),"User ID");
             } catch (IllegalArgumentException e) {
                 return null;
             }
@@ -32,7 +32,7 @@ public class SecurityUtils {
         
         if (principal instanceof String) {
             try {
-                return UUID.fromString((String) principal);
+                return UtilClass.parseUuid((String) principal,"Principal");
             } catch (IllegalArgumentException e) {
                 return null;
             }

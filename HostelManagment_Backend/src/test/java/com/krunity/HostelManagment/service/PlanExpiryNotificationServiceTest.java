@@ -1,5 +1,6 @@
 package com.krunity.HostelManagment.service;
 
+import com.krunity.HostelManagment.enums.DeliveryStatus;
 import com.krunity.HostelManagment.enums.NotificationType;
 import com.krunity.HostelManagment.enums.RoomAllotmentStatus;
 import com.krunity.HostelManagment.model.*;
@@ -118,7 +119,7 @@ class PlanExpiryNotificationServiceTest {
     void testProcessRetryNotifications_WithExponentialBackoff() {
         // Arrange
         PlanExpiryNotification failedNotification = createTestNotification();
-        failedNotification.setDeliveryStatus(PlanExpiryNotification.DeliveryStatus.FAILED);
+        failedNotification.setDeliveryStatus(DeliveryStatus.FAILED);
         failedNotification.setRetryCount(1);
         
         when(notificationRepository.findNotificationsReadyForRetry(any(LocalDateTime.class)))

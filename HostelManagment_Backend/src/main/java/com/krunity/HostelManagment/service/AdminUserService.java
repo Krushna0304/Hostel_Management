@@ -11,6 +11,7 @@ import com.krunity.HostelManagment.model.User;
 //import com.krunity.HostelManagment.repository.RoleRepository;
 import com.krunity.HostelManagment.repository.UserRepository;
 import com.krunity.HostelManagment.util.SecurityUtils;
+import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -26,6 +27,7 @@ import java.util.UUID;
 
 /** Administrative account directory and controlled account provisioning. */
 @Service
+@RequiredArgsConstructor
 public class AdminUserService {
 
     private static final Set<String> MANAGEABLE_ROLES = Set.of("ADMIN", "OWNER", "TENANT");
@@ -33,21 +35,8 @@ public class AdminUserService {
     private final UserRepository userRepository;
     private final UserService userService;
     private final PasswordEncoder passwordEncoder;
-    private final CashPaymentOtpService cashPaymentOtpService;
+    private final CashPaymentSettingsService cashPaymentSettingsService;
     private final SubscriptionService subscriptionService;
-
-    public AdminUserService(
-            UserRepository userRepository,
-            UserService userService,
-            PasswordEncoder passwordEncoder,
-            CashPaymentOtpService cashPaymentOtpService,
-            SubscriptionService subscriptionService) {
-        this.userRepository = userRepository;
-        this.userService = userService;
-        this.passwordEncoder = passwordEncoder;
-        this.cashPaymentOtpService = cashPaymentOtpService;
-        this.subscriptionService = subscriptionService;
-    }
 
     @Transactional(readOnly = true)
     public UserListResponse getUsers(UserFilter requestedFilter) {
@@ -104,7 +93,7 @@ public class AdminUserService {
 
         // Admin-provisioned owners need the same operational defaults as self-registered owners.
         if ("OWNER".equals(roleName)) {
-            cashPaymentOtpService.seedDefaultsForOwner(savedUser.getUserId());
+            cashPaymentSettingsService.seedDefaultsForOwner(savedUser.getUserId());
             subscriptionService.assignDefaultSubscriptionPlan(savedUser);
         }
         return toSummary(savedUser);

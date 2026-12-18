@@ -5,7 +5,7 @@ import apiClient from './apiClient'
  */
 class CashPaymentSettingsService {
   async getSettings() {
-    const response = await apiClient.get('/api/cash-payment-otp/settings')
+    const response = await apiClient.get('/tenant/cash-payment-otp/settings')
     const data = response.data
     // Ensure we always return an array
     if (Array.isArray(data)) {
@@ -26,7 +26,7 @@ class CashPaymentSettingsService {
   }
 
   async updateSetting(method, allowed) {
-    const response = await apiClient.put('/api/cash-payment-otp/settings', { method, allowed })
+    const response = await apiClient.put('/tenant/cash-payment-otp/settings', { method, allowed })
     return response.data
   }
 }

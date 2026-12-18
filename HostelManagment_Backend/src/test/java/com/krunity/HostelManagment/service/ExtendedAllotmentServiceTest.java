@@ -2,6 +2,7 @@ package com.krunity.HostelManagment.service;
 
 import com.krunity.HostelManagment.dto.ExtensionApprovalDto;
 import com.krunity.HostelManagment.dto.ExtensionRequestDto;
+import com.krunity.HostelManagment.dto.ExtensionRequestResponse;
 import com.krunity.HostelManagment.enums.ExtendAllotmentStatus;
 import com.krunity.HostelManagment.model.*;
 import com.krunity.HostelManagment.model.plan.Duration;
@@ -23,7 +24,10 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 /**
@@ -167,7 +171,7 @@ class ExtendedAllotmentServiceTest {
         when(extendRequestRepository.save(any(ExtendAllotmentRequest.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         // When
-        ExtendAllotmentRequest result = extendedAllotmentService.createExtensionRequest(tenant.getUserId(), requestDto);
+        ExtensionRequestResponse result = extendedAllotmentService.createExtensionRequest(requestDto);
 
         // Then - Verify seamless transition (no gap, no overlap)
         assertNotNull(result);
@@ -469,7 +473,7 @@ class ExtendedAllotmentServiceTest {
         when(extendRequestRepository.save(any(ExtendAllotmentRequest.class))).thenAnswer(inv -> inv.getArgument(0));
 
         // When
-        ExtendAllotmentRequest result = extendedAllotmentService.createExtensionRequest(tenant.getUserId(), requestDto);
+        ExtensionRequestResponse result = extendedAllotmentService.createExtensionRequest(requestDto);
 
         // Then
         assertEquals(currentEndDate, result.getExtensionStartDate());
@@ -504,7 +508,7 @@ class ExtendedAllotmentServiceTest {
         when(extendRequestRepository.save(any(ExtendAllotmentRequest.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         // When
-        ExtendAllotmentRequest result = extendedAllotmentService.createExtensionRequest(tenant.getUserId(), requestDto);
+        ExtensionRequestResponse result = extendedAllotmentService.createExtensionRequest(requestDto);
 
         // Then - Should end on February 29 (2024 is leap year) since Jan 31 is month end
         assertEquals(currentEndDate, result.getExtensionStartDate());
@@ -539,7 +543,7 @@ class ExtendedAllotmentServiceTest {
         when(extendRequestRepository.save(any(ExtendAllotmentRequest.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         // When
-        ExtendAllotmentRequest result = extendedAllotmentService.createExtensionRequest(tenant.getUserId(), requestDto);
+        ExtensionRequestResponse result = extendedAllotmentService.createExtensionRequest(requestDto);
 
         // Then - Should end on February 28, 2025 (non-leap year, adjust to last day of month)
         assertEquals(currentEndDate, result.getExtensionStartDate());
@@ -571,7 +575,7 @@ class ExtendedAllotmentServiceTest {
         when(extendRequestRepository.save(any(ExtendAllotmentRequest.class))).thenAnswer(inv -> inv.getArgument(0));
 
         // When
-        ExtendAllotmentRequest result = extendedAllotmentService.createExtensionRequest(tenant.getUserId(), requestDto);
+        ExtensionRequestResponse result = extendedAllotmentService.createExtensionRequest(requestDto);
 
         // Then
         assertEquals(currentEndDate, result.getExtensionStartDate());
@@ -604,7 +608,7 @@ class ExtendedAllotmentServiceTest {
         when(extendRequestRepository.save(any(ExtendAllotmentRequest.class))).thenAnswer(inv -> inv.getArgument(0));
 
         // When
-        ExtendAllotmentRequest result = extendedAllotmentService.createExtensionRequest(tenant.getUserId(), requestDto);
+        ExtensionRequestResponse result = extendedAllotmentService.createExtensionRequest(requestDto);
 
         // Then
         assertEquals(currentEndDate, result.getExtensionStartDate());
@@ -633,7 +637,7 @@ class ExtendedAllotmentServiceTest {
         when(extendRequestRepository.save(any(ExtendAllotmentRequest.class))).thenAnswer(inv -> inv.getArgument(0));
 
         // When
-        ExtendAllotmentRequest result = extendedAllotmentService.createExtensionRequest(tenant.getUserId(), requestDto);
+        ExtensionRequestResponse result = extendedAllotmentService.createExtensionRequest(requestDto);
 
         // Then - Should default to 12 months
         assertEquals(currentEndDate, result.getExtensionStartDate());
@@ -665,7 +669,7 @@ class ExtendedAllotmentServiceTest {
         when(extendRequestRepository.save(any(ExtendAllotmentRequest.class))).thenAnswer(inv -> inv.getArgument(0));
 
         // When
-        ExtendAllotmentRequest result = extendedAllotmentService.createExtensionRequest(tenant.getUserId(), requestDto);
+        ExtensionRequestResponse result = extendedAllotmentService.createExtensionRequest(requestDto);
 
         // Then - Should treat as months
         assertEquals(currentEndDate, result.getExtensionStartDate());
@@ -691,7 +695,7 @@ class ExtendedAllotmentServiceTest {
         when(extendRequestRepository.save(any(ExtendAllotmentRequest.class))).thenAnswer(inv -> inv.getArgument(0));
 
         // When
-        ExtendAllotmentRequest result = extendedAllotmentService.createExtensionRequest(tenant.getUserId(), requestDto);
+        ExtensionRequestResponse result = extendedAllotmentService.createExtensionRequest(requestDto);
 
         // Then - Should use fallback duration of 12 months
         assertEquals(currentEndDate, result.getExtensionStartDate());

@@ -4,10 +4,12 @@ import com.krunity.HostelManagment.dto.ExistingTenantOnboardingRequest;
 import com.krunity.HostelManagment.model.Hostel;
 import com.krunity.HostelManagment.model.Room;
 import com.krunity.HostelManagment.model.RoomAgreementPlan;
+import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
 import java.util.*;
 
+@Service
 public class ExistingTenantBatchValidator {
 
     private final RoomAvailabilityService roomAvailabilityService;

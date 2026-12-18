@@ -1,6 +1,7 @@
 package com.krunity.HostelManagment.service;
 
 import com.krunity.HostelManagment.Mapper.RoomAgreementPlanMapper;
+import com.krunity.HostelManagment.dto.PaymentBreakdownResponse;
 import com.krunity.HostelManagment.util.ApplicationContext;
 import com.krunity.HostelManagment.dto.CreatePlanRequest;
 import com.krunity.HostelManagment.dto.PlanResponse;
@@ -36,7 +37,7 @@ public class RoomAgreementPlanService {
     private AgreementRepository agreementRepository;
 
     @Autowired
-    private PaymentCalculationService paymentCalculationService;
+    private BillingCalculationService paymentCalculationService;
 
     /**
      * Returns plans visible to the caller. Owners see global and their own plans;
@@ -296,7 +297,7 @@ public class RoomAgreementPlanService {
         }
 
         // Calculate payment breakdown using existing service
-        PaymentCalculationService.PaymentBreakdown breakdown = 
+        PaymentBreakdownResponse breakdown =
             paymentCalculationService.calculatePaymentBreakdown(plan);
 
         // Calculate installment details

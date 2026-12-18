@@ -34,11 +34,7 @@ public class OwnerHostelController {
     private final HostelService hostelService;
     private final RoomService roomService;
 
-    @GetMapping({"/hostels", "/owner/hostels"})
-    public ResponseEntity<List<HostelResponse>> getOwnerHostels() {
-        List<HostelResponse> hostels = hostelService.getAllHostelsForCurrentUser();
-        return ResponseEntity.ok(hostels);
-    }
+    //CURD operations on Hostel (getHostelDetails, getAllOwnerHostels, getHostelRooms , getHostelTenants)
 
     @QuotaLimit("HOSTELS")
     @PostMapping("/hostels")
@@ -47,42 +43,46 @@ public class OwnerHostelController {
         return ResponseEntity.status(HttpStatus.CREATED).build();
     }
 
-    @GetMapping("/hostels/{hostelId}")
-    public ResponseEntity<HostelResponse> getMyHostelDetails(@PathVariable @NotBlank @Size(min = 36, max = 36) String hostelId) {
-        HostelResponse hostelResponse = hostelService.getMyHostelDetails(hostelId);
-        return ResponseEntity.ok(hostelResponse);
-    }
-
     @PutMapping("/hostels/{hostelId}")
     public ResponseEntity<HostelResponse> updateHostel(
-            @PathVariable @NotBlank @Size(min = 36, max = 36) String hostelId,
+            @PathVariable @NotBlank @Size(min = 36, max = 36) UUID hostelId,
             @RequestBody @Valid CreateHostelRequest createHostelRequest
     ) {
         HostelResponse hostelResponse = hostelService.updateHostel(hostelId, createHostelRequest);
         return ResponseEntity.ok(hostelResponse);
     }
 
-    @DeleteMapping("/hostels/{hostelId}")
-    public ResponseEntity<Void> deleteHostel(@PathVariable @NotBlank @Size(min = 36, max = 36) String hostelId) {
-        hostelService.deleteHostel(hostelId);
-        return ResponseEntity.status(HttpStatus.NO_CONTENT).build();
+    @GetMapping("/hostels/{hostelId}")
+    public ResponseEntity<HostelResponse> getHostelDetails(@PathVariable @NotBlank @Size(min = 36, max = 36) UUID hostelId) {
+        HostelResponse hostelResponse = hostelService.getMyHostelDetails(hostelId);
+        return ResponseEntity.ok(hostelResponse);
+    }
+
+    @GetMapping({"/hostels", "/owner/hostels"})
+    public ResponseEntity<List<HostelResponse>> getOwnerAllHostels() {
+        List<HostelResponse> hostels = hostelService.getAllHostelsForCurrentUser();
+        return ResponseEntity.ok(hostels);
     }
 
     @GetMapping("/owner/hostels/{hostelId}/rooms")
-    public ResponseEntity<List<RoomResponse>> getHostelRooms(@PathVariable @NotBlank @Size(min = 36, max = 36) String hostelId) {
-        UUID hostelUuid = UUID.fromString(hostelId);
+    public ResponseEntity<List<RoomResponse>> getHostelRooms(@PathVariable @NotBlank @Size(min = 36, max = 36) UUID hostelId) {
         hostelService.getMyHostelDetails(hostelId);
 
-        List<RoomResponse> rooms = roomService.getRoomsByHostel(hostelUuid);
+        List<RoomResponse> rooms = roomService.getRoomsByHostel(hostelId);
         return ResponseEntity.ok(rooms);
     }
 
     @GetMapping("/owner/hostels/{hostelId}/tenants")
-    public ResponseEntity<List<UserResponse>> getHostelTenants(@PathVariable @NotBlank @Size(min = 36, max = 36) String hostelId) {
-        UUID hostelUuid = UUID.fromString(hostelId);
+    public ResponseEntity<List<UserResponse>> getHostelTenants(@PathVariable @NotBlank @Size(min = 36, max = 36) UUID hostelId) {
         hostelService.getMyHostelDetails(hostelId);
 
-        List<UserResponse> tenants = roomService.getTenantsByHostel(hostelUuid);
+        List<UserResponse> tenants = roomService.getTenantsByHostel(hostelId);
         return ResponseEntity.ok(tenants);
+    }
+
+    @DeleteMapping("/hostels/{hostelId}")
+    public ResponseEntity<Void> deleteHostel(@PathVariable @NotBlank @Size(min = 36, max = 36) String hostelId) {
+        hostelService.deleteHostel(hostelId);
+        return ResponseEntity.status(HttpStatus.NO_CONTENT).build();
     }
 }

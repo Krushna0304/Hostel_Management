@@ -13,13 +13,13 @@ import com.krunity.HostelManagment.dto.UserResponse;
 import com.krunity.HostelManagment.exception.AlreadyExistException;
 import com.krunity.HostelManagment.exception.NotFoundException;
 import com.krunity.HostelManagment.exception.UnauthorizedException;
-import com.krunity.HostelManagment.exception.SubscriptionRequiredException;
 import com.krunity.HostelManagment.model.Role;
 import com.krunity.HostelManagment.model.User;
 import com.krunity.HostelManagment.repository.RoleRepository;
 import com.krunity.HostelManagment.repository.UserRepository;
 
 import com.krunity.HostelManagment.util.ApplicationContext;
+import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -31,26 +31,15 @@ import java.util.Set;
 import java.util.List;
 
 @Service
+@RequiredArgsConstructor
 public class UserService {
     private static final Set<String> SELF_SERVICE_ROLES = Set.of("OWNER", "TENANT");
     private final JwtUtils jwtUtils;
     private final PasswordEncoder passwordEncoder;
     private final UserRepository userRepository;
     private final RoleRepository roleRepository;
-    private final CashPaymentOtpService cashPaymentOtpService;
+    private final CashPaymentSettingsService cashPaymentSettingsService;
     private final SubscriptionService subscriptionService;
-
-    public UserService( UserRepository userRepository, RoleRepository roleRepository,
-                        JwtUtils jwtUtils, PasswordEncoder passwordEncoder,
-                        CashPaymentOtpService cashPaymentOtpService,
-                        SubscriptionService subscriptionService) {
-        this.userRepository = userRepository;
-        this.roleRepository = roleRepository;
-        this.jwtUtils = jwtUtils;
-        this.passwordEncoder = passwordEncoder;
-        this.cashPaymentOtpService = cashPaymentOtpService;
-        this.subscriptionService = subscriptionService;
-    }
 
 
     public Role getRoleByName(String roleName) {
@@ -67,10 +56,17 @@ public class UserService {
     public List<User> getUsersByIds(List<UUID> userIds) {
         return userRepository.findAllById(userIds);
     }
+
     public User getUserById(UUID userId) {
         return userRepository.findById(userId)
                 .orElseThrow(() -> new NotFoundException("User not found with ID: " + userId));
     }
+
+    public User getUserById(UUID userId,String errMsg) {
+        return userRepository.findById(userId)
+                .orElseThrow(() -> new NotFoundException( errMsg));
+    }
+
     public User getUserByIdDefaultNull(UUID userId) {
         if(userId == null) {
             return null;
@@ -116,7 +112,7 @@ public class UserService {
         userRepository.save(user);
 
         if ("OWNER".equalsIgnoreCase(role.getName())) {
-            cashPaymentOtpService.seedDefaultsForOwner(user.getUserId());
+            cashPaymentSettingsService.seedDefaultsForOwner(user.getUserId());
             subscriptionService.assignDefaultSubscriptionPlan(user);
         }
     }
@@ -196,7 +192,7 @@ public class UserService {
             if ("OWNER".equalsIgnoreCase(user.getRole().getName())) {
                 SubscriptionAccessDecision decision = subscriptionService.checkAccess(user.getUserId());
 
-                // Recoverable subscription states receive a token restricted by the client to checkout.
+                // Recoverable subscription states receive a token restricted by the client to check out.
                 // A suspended account may inspect its status but cannot purchase a plan.
                 if (!decision.allowed()) {
                     String token = jwtUtils.generateToken(loginRequest.getUsername());
@@ -243,8 +239,8 @@ public class UserService {
         public boolean existsByPhoneNumber(String phoneNumber) {
             return userRepository.existsByPhoneNumber(phoneNumber);
         }
-        public User saveUser(User user) {
-            return userRepository.save(user);
+        public void saveUser(User user) {
+            userRepository.save(user);
         }
 
         public User validateUserExistWithTargetRole(UUID userId, String targetRoleName) {

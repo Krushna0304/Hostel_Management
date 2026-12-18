@@ -12,6 +12,7 @@ import com.krunity.HostelManagment.model.SubscriptionVersionFeature;
 import com.krunity.HostelManagment.repository.AdminSubscriptionPlanRepository;
 import com.krunity.HostelManagment.repository.SubscriptionPlanVersionRepository;
 import com.krunity.HostelManagment.repository.SubscriptionVersionFeatureRepository;
+import com.krunity.HostelManagment.util.UtilClass;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -618,7 +619,7 @@ public class AdminSubscriptionPlanService {
         Set<String> featureCodes = new HashSet<>();
 
         List<UUID> ids = requests.stream()
-                .map(request -> UUID.fromString(request.getFeatureMasterId()))
+                .map(request -> UtilClass.parseUuid(request.getFeatureMasterId(),"FeatureMaster ID"))
                 .toList();
 
         Map<UUID, FeatureMaster> featureMasterMap = featureMasterService.getByFeatureMasterIdIn(ids)
@@ -629,7 +630,7 @@ public class AdminSubscriptionPlanService {
 
             validateFeatureRequest(request);
 
-            FeatureMaster featureMaster = featureMasterMap.get(UUID.fromString(request.getFeatureMasterId()));
+            FeatureMaster featureMaster = featureMasterMap.get(UtilClass.parseUuid(request.getFeatureMasterId(),"FeatureMaster ID"));
             if (featureMaster == null) {
                         throw new NotFoundException("FeatureMaster not found for ID: " + request.getFeatureMasterId());
         }

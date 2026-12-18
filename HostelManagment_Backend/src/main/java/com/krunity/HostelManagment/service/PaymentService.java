@@ -1,14 +1,7 @@
 package com.krunity.HostelManagment.service;
 
 import com.krunity.HostelManagment.Mapper.TransactionMapper;
-import com.krunity.HostelManagment.dto.CreateOrderRequest;
-import com.krunity.HostelManagment.dto.CreateOrderResponse;
-import com.krunity.HostelManagment.dto.RefundRequest;
-import com.krunity.HostelManagment.dto.RefundResponse;
-import com.krunity.HostelManagment.dto.TransactionHistoryResponse;
-import com.krunity.HostelManagment.dto.VerifyPaymentRequest;
-import com.krunity.HostelManagment.dto.VerifyPaymentResponse;
-import com.krunity.HostelManagment.dto.VerifySubscriptionPaymentRequest;
+import com.krunity.HostelManagment.dto.*;
 import com.krunity.HostelManagment.exception.NotFoundException;
 import com.krunity.HostelManagment.model.Agreement;
 import com.krunity.HostelManagment.model.ExtendAllotmentRequest;
@@ -23,6 +16,7 @@ import com.krunity.HostelManagment.repository.SubscriptionPlanVersionRepository;
 import com.krunity.HostelManagment.repository.SubscriptionPaymentRepository;
 import com.krunity.HostelManagment.enums.PaymentStatus;
 import com.krunity.HostelManagment.repository.TransactionRepository;
+import com.krunity.HostelManagment.util.UtilClass;
 import com.razorpay.RazorpayException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -71,7 +65,7 @@ public class PaymentService {
     private ExtendAllotmentRequestRepository extendAllotmentRequestRepository;
 
     @Autowired
-    private PaymentCalculationService paymentCalculationService;
+    private BillingCalculationService paymentCalculationService;
 
     // Constructor injection — SOLID: Dependency Inversion Principle
     public PaymentService(PaymentGateway paymentGateway) {
@@ -159,7 +153,7 @@ public class PaymentService {
         java.math.BigDecimal amount = extendAllotmentRequestRepository.findByNewAgreementId(agreement.getId())
                 .map(ExtendAllotmentRequest::getTotalAmount).orElse(null);
         if (amount == null) {
-            PaymentCalculationService.PaymentBreakdown breakdown = paymentCalculationService
+            PaymentBreakdownResponse breakdown = paymentCalculationService
                     .calculatePaymentBreakdown(agreement.getPlanSnapshot());
             amount = breakdown.getTotalAgreementTime().add(breakdown.getInstallmentAmount());
         }
@@ -183,7 +177,7 @@ public class PaymentService {
         log.info("Creating payment order for installment: {} amount: ₹{}", scheduleId, amountInRupees);
 
         // Get schedule to identify owner via agreement
-        PaymentRequestSchedule schedule = scheduleRepository.findById(UUID.fromString(scheduleId))
+        PaymentRequestSchedule schedule = scheduleRepository.findById(UtilClass.parseUuid(scheduleId,"Schedule ID"))
                 .orElseThrow(() -> new NotFoundException("Payment schedule not found: " + scheduleId));
 
         TenantPaymentPlan plan = schedule.getTenantPaymentPlan();
@@ -287,7 +281,7 @@ public class PaymentService {
             throw new IllegalArgumentException("scheduleId is required for installment payment verification");
         }
 
-        PaymentRequestSchedule schedule = scheduleRepository.findById(UUID.fromString(request.getScheduleId()))
+        PaymentRequestSchedule schedule = scheduleRepository.findById(UtilClass.parseUuid(request.getScheduleId(),"Schedule ID"))
                 .orElseThrow(() -> new NotFoundException("Payment schedule not found: " + request.getScheduleId()));
 
         TenantPaymentPlan plan = schedule.getTenantPaymentPlan();

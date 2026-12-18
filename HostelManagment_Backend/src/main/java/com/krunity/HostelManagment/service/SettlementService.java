@@ -3,11 +3,16 @@ package com.krunity.HostelManagment.service;
 import com.krunity.HostelManagment.Mapper.SettlementMapper;
 import com.krunity.HostelManagment.dto.SettlementApprovalDto;
 import com.krunity.HostelManagment.dto.SettlementCalculationDto;
+import com.krunity.HostelManagment.dto.SettlementPaymentCompletionRequest;
 import com.krunity.HostelManagment.dto.SettlementRequestDto;
 import com.krunity.HostelManagment.dto.SettlementResponseDto;
 import com.krunity.HostelManagment.enums.AgreementStatus;
+import com.krunity.HostelManagment.enums.CashPaymentMethod;
+import com.krunity.HostelManagment.enums.CashPaymentSubjectType;
 import com.krunity.HostelManagment.enums.PaymentStatus;
 import com.krunity.HostelManagment.enums.SettlementStatus;
+import com.krunity.HostelManagment.enums.TransactionMode;
+import com.krunity.HostelManagment.enums.TransactionStatus;
 import com.krunity.HostelManagment.exception.ConflictException;
 import com.krunity.HostelManagment.exception.NotFoundException;
 import com.krunity.HostelManagment.model.*;
@@ -39,13 +44,16 @@ public class SettlementService {
     private final TenantPaymentPlanRepository paymentPlanRepository;
     private final OtherChargeRepository otherChargeRepository;
 
+    private final ElectricityPaymentService electricityPaymentService;
     private final PaymentScheduleService paymentScheduleService;
     private final OtherChargePaymentService otherChargePaymentService;
     private final OtherChargeService otherChargeService;
     private final ElectricityBillService electricityBillService;
-    private final PaymentCalculationService paymentCalculationService;
+    private final BillingCalculationService paymentCalculationService;
     private final NotificationManagementService notificationManagementService;
     private final AllotmentService allotmentService;
+    private final CashPaymentIntentService cashPaymentIntentService;
+    private final TransactionRepository transactionRepository;
 
     @Transactional
     public SettlementResponseDto initiateSettlement(SettlementRequestDto requestDto, UUID tenantId) {
@@ -144,7 +152,7 @@ public class SettlementService {
         BigDecimal refundableAmount = calculateRefundableAmount(agreement);
         BigDecimal outstandingRent = calculateOutstandingRent(settlement.getAgreementId(), settlementDate);
         BigDecimal outstandingCharges = otherChargeService.calculateOutstandingCharges(agreement.getUserId(), settlementDate);
-        BigDecimal outstandingElectricityBills = electricityBillService.calculateOutstandingElectricityBills(agreement, settlementDate);
+        BigDecimal outstandingElectricityBills = electricityPaymentService.calculateOutstandingElectricityBills(agreement);
 
         // Get outstanding items details
         List<SettlementCalculationDto.OutstandingItemDto> outstandingItems =
@@ -255,7 +263,7 @@ public class SettlementService {
         LocalDate settlementDate = settlement.getRequestedEndDate();
         BigDecimal outstandingRent = calculateOutstandingRent(settlement.getAgreementId(), settlementDate);
         BigDecimal outstandingCharges = otherChargeService.calculateOutstandingCharges(settlement.getTenant().getUserId(), settlementDate);
-        BigDecimal outstandingElectricityBills = electricityBillService.calculateOutstandingElectricityBills(agreement, settlementDate);
+        BigDecimal outstandingElectricityBills = electricityPaymentService.calculateOutstandingElectricityBills(agreement);
 
         settlement.setOutstandingRent(outstandingRent);
         settlement.setOutstandingCharges(outstandingCharges);
@@ -310,29 +318,49 @@ public class SettlementService {
     }
 
     @Transactional
-    public SettlementResponseDto completeSettlement(UUID settlementId, String paymentReference, UUID userId) {
-        log.info("Completing settlement for ID: {} with payment reference: {}", settlementId, paymentReference);
+    public CashPaymentIntent issueSettlementCashIntent(UUID settlementId, UUID userId, String idempotencyKey) {
+        SettlementRequest settlement = getPayableSettlement(settlementId);
+        SettlementParties parties = resolveSettlementParties(settlement);
+        validatePayer(parties, userId);
 
-        SettlementRequest settlement = settlementRepository.findById(settlementId)
-                .orElseThrow(() -> new NotFoundException("Settlement request not found"));
-
-        // Validate user can complete this settlement
-        boolean canComplete = settlement.getOwner().getUserId().equals(userId) || 
-                             settlement.getTenant().getUserId().equals(userId);
-        
-        if (!canComplete) {
-            throw new ConflictException("You are not authorized to complete this settlement");
+        BigDecimal amount = getSettlementPaymentAmount(settlement);
+        if (amount.signum() == 0) {
+            throw new ConflictException("A zero-value settlement does not require a cash payment");
         }
 
-        // Validate status
-        if (!Arrays.asList(SettlementStatus.PENDING_OWNER_PAYMENT, SettlementStatus.PENDING_TENANT_PAYMENT)
-                .contains(settlement.getStatus())) {
-            throw new ConflictException("Settlement is not in a payable status");
+        return cashPaymentIntentService.issueOtp(
+                parties.payee(),
+                new CashPaymentIntentService.CreateIntentCommand(
+                        parties.payer().getUserId(),
+                        parties.payee().getUserId(),
+                        CashPaymentMethod.SETTLEMENT,
+                        amount,
+                        "INR",
+                        idempotencyKey,
+                        List.of(new CashPaymentIntentService.AllocationCommand(
+                                CashPaymentSubjectType.SETTLEMENT, settlementId, amount))));
+    }
+
+    @Transactional
+    public SettlementResponseDto completeSettlement(UUID settlementId,
+                                                    SettlementPaymentCompletionRequest request,
+                                                    UUID userId) {
+        log.info("Completing settlement for ID: {} using {} payment", settlementId, request.paymentMode());
+
+        SettlementRequest settlement = getPayableSettlement(settlementId);
+        SettlementParties parties = resolveSettlementParties(settlement);
+        validatePayer(parties, userId);
+        BigDecimal amount = getSettlementPaymentAmount(settlement);
+
+        if (request.paymentMode() == TransactionMode.CASH) {
+            completeCashPayment(settlement, parties, amount, request);
         }
+
+        recordSettlementTransaction(parties, amount, request.paymentMode());
 
         // Complete settlement
         settlement.setStatus(SettlementStatus.COMPLETED);
-        settlement.setPaymentReference(paymentReference);
+        settlement.setPaymentReference(request.paymentReference());
         settlement.setSettledAt(LocalDateTime.now());
         settlement = settlementRepository.save(settlement);
 
@@ -372,6 +400,89 @@ public class SettlementService {
 
         log.info("Settlement completed successfully for agreement: {}", settlement.getAgreementId());
         return SettlementMapper.toResponseDto(settlement);
+    }
+
+    /**
+     * Compatibility bridge for existing online clients. New clients must use the
+     * typed completion request so cash completion cannot bypass OTP verification.
+     */
+    @Transactional
+    public SettlementResponseDto completeSettlement(UUID settlementId, String paymentReference, UUID userId) {
+        return completeSettlement(settlementId,
+                new SettlementPaymentCompletionRequest(TransactionMode.ONLINE, paymentReference, null, null), userId);
+    }
+
+    private SettlementRequest getPayableSettlement(UUID settlementId) {
+        SettlementRequest settlement = settlementRepository.findById(settlementId)
+                .orElseThrow(() -> new NotFoundException("Settlement request not found"));
+        if (!Arrays.asList(SettlementStatus.PENDING_OWNER_PAYMENT, SettlementStatus.PENDING_TENANT_PAYMENT)
+                .contains(settlement.getStatus())) {
+            throw new ConflictException("Settlement is not in a payable status");
+        }
+        return settlement;
+    }
+
+    private SettlementParties resolveSettlementParties(SettlementRequest settlement) {
+        if (settlement.getStatus() == SettlementStatus.PENDING_TENANT_PAYMENT) {
+            return new SettlementParties(settlement.getTenant(), settlement.getOwner());
+        }
+        if (settlement.getStatus() == SettlementStatus.PENDING_OWNER_PAYMENT) {
+            return new SettlementParties(settlement.getOwner(), settlement.getTenant());
+        }
+        throw new ConflictException("Settlement does not have a valid payment direction");
+    }
+
+    private void validatePayer(SettlementParties parties, UUID userId) {
+        if (!parties.payer().getUserId().equals(userId)) {
+            throw new ConflictException("Only the party responsible for payment can complete this settlement");
+        }
+    }
+
+    private BigDecimal getSettlementPaymentAmount(SettlementRequest settlement) {
+        return Optional.ofNullable(settlement.getFinalSettlementAmount())
+                .orElse(BigDecimal.ZERO)
+                .abs();
+    }
+
+    private void completeCashPayment(SettlementRequest settlement, SettlementParties parties,
+                                     BigDecimal amount, SettlementPaymentCompletionRequest request) {
+        if (request.cashPaymentIntentId() == null || request.otp() == null || request.otp().isBlank()) {
+            throw new ConflictException("Cash settlement payment requires a payment intent and OTP");
+        }
+
+        CashPaymentIntent intent = cashPaymentIntentService.getIntent(request.cashPaymentIntentId());
+        if (!intent.getPayerId().equals(parties.payer().getUserId())
+                || !intent.getPayeeId().equals(parties.payee().getUserId())
+                || intent.getPaymentMethod() != CashPaymentMethod.SETTLEMENT
+                || intent.getExpectedAmount().compareTo(amount) != 0
+                || !cashPaymentIntentService.getAllocations(intent.getIntentId()).stream().anyMatch(allocation ->
+                        allocation.getSubjectType() == CashPaymentSubjectType.SETTLEMENT
+                                && allocation.getSubjectId().equals(settlement.getSettlementId())
+                                && allocation.getAmount().compareTo(amount) == 0)) {
+            throw new ConflictException("Cash payment intent does not match this settlement");
+        }
+
+        cashPaymentIntentService.confirm(intent.getIntentId(), request.otp());
+        cashPaymentIntentService.markPosted(intent.getIntentId());
+    }
+
+    private void recordSettlementTransaction(SettlementParties parties, BigDecimal amount, TransactionMode mode) {
+        if (amount.signum() == 0) {
+            return;
+        }
+        transactionRepository.save(Transaction.builder()
+                .fromUser(parties.payer())
+                .toUser(parties.payee())
+                .amount(amount.longValue())
+                .mode(mode)
+                .status(TransactionStatus.COMPLETED)
+                .reason("Settlement payment")
+                .otpVerified(mode == TransactionMode.CASH)
+                .confirmedAt(LocalDateTime.now())
+                .build());
+    }
+
+    private record SettlementParties(User payer, User payee) {
     }
 
 
@@ -481,7 +592,7 @@ public class SettlementService {
         }
 
         if (agreement.getRoomId() != null) {
-            for (ElectricityPayment payment : electricityBillService.findByTenantIdWithBillDetails(agreement.getUserId())) {
+            for (ElectricityPayment payment : electricityPaymentService.findByTenantIdWithBillDetails(agreement.getUserId())) {
                 ElectricityBill bill = payment.getElectricityBill();
                 if (payment.getStatus() == PaymentStatus.COMPLETED || bill == null
                         || !agreement.getRoomId().equals(bill.getRoomId())
@@ -586,7 +697,7 @@ public class SettlementService {
 
         finalizeInstallmentsOnSettlement(settlement.getAgreementId(), settlementDate);
         otherChargePaymentService.finalizeOtherChargesOnSettlement(tenantId, settlementDate);
-        electricityBillService.finalizeElectricityPaymentsOnSettlement(agreement, settlementDate);
+        electricityPaymentService.finalizeElectricityPaymentsOnSettlement(agreement);
     }
 
     /**
@@ -635,25 +746,6 @@ public class SettlementService {
             log.info("Finalised {} installment(s) for agreement {}", toUpdate.size(), agreementId);
         }
     }
-
-    /**
-     * For other charges and their split-payment shares:
-     * <ul>
-     *   <li>Charges/shares that were <em>included</em> in {@code calculateOutstandingCharges()}
-     *       (PENDING or OVERDUE, due on or before settlementDate) → {@code CANCELLED}
-     *       (absorbed into settlement).</li>
-     *   <li>Charges/shares not yet due or belonging to a different tenant scope →
-     *       {@code CANCELLED} (tenancy ended).</li>
-     * </ul>
-     */
-
-
-    /**
-     * Marks electricity payment shares that were included in
-     * {@code calculateOutstandingElectricityBills()} as {@code CANCELLED}
-     * (absorbed into settlement). Shares for other rooms are left untouched.
-
-    /** Returns true if an installment status is already terminal (no need to touch it). */
     private boolean isInstallmentTerminal(com.krunity.HostelManagment.enums.TransactionStatus status) {
         return status == com.krunity.HostelManagment.enums.TransactionStatus.COMPLETED
                 || status == com.krunity.HostelManagment.enums.TransactionStatus.CANCELLED

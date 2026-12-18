@@ -1,9 +1,8 @@
 package com.krunity.HostelManagment.controller;
 
 import com.krunity.HostelManagment.dto.*;
-import com.krunity.HostelManagment.service.EnhancedBillingCalculationService;
+import com.krunity.HostelManagment.service.BillingCalculationService;
 import com.krunity.HostelManagment.service.InstallmentDistributionService;
-import com.krunity.HostelManagment.service.PaymentCalculationService;
 import com.krunity.HostelManagment.service.RoomAgreementPlanService;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
@@ -16,16 +15,13 @@ import java.util.List;
 public class PlanController {
 
     public final RoomAgreementPlanService planService;
-    public final PaymentCalculationService paymentCalculationService;
-    public final EnhancedBillingCalculationService enhancedBillingCalculationService;
+    public final BillingCalculationService enhancedBillingCalculationService;
     public final InstallmentDistributionService installmentDistributionService;
 
     public PlanController(RoomAgreementPlanService planService,
-                          PaymentCalculationService paymentCalculationService,
-                          EnhancedBillingCalculationService enhancedBillingCalculationService,
+                          BillingCalculationService enhancedBillingCalculationService,
                           InstallmentDistributionService installmentDistributionService) {
         this.planService = planService;
-        this.paymentCalculationService = paymentCalculationService;
         this.enhancedBillingCalculationService = enhancedBillingCalculationService;
         this.installmentDistributionService = installmentDistributionService;
     }
@@ -90,7 +86,7 @@ public class PlanController {
     @GetMapping("/{id}/payment-breakdown")
     public ResponseEntity<PaymentBreakdownResponse> getPaymentBreakdown(@PathVariable String id) {
         var plan = planService.getPlanById(id);
-        var breakdown = paymentCalculationService.calculatePaymentBreakdown(plan);
+        var breakdown = enhancedBillingCalculationService.calculatePaymentBreakdown(plan);
         
         PaymentBreakdownResponse response = new PaymentBreakdownResponse();
         response.setAgreementTimeRefundable(breakdown.getAgreementTimeRefundable());

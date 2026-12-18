@@ -1,11 +1,15 @@
 package com.krunity.HostelManagment.controller;
 
 import com.krunity.HostelManagment.annotation.QuotaLimit;
+import com.krunity.HostelManagment.Mapper.RoomAllotmentMapper;
 import com.krunity.HostelManagment.dto.CreateRoomRequest;
+import com.krunity.HostelManagment.dto.RoomAllocationRequest;
+import com.krunity.HostelManagment.dto.RoomAllocationResponse;
 import com.krunity.HostelManagment.dto.RoomAllotmentStatusResponse;
 import com.krunity.HostelManagment.dto.RoomResponse;
 import com.krunity.HostelManagment.dto.RoomTenantResponse;
 import com.krunity.HostelManagment.service.AllotmentService;
+import com.krunity.HostelManagment.service.RoomOverbookingManager;
 import com.krunity.HostelManagment.service.RoomService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -26,6 +30,7 @@ public class RoomController {
     //CURD operations for Rooms
     private final RoomService roomService;
     private final AllotmentService allotmentService;
+    private final RoomOverbookingManager roomOverbookingManager;
 
     @GetMapping
     public ResponseEntity<List<RoomResponse>> getAllRooms(@PathVariable String hostelId, @PathVariable String floorId) {
@@ -55,31 +60,6 @@ public class RoomController {
         return ResponseEntity.ok(roomResponses);
     }
 
-    //Add Room to Floor
-    @QuotaLimit("ROOMS")
-    @PostMapping
-    public ResponseEntity<?> addRoomToFloor(@PathVariable String hostelId,@PathVariable String floorId
-            ,@RequestBody @Valid CreateRoomRequest createRoomRequest) {
-
-            roomService.createRoom(hostelId,floorId,createRoomRequest);
-            return ResponseEntity.status(HttpStatus.CREATED).build();
-    }
-
-    //Update Room details
-    @PutMapping("/{roomId}")
-    public ResponseEntity<RoomResponse> updateRoomDetails(@PathVariable String hostelId,@PathVariable String roomId
-            , @RequestBody @Valid CreateRoomRequest createRoomRequest) {
-            RoomResponse roomResponse = roomService.updateRoom(hostelId,roomId,createRoomRequest);
-            return ResponseEntity.ok(roomResponse);
-    }
-
-    //delete Room from Floor
-    @DeleteMapping("/{roomId}")
-    public ResponseEntity<?> deleteRoomFromFloor(@PathVariable String hostelId,@PathVariable String roomId) {
-            roomService.deleteRoom(hostelId,roomId);
-            return ResponseEntity.noContent().build();
-    }
-
     //get Room details
     @GetMapping("/{roomId}")
     public ResponseEntity<RoomResponse> getRoomDetails(@PathVariable String hostelId,@PathVariable String roomId) {
@@ -94,6 +74,33 @@ public class RoomController {
             return ResponseEntity.ok(tenantResponses);
     }
 
+//---------------------------------------------------------------------------------------------------------------
+    //Add Room to Floor
+    @QuotaLimit("ROOMS")
+    @PostMapping
+    public ResponseEntity<?> addRoomToFloor(@PathVariable String hostelId,@PathVariable String floorId
+            ,@RequestBody @Valid CreateRoomRequest createRoomRequest) {
+
+        roomService.createRoom(hostelId,floorId,createRoomRequest);
+        return ResponseEntity.status(HttpStatus.CREATED).build();
+    }
+
+    //Update Room details
+    @PutMapping("/{roomId}")
+    public ResponseEntity<RoomResponse> updateRoomDetails(@PathVariable String hostelId,@PathVariable String roomId
+            , @RequestBody @Valid CreateRoomRequest createRoomRequest) {
+        RoomResponse roomResponse = roomService.updateRoom(hostelId,roomId,createRoomRequest);
+        return ResponseEntity.ok(roomResponse);
+    }
+
+    //delete Room from Floor
+    @DeleteMapping("/{roomId}")
+    public ResponseEntity<?> deleteRoomFromFloor(@PathVariable String hostelId,@PathVariable String roomId) {
+        roomService.deleteRoom(hostelId,roomId);
+        return ResponseEntity.noContent().build();
+    }
+
+
     @PostMapping("/{roomId}/allotments/{allotmentId}/activate")
     public ResponseEntity<RoomAllotmentStatusResponse> activateAllotment(
             @PathVariable UUID roomId,
@@ -101,5 +108,22 @@ public class RoomController {
         RoomAllotmentStatusResponse allotmentStatusResponse =
                 allotmentService.markArrivalByOwner(roomId, allotmentId);
         return ResponseEntity.ok(allotmentStatusResponse);
+    }
+
+    // Allocate room to tenant with overbooking support
+    @PostMapping("/{roomId}/allocate")
+    public ResponseEntity<RoomAllocationResponse> allocateRoom(
+            @PathVariable UUID roomId,
+            @Valid @RequestBody RoomAllocationRequest allocationRequest) {
+
+        RoomOverbookingManager.RoomAllocationResult result =
+                roomOverbookingManager.allocateRoom(
+                        roomId,
+                        allocationRequest.getAgreementId(),
+                        allocationRequest.getTenantId());
+        RoomAllocationResponse response = RoomAllotmentMapper.toAllocationResponse(result);
+        return result.isSuccessful()
+                ? ResponseEntity.ok(response)
+                : ResponseEntity.badRequest().body(response);
     }
 }

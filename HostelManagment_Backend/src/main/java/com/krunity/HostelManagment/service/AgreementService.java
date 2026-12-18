@@ -42,7 +42,7 @@ public class AgreementService {
 
         private final PaymentScheduleService paymentScheduleService;
         private final PaymentService paymentService; // 1 method
-        private final PaymentCalculationService paymentCalculationService;
+        private final BillingCalculationService paymentCalculationService;
         private final CashPaymentOtpService cashPaymentOtpService;
 
         private final RoomAgreementPlanService roomAgreementPlanService; //2 methods
@@ -191,7 +191,7 @@ public class AgreementService {
             if (request.getOtp() == null || request.getOtp().trim().isEmpty()) {
                 throw new IllegalStateException("OTP is required for cash payment");
             }
-            boolean isOtpValid = cashPaymentOtpService.verifyOtp(agreementId, request.getOtp());
+            boolean isOtpValid = cashPaymentOtpService.verifyAgreementOtp(agreementId, request.getOtp());
             if (!isOtpValid) {
                 throw new IllegalStateException("Invalid or expired OTP");
             }
@@ -419,7 +419,7 @@ public class AgreementService {
             ExtendAllotmentRequest extensionRequest
     ) {
         // Use new payment calculation service
-        PaymentCalculationService.PaymentBreakdown breakdown =
+        PaymentBreakdownResponse breakdown =
             paymentCalculationService.calculatePaymentBreakdown(agreement.getPlanSnapshot());
 
         // Total activation payment = AT_AGREEMENT charges (deposit + one-time) + first installment
@@ -458,7 +458,7 @@ public class AgreementService {
     private TenantPaymentPlan createPaymentPlan(Agreement agreement, User tenant)
     {
         // Use new payment calculation service
-        PaymentCalculationService.PaymentBreakdown breakdown =
+        PaymentBreakdownResponse breakdown =
             paymentCalculationService.calculatePaymentBreakdown(agreement.getPlanSnapshot());
 
         // Create payment plan
@@ -519,7 +519,7 @@ public class AgreementService {
     {
         // Use new payment calculation service
         if (agreement.getPlanSnapshot() != null) {
-            PaymentCalculationService.PaymentBreakdown breakdown =
+            PaymentBreakdownResponse breakdown =
                 paymentCalculationService.calculatePaymentBreakdown(agreement.getPlanSnapshot());
 
             if (breakdown.getInstallmentAmount().compareTo(BigDecimal.ZERO) > 0) {

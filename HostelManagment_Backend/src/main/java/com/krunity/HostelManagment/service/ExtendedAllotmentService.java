@@ -2,6 +2,7 @@ package com.krunity.HostelManagment.service;
 
 import com.krunity.HostelManagment.dto.ExtensionRequestDto;
 import com.krunity.HostelManagment.dto.ExtensionApprovalDto;
+import com.krunity.HostelManagment.dto.ExtensionRequestResponse;
 import com.krunity.HostelManagment.dto.PaymentDetailsDto;
 import com.krunity.HostelManagment.enums.ExtendAllotmentStatus;
 import com.krunity.HostelManagment.enums.NotificationType;
@@ -13,6 +14,7 @@ import com.krunity.HostelManagment.model.plan.Duration;
 import com.krunity.HostelManagment.repository.ExtendAllotmentRequestRepository;
 import com.krunity.HostelManagment.repository.RoomAllotmentRepository;
 import com.krunity.HostelManagment.repository.UserRepository;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -30,34 +32,19 @@ import java.util.UUID;
  */
 @Slf4j
 @Service
+@RequiredArgsConstructor
 public class ExtendedAllotmentService {
 
-    @Autowired
-    private ExtendAllotmentRequestRepository extendRequestRepository;
+    private final ExtendAllotmentRequestRepository extendRequestRepository;
+    private final RoomAllotmentRepository roomAllotmentRepository;
+    private final UserRepository userRepository;
+    private final UserService userService;
+    private final AgreementService agreementService;
 
-    @Autowired
-    private RoomAllotmentRepository roomAllotmentRepository;
+    private final NotificationManagementService notificationManagementService;
 
-    @Autowired
-    private UserRepository userRepository;
-
-    @Autowired
-    private AgreementService agreementService;
-
-    @Autowired
-    private PaymentService paymentService;
-
-    @Autowired
-    private SettlementTransactionCalculator settlementCalculator;
-
-    @Autowired
-    private NotificationManagementService notificationManagementService;
-    
-    @Autowired
-    private RoomAgreementPlanService roomAgreementPlanService;
-
-    @Autowired
-    private PaymentCalculationService paymentCalculationService;
+    private final RoomAgreementPlanService roomAgreementPlanService;
+    private final BillingCalculationService paymentCalculationService;
 
     // ─── Extension Request Creation ──────────────────────────────────────────
 
@@ -65,15 +52,19 @@ public class ExtendedAllotmentService {
      * Creates extension request for tenant's current allotment
      */
     @Transactional
-    public ExtendAllotmentRequest createExtensionRequest(UUID tenantId, ExtensionRequestDto requestDto) {
-        log.info("Creating extension request for tenant {} and agreement {}", 
-                tenantId, requestDto.getCurrentAgreementId());
+    public ExtensionRequestResponse createExtensionRequest(ExtensionRequestDto requestDto) {
+
+        UUID tenantId = userService.getLoggedInUserId();
+        log.info("Creating extension request for tenant {} and agreement {}",tenantId, requestDto.getCurrentAgreementId());
 
         try {
             // Validate current active agreement
             Agreement currentAgreement = agreementService.getAgreementById(requestDto.getCurrentAgreementId())
                     .orElseThrow(() -> new NotFoundException("Agreement not found: " + requestDto.getCurrentAgreementId()));
+
             validateAgreementOwnership(currentAgreement, tenantId);
+
+
 
             // Get current room allotment
             RoomAllotment currentAllotment = roomAllotmentRepository
@@ -150,7 +141,7 @@ public class ExtendedAllotmentService {
             sendOwnerNotification(extensionRequest, NotificationType.EXTENSION_REQUEST_CREATED);
 
             log.info("Extension request created successfully: {}", extensionRequest.getExtendRequestId());
-            return extensionRequest;
+            return createExtensionRequestResponse(extensionRequest);
 
         } catch (Exception e) {
             log.error("Failed to create extension request: {}", e.getMessage(), e);
@@ -631,5 +622,22 @@ public class ExtendedAllotmentService {
         variables.put("paymentDeadline", extensionRequest.getExpiresAt() != null ? 
                 extensionRequest.getExpiresAt().toString() : "TBD");
         return variables;
+    }
+    private ExtensionRequestResponse createExtensionRequestResponse(ExtendAllotmentRequest request) {
+        return ExtensionRequestResponse.builder()
+                .requestId(request.getExtendRequestId())
+                .status(request.getStatus())
+                .currentAgreementId(request.getCurrentAgreementId())
+                .extensionStartDate(request.getExtensionStartDate())
+                .extensionEndDate(request.getExtensionEndDate())
+                .activationAmount(request.getActivationAmount())
+                .activationAmountBeforeAdjustment(request.getActivationAmountBeforeAdjustment())
+                .previousAgreementRefundableAmount(request.getPreviousAgreementRefundableAmount())
+                .settlementAdjustment(request.getSettlementAdjustment())
+                .totalAmount(request.getTotalAmount())
+                .expiresAt(request.getExpiresAt())
+                .createdAt(request.getCreatedAt())
+                .message("Extension request send to Owner for approval")
+                .build();
     }
 }

@@ -9,6 +9,7 @@ import com.krunity.HostelManagment.model.RoomAllotment;
 import com.krunity.HostelManagment.repository.AgreementRepository;
 import com.krunity.HostelManagment.repository.RoomAllotmentRepository;
 import com.krunity.HostelManagment.repository.RoomRepository;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -18,23 +19,14 @@ import java.util.List;
 import java.util.UUID;
 
 @Service
+@RequiredArgsConstructor
 public class TenantAgreementSelectionService {
 
     private final AgreementRepository agreementRepository;
     private final RoomAllotmentRepository roomAllotmentRepository;
     private final RoomRepository roomRepository;
-    private final PaymentCalculationService paymentCalculationService;
+    private final BillingCalculationService paymentCalculationService;
 
-    public TenantAgreementSelectionService(
-            AgreementRepository agreementRepository,
-            RoomAllotmentRepository roomAllotmentRepository,
-            RoomRepository roomRepository,
-            PaymentCalculationService paymentCalculationService) {
-        this.agreementRepository = agreementRepository;
-        this.roomAllotmentRepository = roomAllotmentRepository;
-        this.roomRepository = roomRepository;
-        this.paymentCalculationService = paymentCalculationService;
-    }
 
     @Transactional(readOnly = true)
     public AgreementResponse getAgreementResponseForTenant(UUID tenantId) {
