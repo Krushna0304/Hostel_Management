@@ -8,11 +8,11 @@ import apiClient from './apiClient';
 const roomAllocationService = {
   /**
    * Get room availability with bed counts and overbooking support
-   * GET /api/v1/rooms/{roomId}/availability
+   * GET /api/rooms/{roomId}/availability
    */
   async getRoomAvailability(roomId) {
     try {
-      const response = await apiClient.get(`/api/v1/rooms/${roomId}/availability`);
+      const response = await apiClient.get(`/api/rooms/${roomId}/availability`);
       return response.data;
     } catch (error) {
       console.error(`Error getting room availability for room ${roomId}:`, error);
@@ -22,12 +22,15 @@ const roomAllocationService = {
 
   /**
    * Allocate room with overbooking support (first-come-first-served)
-   * POST /api/v1/rooms/{roomId}/allocate
+   * POST /hostels/{hostelId}/{floorId}/rooms/{roomId}/allocate
    */
-  async allocateRoom(roomId, allocationData) {
+  async allocateRoom(hostelId, floorId, roomId, allocationData) {
     try {
       console.log(`Allocating room ${roomId} with data:`, allocationData);
-      const response = await apiClient.post(`/api/v1/rooms/${roomId}/allocate`, allocationData);
+      const response = await apiClient.post(
+        `/hostels/${hostelId}/${floorId}/rooms/${roomId}/allocate`,
+        allocationData
+      );
       console.log('Room allocation successful:', response.data);
       return response.data;
     } catch (error) {
@@ -49,7 +52,7 @@ const roomAllocationService = {
 
   /**
    * Search available rooms sorted by TenantActionPending count (ascending)
-   * GET /api/v1/rooms/search/available?hostelId={hostelId}
+   * GET /api/rooms/search/available?hostelId={hostelId}
    */
   async searchAvailableRooms(hostelId, filters = {}) {
     try {
@@ -59,7 +62,7 @@ const roomAllocationService = {
       if (filters.roomType) params.append('roomType', filters.roomType);
 
       const query = params.toString() ? `?${params.toString()}` : '';
-      const response = await apiClient.get(`/api/v1/rooms/search/available${query}`);
+      const response = await apiClient.get(`/api/rooms/search/available${query}`);
       return response.data;
     } catch (error) {
       console.error('Error searching available rooms:', error);
@@ -70,11 +73,11 @@ const roomAllocationService = {
   /**
    * Get room dropdown data with pending action counts
    * Sorted by TenantActionPending count in ascending order
-   * GET /api/v1/rooms/dropdown?hostelId={hostelId}
+   * GET /api/rooms/dropdown?hostelId={hostelId}
    */
   async getRoomDropdownData(hostelId) {
     try {
-      const response = await apiClient.get(`/api/v1/rooms/dropdown?hostelId=${hostelId}`);
+      const response = await apiClient.get(`/api/rooms/dropdown?hostelId=${hostelId}`);
       return response.data;
     } catch (error) {
       console.error(`Error getting room dropdown data for hostel ${hostelId}:`, error);
@@ -84,11 +87,11 @@ const roomAllocationService = {
 
   /**
    * Get sorted rooms by pending actions count (ascending)
-   * GET /api/v1/rooms/sorted/by-pending-actions?hostelId={hostelId}
+   * GET /api/rooms/sorted/by-pending-actions?hostelId={hostelId}
    */
   async getRoomsSortedByPendingActions(hostelId) {
     try {
-      const response = await apiClient.get(`/api/v1/rooms/sorted/by-pending-actions?hostelId=${hostelId}`);
+      const response = await apiClient.get(`/api/rooms/sorted/by-pending-actions?hostelId=${hostelId}`);
       return response.data;
     } catch (error) {
       console.error(`Error getting sorted rooms for hostel ${hostelId}:`, error);

@@ -128,27 +128,27 @@ export const roomService = {
   
   // Get room availability with bed counts and overbooking support
   getRoomAvailability: (roomId) => {
-    return apiClient.get(`/api/v1/rooms/${roomId}/availability`);
+    return apiClient.get(`/api/rooms/${roomId}/availability`);
   },
 
   // Search available rooms sorted by TenantActionPending count
   searchAvailableRooms: (hostelId) => {
-    return apiClient.get(`/api/v1/rooms/search/available?hostelId=${hostelId}`);
+    return apiClient.get(`/api/rooms/search/available?hostelId=${hostelId}`);
   },
 
   // Get room dropdown data with pending action counts
   getRoomDropdownData: (hostelId) => {
-    return apiClient.get(`/api/v1/rooms/dropdown?hostelId=${hostelId}`);
+    return apiClient.get(`/api/rooms/dropdown?hostelId=${hostelId}`);
   },
 
   // Get rooms sorted by pending actions (ascending)
   getRoomsSortedByPendingActions: (hostelId) => {
-    return apiClient.get(`/api/v1/rooms/sorted/by-pending-actions?hostelId=${hostelId}`);
+    return apiClient.get(`/api/rooms/sorted/by-pending-actions?hostelId=${hostelId}`);
   },
 
   // Allocate room with overbooking support
-  allocateRoom: (roomId, allocationData) => {
-    return apiClient.post(`/api/v1/rooms/${roomId}/allocate`, allocationData);
+  allocateRoom: (hostelId, floorId, roomId, allocationData) => {
+    return apiClient.post(`/hostels/${hostelId}/${floorId}/rooms/${roomId}/allocate`, allocationData);
   },
 
   // Filter rooms by type, availability, status, and date range

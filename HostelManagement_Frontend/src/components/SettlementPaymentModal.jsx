@@ -18,6 +18,7 @@ export default function SettlementPaymentModal({
   const [otp, setOtp] = useState('')
   const [otpSent, setOtpSent] = useState(false)
   const [otpMessage, setOtpMessage] = useState('')
+  const [cashPaymentIntentId, setCashPaymentIntentId] = useState(null)
   const [sendingOtp, setSendingOtp] = useState(false)
   const [processing, setProcessing] = useState(false)
   const [error, setError] = useState('')
@@ -55,10 +56,16 @@ export default function SettlementPaymentModal({
       setError('')
       setOtpMessage('')
       
-      // Use the existing OTP endpoint for settlements
-      const response = await apiClient.post(`/tenant/cash-payment-otp/send-settlement/${currentSettlement.settlementId}`)
+      const idempotencyKey = globalThis.crypto?.randomUUID?.()
+        || `settlement-cash-${currentSettlement.settlementId}-${Date.now()}`
+      const response = await apiClient.post(
+        `/api/settlements/${currentSettlement.settlementId}/cash-payment-intents`,
+        {},
+        { headers: { 'Idempotency-Key': idempotencyKey } }
+      )
+      setCashPaymentIntentId(response.data.intentId)
       setOtpSent(true)
-      setOtpMessage(response.data.message || 'OTP sent to owner successfully')
+      setOtpMessage(response.data.message || 'OTP sent to the payment recipient successfully')
     } catch (err) {
       const errorData = err?.response?.data
       setError(errorData?.message || 'Failed to send OTP. Please try again.')
@@ -176,11 +183,16 @@ export default function SettlementPaymentModal({
       setError('')
       
       // Generate payment reference
-      const paymentReference = paymentData.paymentMode === 'CASH' 
-        ? `CASH_${Date.now()}_${otp}` 
+      const paymentReference = paymentData.paymentMode === 'CASH'
+        ? `CASH_${Date.now()}`
         : paymentData.razorpayPaymentId
 
-      await settlementService.completeSettlement(settlement.settlementId, paymentReference)
+      await settlementService.completeSettlement(currentSettlement.settlementId, {
+        paymentMode: paymentData.paymentMode,
+        paymentReference,
+        cashPaymentIntentId: paymentData.paymentMode === 'CASH' ? cashPaymentIntentId : null,
+        otp: paymentData.paymentMode === 'CASH' ? paymentData.otp : null,
+      })
 
       await Swal.fire({
         title: 'Settlement Payment Successful! 🎉',

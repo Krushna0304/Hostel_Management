@@ -70,11 +70,9 @@ const settlementService = {
   },
 
   // Complete settlement
-  async completeSettlement(settlementId, paymentReference) {
+  async completeSettlement(settlementId, payment) {
     try {
-      const response = await apiClient.post(`/api/settlements/${settlementId}/complete`, {
-        paymentReference
-      });
+      const response = await apiClient.post(`/api/settlements/${settlementId}/complete`, payment);
       return response.data;
     } catch (error) {
       console.error('Error completing settlement:', error);
