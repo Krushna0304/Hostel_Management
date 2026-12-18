@@ -30,6 +30,11 @@ public class JwtFilter extends OncePerRequestFilter {
             throws IOException, ServletException {
 
         String authHeader = req.getHeader("Authorization");
+        if (authHeader == null || !authHeader.startsWith("Bearer ")) {
+            chain.doFilter(req, res);
+            return;
+        }
+                
         String requestURI = req.getRequestURI();
         
         log.debug("Request URI: {}, Auth header present: {}", requestURI, authHeader != null);

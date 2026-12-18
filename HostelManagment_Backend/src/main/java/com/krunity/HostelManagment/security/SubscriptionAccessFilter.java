@@ -25,6 +25,12 @@ public class SubscriptionAccessFilter extends OncePerRequestFilter {
         this.subscriptionServiceProvider = subscriptionServiceProvider;
     }
 
+@Override
+protected boolean shouldNotFilter(HttpServletRequest request) {
+    return "GET".equalsIgnoreCase(request.getMethod())
+            && "/".equals(request.getServletPath());
+}
+    
     @Override
     protected void doFilterInternal(
             HttpServletRequest request,
