@@ -37,6 +37,16 @@ public interface SubscriptionPaymentRepository extends JpaRepository<Subscriptio
 
     long countByStatusAndFailedAtAfter(PaymentStatus status, LocalDateTime from);
 
+    @Query("""
+            SELECT COALESCE(SUM(payment.amount), 0)
+            FROM SubscriptionPayment payment
+            WHERE payment.status = :status
+              AND payment.paidAt > :from
+            """)
+    java.math.BigDecimal sumAmountByStatusAndPaidAtAfter(
+            @Param("status") PaymentStatus status,
+            @Param("from") LocalDateTime from);
+
     // ─── Revenue Trend Aggregation Queries ───────────────────────────────────
 
     /**

@@ -154,6 +154,13 @@ List<RoomAllotment>findByRoom_Hostel_Owner_UserId(UUID ownerId);
         """)
     List<RoomAllotment> findByRoomAllotmentStatus(@Param("status") RoomAllotmentStatus status);
 
+    @Query("""
+        SELECT COUNT(DISTINCT a.tenant.userId)
+        FROM RoomAllotment a
+        WHERE a.roomAllotmentStatus = :status
+        """)
+    long countDistinctTenantsByRoomAllotmentStatus(@Param("status") RoomAllotmentStatus status);
+
     // Plan Expiry Notification Methods
     @Query("""
         SELECT a FROM RoomAllotment a

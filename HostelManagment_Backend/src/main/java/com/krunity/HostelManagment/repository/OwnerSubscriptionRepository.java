@@ -71,6 +71,24 @@ Boolean isSubscriptionActive(@Param("subscriptionId") UUID subscriptionId);
     @Query("SELECT os FROM OwnerSubscription os WHERE os.isActive = true")
     java.util.List<OwnerSubscription> findByIsActiveTrue();
 
+    long countByIsActiveTrue();
+
+    @Query("""
+        SELECT COUNT(os) FROM OwnerSubscription os
+        WHERE os.isActive = true
+          AND os.endDate > :now
+          AND os.endDate < :expiresBefore
+        """)
+    long countActiveExpiringBetween(
+            @Param("now") java.time.LocalDateTime now,
+            @Param("expiresBefore") java.time.LocalDateTime expiresBefore);
+
+    @Query("""
+        SELECT COUNT(os) FROM OwnerSubscription os
+        WHERE os.isActive = false OR os.endDate < :now
+        """)
+    long countExpired(@Param("now") java.time.LocalDateTime now);
+
     /**
      * Find expired subscriptions (isActive = false OR endDate before given date)
      */

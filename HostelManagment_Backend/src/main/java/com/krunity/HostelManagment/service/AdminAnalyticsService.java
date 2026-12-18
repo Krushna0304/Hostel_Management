@@ -51,9 +51,9 @@ public class AdminAnalyticsService {
     public AdminDashboardDto generateDashboard() {
         try {
             MetricsSnapshot metrics = calculateMetrics();
-            AlertsSummary alerts = generateAlerts();
+            AlertsSummary alerts = generateAlerts(metrics);
             RecentActivitySummary activity = generateRecentActivity();
-            List<GrowthChart> growthCharts = generateGrowthCharts();
+            List<GrowthChart> growthCharts = generateGrowthCharts(metrics);
             RevenueChart revenueChart = generateRevenueChart();
 
             return AdminDashboardDto.builder()
@@ -70,53 +70,30 @@ public class AdminAnalyticsService {
         }
     }
 
+    public MetricsSnapshot generateMetrics() {
+        return calculateMetrics();
+    }
+
     private MetricsSnapshot calculateMetrics() {
-        // Owner counts
-        long totalOwners = userRepository.findByRole_NameAndIsAdminFalse("OWNER").size();
-        long activeOwners = userRepository.findByRole_NameAndIsActiveTrueAndIsAdminFalse("OWNER").size();
+        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime thirtyDaysFromNow = now.plusDays(30);
+        LocalDateTime monthStart = now.withDayOfMonth(1).withHour(0).withMinute(0).withSecond(0);
 
-        // Hostel counts
+        long totalOwners = userRepository.countByRoleNameAndIsAdminFalse("OWNER");
+        long activeOwners = userRepository.countActiveByRoleNameAndIsAdminFalse("OWNER");
         long totalHostels = hostelRepository.count();
-
-        // Room counts and occupancy
-        List<Room> allRooms = roomRepository.findAll();
-        long totalRooms = allRooms.size();
-        long occupiedRooms = allRooms.stream()
-                .filter(room -> room.getAvailableBeds() < room.getTotalBeds())
-                .count();
+        long totalRooms = roomRepository.count();
+        long occupiedRooms = roomRepository.countOccupiedRooms();
         double occupancyRate = totalRooms > 0 ? (double) occupiedRooms / totalRooms * 100 : 0;
-
-        // Tenant counts
-        long totalTenants = userRepository.findByRole_NameAndIsAdminFalse("TENANT").size();
-        List<RoomAllotment> activeAllotments = roomAllotmentRepository
-                .findByRoomAllotmentStatus(RoomAllotmentStatus.ACTIVE);
-        long activeTenants = activeAllotments.stream()
-                .map(RoomAllotment::getTenant)
-                .distinct()
-                .count();
-
-        // Active users
-        long activeUsers = userRepository.findByIsActiveTrue().size();
-
-        // Subscription counts
-        List<OwnerSubscription> activeSubscriptions = ownerSubscriptionRepository.findByIsActiveTrue();
-        long activeSubscriptionsCount = activeSubscriptions.size();
-        LocalDateTime thirtyDaysFromNow = LocalDateTime.now().plusDays(30);
-        long expiringSubscriptions = activeSubscriptions.stream()
-                .filter(sub -> sub.getEndDate() != null && 
-                        sub.getEndDate().isBefore(thirtyDaysFromNow) && 
-                        sub.getEndDate().isAfter(LocalDateTime.now()))
-                .count();
-
-        // Monthly revenue — from subscription_payments (subscription payments are never stored in transactions)
-        LocalDateTime monthStart = LocalDateTime.now()
-                .withDayOfMonth(1)
-                .withHour(0).withMinute(0).withSecond(0);
+        long totalTenants = userRepository.countByRoleNameAndIsAdminFalse("TENANT");
+        long activeTenants = roomAllotmentRepository
+                .countDistinctTenantsByRoomAllotmentStatus(RoomAllotmentStatus.ACTIVE);
+        long activeUsers = userRepository.countAllActiveUsers();
+        long activeSubscriptions = ownerSubscriptionRepository.countByIsActiveTrue();
+        long expiringSubscriptions = ownerSubscriptionRepository
+                .countActiveExpiringBetween(now, thirtyDaysFromNow);
         BigDecimal monthlyRevenue = subscriptionPaymentRepository
-                .findByStatusAndPaidAtAfter(PaymentStatus.COMPLETED, monthStart)
-                .stream()
-                .map(SubscriptionPayment::getAmount)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
+                .sumAmountByStatusAndPaidAtAfter(PaymentStatus.COMPLETED, monthStart);
 
         return MetricsSnapshot.builder()
                 .totalOwners(totalOwners)
@@ -128,7 +105,7 @@ public class AdminAnalyticsService {
                 .totalTenants(totalTenants)
                 .activeTenants(activeTenants)
                 .activeUsers(activeUsers)
-                .activeSubscriptions(activeSubscriptionsCount)
+                .activeSubscriptions(activeSubscriptions)
                 .expiringSubscriptions(expiringSubscriptions)
                 .monthlySubscriptionRevenue(monthlyRevenue)
                 .openSupportTickets(supportTicketRepository.countByStatusIn(java.util.EnumSet.of(
@@ -140,7 +117,7 @@ public class AdminAnalyticsService {
     /**
      * Generate operational alerts
      */
-    private AlertsSummary generateAlerts() {
+    private AlertsSummary generateAlerts(MetricsSnapshot metrics) {
         List<Alert> alerts = new ArrayList<>();
 
         // Pending owner verification - placeholder
@@ -149,16 +126,7 @@ public class AdminAnalyticsService {
         // Pending hostel approvals - placeholder
         long pendingApprovals = 0;
 
-        // Expiring subscriptions
-        LocalDateTime thirtyDaysFromNow = LocalDateTime.now().plusDays(30);
-        List<OwnerSubscription> expiringSubscriptions = ownerSubscriptionRepository.findByIsActiveTrue()
-                .stream()
-                .filter(sub -> sub.getEndDate() != null && 
-                        sub.getEndDate().isBefore(thirtyDaysFromNow) && 
-                        sub.getEndDate().isAfter(LocalDateTime.now()))
-                .collect(Collectors.toList());
-
-        long expiringCount = expiringSubscriptions.size();
+        long expiringCount = metrics.getExpiringSubscriptions();
         if (expiringCount > 0) {
             alerts.add(Alert.builder()
                     .type("EXPIRING_SUBSCRIPTIONS")
@@ -171,8 +139,7 @@ public class AdminAnalyticsService {
         }
 
         // Expired subscriptions
-        List<OwnerSubscription> expiredSubscriptions = ownerSubscriptionRepository.findByIsActiveFalseOrEndDateBefore(LocalDateTime.now());
-        long expiredCount = expiredSubscriptions.size();
+        long expiredCount = ownerSubscriptionRepository.countExpired(LocalDateTime.now());
         if (expiredCount > 0) {
             alerts.add(Alert.builder()
                     .type("EXPIRED_SUBSCRIPTIONS")
@@ -205,9 +172,7 @@ public class AdminAnalyticsService {
                 .expiringSubscriptionsCount(expiringCount)
                 .expiredSubscriptionsCount(expiredCount)
                 .failedPayments(failedCount)
-                .openSupportTickets(supportTicketRepository.countByStatusIn(java.util.EnumSet.of(
-                        SupportTicketStatus.NEW, SupportTicketStatus.IN_PROGRESS,
-                        SupportTicketStatus.WAITING_ON_CUSTOMER, SupportTicketStatus.WAITING_ON_INTERNAL)))
+                .openSupportTickets(metrics.getOpenSupportTickets())
                 .recentAlerts(alerts.stream().limit(5).collect(Collectors.toList()))
                 .build();
     }
@@ -243,8 +208,8 @@ public class AdminAnalyticsService {
 
         // Recent transactions
         List<Transaction> recentTransactions = transactionRepository
-                .findByCreatedAtAfterOrderByCreatedAtDesc(sevenDaysAgo);
-        recentTransactions.stream().limit(10).forEach(txn -> {
+                .findTop10ByCreatedAtAfterOrderByCreatedAtDesc(sevenDaysAgo);
+        recentTransactions.forEach(txn -> {
             String description = txn.getStatus().equals(TransactionStatus.COMPLETED) ?
                     "Payment received from " + txn.getFromUser().getDisplayName() :
                     "Payment failed from " + txn.getFromUser().getDisplayName();
@@ -264,134 +229,89 @@ public class AdminAnalyticsService {
 
         return RecentActivitySummary.builder()
                 .activities(activities.stream().limit(10).collect(Collectors.toList()))
-                .totalActivities(activities.size())
+                .totalActivities(Math.toIntExact(
+                        (long) newOwners.size()
+                                + newHostels.size()
+                                + transactionRepository.countByCreatedAtAfter(sevenDaysAgo)))
                 .build();
     }
 
     /**
      * Generate growth charts
      */
-    private List<GrowthChart> generateGrowthCharts() {
-        List<GrowthChart> charts = new ArrayList<>();
+    private List<GrowthChart> generateGrowthCharts(MetricsSnapshot metrics) {
+        LocalDate today = LocalDate.now();
+        LocalDate start = today.minusDays(30);
+        LocalDateTime fromDate = start.atStartOfDay();
+        LocalDateTime toDate = today.plusDays(1).atStartOfDay();
 
-        // Owner growth
-        charts.add(generateOwnerGrowthChart());
+        Map<LocalDate, Long> ownerCounts = toDailyCounts(
+                userRepository.countDailyByRoleNameBetween("OWNER", fromDate, toDate));
+        Map<LocalDate, Long> hostelCounts = toDailyCounts(
+                hostelRepository.countDailyCreatedBetween(fromDate, toDate));
+        Map<LocalDate, Long> tenantCounts = toDailyCounts(
+                userRepository.countDailyByRoleNameBetween("TENANT", fromDate, toDate));
 
-        // Hostel growth
-        charts.add(generateHostelGrowthChart());
-
-        // Tenant growth
-        charts.add(generateTenantGrowthChart());
-
-        return charts;
+        return List.of(
+                generateGrowthChart("Owner Growth", "owners", metrics.getTotalOwners(), start, today, ownerCounts),
+                generateGrowthChart("Hostel Growth", "hostels", metrics.getTotalHostels(), start, today, hostelCounts),
+                generateGrowthChart("Tenant Growth", "tenants", metrics.getTotalTenants(), start, today, tenantCounts));
     }
 
-    private GrowthChart generateOwnerGrowthChart() {
+    private GrowthChart generateGrowthChart(
+            String title,
+            String metric,
+            long currentValue,
+            LocalDate start,
+            LocalDate today,
+            Map<LocalDate, Long> dailyCounts) {
         List<GrowthPoint> dataPoints = new ArrayList<>();
-        long cumulativeOwners = 0;
-
-        for (int i = 30; i >= 0; i--) {
-            LocalDateTime dayStart = LocalDateTime.now().minusDays(i).withHour(0).withMinute(0).withSecond(0);
-            LocalDateTime dayEnd = dayStart.plusDays(1);
-
-            long ownersAdded = userRepository.findByRole_NameAndCreatedAtBetween("OWNER", dayStart, dayEnd).size();
-            cumulativeOwners += ownersAdded;
-
+        long cumulative = 0;
+        for (LocalDate day = start; !day.isAfter(today); day = day.plusDays(1)) {
+            long count = dailyCounts.getOrDefault(day, 0L);
+            cumulative += count;
             dataPoints.add(GrowthPoint.builder()
-                    .date(dayStart.toLocalDate().toString())
-                    .value(ownersAdded)
-                    .cumulative(cumulativeOwners)
+                    .date(day.toString())
+                    .value(count)
+                    .cumulative(cumulative)
                     .build());
         }
 
-        long totalOwners = userRepository.findByRole_NameAndIsAdminFalse("OWNER").size();
         double growthPercentage = 0;
         if (dataPoints.size() >= 2) {
             long previousCumulative = dataPoints.get(dataPoints.size() - 2).getCumulative();
             if (previousCumulative > 0) {
-                growthPercentage = ((double)(cumulativeOwners - previousCumulative) / previousCumulative) * 100;
+                growthPercentage = ((double) (cumulative - previousCumulative) / previousCumulative) * 100;
             }
         }
 
         return GrowthChart.builder()
-                .title("Owner Growth")
-                .metric("owners")
+                .title(title)
+                .metric(metric)
                 .data(dataPoints)
-                .currentValue(totalOwners)
+                .currentValue(currentValue)
                 .growthPercentage(growthPercentage)
                 .build();
     }
 
-    private GrowthChart generateHostelGrowthChart() {
-        List<GrowthPoint> dataPoints = new ArrayList<>();
-        long cumulativeHostels = 0;
-
-        for (int i = 30; i >= 0; i--) {
-            LocalDateTime dayStart = LocalDateTime.now().minusDays(i).withHour(0).withMinute(0).withSecond(0);
-            LocalDateTime dayEnd = dayStart.plusDays(1);
-
-            long hostelsAdded = hostelRepository.findByCreatedAtBetween(dayStart, dayEnd).size();
-            cumulativeHostels += hostelsAdded;
-
-            dataPoints.add(GrowthPoint.builder()
-                    .date(dayStart.toLocalDate().toString())
-                    .value(hostelsAdded)
-                    .cumulative(cumulativeHostels)
-                    .build());
+    private Map<LocalDate, Long> toDailyCounts(List<Object[]> rows) {
+        Map<LocalDate, Long> counts = new HashMap<>();
+        for (Object[] row : rows) {
+            LocalDate date = toLocalDate(row[0]);
+            long count = ((Number) row[1]).longValue();
+            counts.put(date, count);
         }
-
-        long totalHostels = hostelRepository.count();
-        double growthPercentage = 0;
-        if (dataPoints.size() >= 2) {
-            long previousCumulative = dataPoints.get(dataPoints.size() - 2).getCumulative();
-            if (previousCumulative > 0) {
-                growthPercentage = ((double)(cumulativeHostels - previousCumulative) / previousCumulative) * 100;
-            }
-        }
-
-        return GrowthChart.builder()
-                .title("Hostel Growth")
-                .metric("hostels")
-                .data(dataPoints)
-                .currentValue(totalHostels)
-                .growthPercentage(growthPercentage)
-                .build();
+        return counts;
     }
 
-    private GrowthChart generateTenantGrowthChart() {
-        List<GrowthPoint> dataPoints = new ArrayList<>();
-        long cumulativeTenants = 0;
-
-        for (int i = 30; i >= 0; i--) {
-            LocalDateTime dayStart = LocalDateTime.now().minusDays(i).withHour(0).withMinute(0).withSecond(0);
-            LocalDateTime dayEnd = dayStart.plusDays(1);
-
-            long tenantsAdded = userRepository.findByRole_NameAndCreatedAtBetween("TENANT", dayStart, dayEnd).size();
-            cumulativeTenants += tenantsAdded;
-
-            dataPoints.add(GrowthPoint.builder()
-                    .date(dayStart.toLocalDate().toString())
-                    .value(tenantsAdded)
-                    .cumulative(cumulativeTenants)
-                    .build());
+    private LocalDate toLocalDate(Object value) {
+        if (value instanceof LocalDate date) {
+            return date;
         }
-
-        long totalTenants = userRepository.findByRole_NameAndIsAdminFalse("TENANT").size();
-        double growthPercentage = 0;
-        if (dataPoints.size() >= 2) {
-            long previousCumulative = dataPoints.get(dataPoints.size() - 2).getCumulative();
-            if (previousCumulative > 0) {
-                growthPercentage = ((double)(cumulativeTenants - previousCumulative) / previousCumulative) * 100;
-            }
+        if (value instanceof java.sql.Date date) {
+            return date.toLocalDate();
         }
-
-        return GrowthChart.builder()
-                .title("Tenant Growth")
-                .metric("tenants")
-                .data(dataPoints)
-                .currentValue(totalTenants)
-                .growthPercentage(growthPercentage)
-                .build();
+        throw new IllegalStateException("Unsupported date value from dashboard aggregate: " + value);
     }
 
     /**
@@ -400,34 +320,31 @@ public class AdminAnalyticsService {
     private RevenueChart generateRevenueChart() {
         List<RevenueDataPoint> dataPoints = new ArrayList<>();
         BigDecimal totalRevenue = BigDecimal.ZERO;
-        long totalTransactions = 0;
+        long totalTransactions = transactionRepository.countByCreatedAtAfter(LocalDateTime.now().minusDays(7));
         long successfulTransactions = 0;
 
-        // Last 7 days revenue
-        for (int i = 6; i >= 0; i--) {
-            LocalDateTime dayStart = LocalDateTime.now().minusDays(i).withHour(0).withMinute(0).withSecond(0);
-            LocalDateTime dayEnd = dayStart.plusDays(1);
+        LocalDate today = LocalDate.now();
+        LocalDate start = today.minusDays(6);
+        LocalDateTime fromDate = start.atStartOfDay();
+        LocalDateTime toDate = today.plusDays(1).atStartOfDay();
+        Map<LocalDate, Object[]> dailyMetrics = new HashMap<>();
+        for (Object[] row : transactionRepository.getDailyRevenueAndTransactionCounts(fromDate, toDate)) {
+            dailyMetrics.put(toLocalDate(row[0]), row);
+        }
 
-            List<Transaction> dayTransactions = transactionRepository
-                    .findByCreatedAtBetweenAndStatus(dayStart, dayEnd, TransactionStatus.COMPLETED);
-            BigDecimal dayRevenue = dayTransactions.stream()
-                    .map(t -> BigDecimal.valueOf(t.getAmount()))
-                    .reduce(BigDecimal.ZERO, BigDecimal::add);
-
+        for (LocalDate day = start; !day.isAfter(today); day = day.plusDays(1)) {
+            Object[] row = dailyMetrics.get(day);
+            BigDecimal dayRevenue = row == null ? BigDecimal.ZERO : toBigDecimal(row[1]);
+            long dayTransactionCount = row == null ? 0 : ((Number) row[3]).longValue();
             dataPoints.add(RevenueDataPoint.builder()
-                    .period(dayStart.toLocalDate().toString())
+                    .period(day.toString())
                     .revenue(dayRevenue)
-                    .transactionCount((long) dayTransactions.size())
+                    .transactionCount(dayTransactionCount)
                     .build());
 
             totalRevenue = totalRevenue.add(dayRevenue);
-            successfulTransactions += dayTransactions.size();
+            successfulTransactions += dayTransactionCount;
         }
-
-        // Calculate all transactions for success rate
-        List<Transaction> allRecentTransactions = transactionRepository
-                .findByCreatedAtAfterOrderByCreatedAtDesc(LocalDateTime.now().minusDays(7));
-        totalTransactions = allRecentTransactions.size();
 
         double successRate = totalTransactions > 0 ? 
                 ((double) successfulTransactions / totalTransactions) * 100 : 0;
@@ -440,5 +357,15 @@ public class AdminAnalyticsService {
                 .totalTransactions(totalTransactions)
                 .successRate(successRate)
                 .build();
+    }
+
+    private BigDecimal toBigDecimal(Object value) {
+        if (value instanceof BigDecimal amount) {
+            return amount;
+        }
+        if (value instanceof Number amount) {
+            return BigDecimal.valueOf(amount.longValue());
+        }
+        throw new IllegalStateException("Unsupported revenue value from dashboard aggregate: " + value);
     }
 }

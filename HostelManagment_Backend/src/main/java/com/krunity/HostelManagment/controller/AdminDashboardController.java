@@ -63,10 +63,9 @@ public class AdminDashboardController {
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<?> getDashboardMetrics() {
         try {
-            AdminDashboardDto dashboard = analyticsService.generateDashboard();
             Map<String, Object> response = new LinkedHashMap<>();
             response.put("success", true);
-            response.put("data", dashboard.getMetrics());
+            response.put("data", analyticsService.generateMetrics());
             response.put("timestamp", java.time.LocalDateTime.now());
             return ResponseEntity.ok(response);
         } catch (Exception e) {

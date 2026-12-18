@@ -14,6 +14,9 @@ import java.util.UUID;
 import java.util.List;
 public interface RoomRepository extends JpaRepository<Room, UUID> {
     int deleteByRoomId(UUID roomId);
+    @Query("SELECT COUNT(r) FROM Room r WHERE r.availableBeds < r.totalBeds")
+    long countOccupiedRooms();
+
     List<Room> findByHostel_HostelIdAndFloor_FloorId(UUID hostelId, UUID floorId);
     List<Room> findByHostel_HostelIdAndFloor_FloorIdAndIsActive(UUID hostelId, UUID floorId,Boolean isActive);
     List<Room> findByHostel_HostelId(UUID hostelId);

@@ -77,4 +77,16 @@ public interface HostelRepository extends JpaRepository<Hostel, UUID> {
             LocalDateTime dayStart,
             LocalDateTime dayEnd
     );
+
+    @Query(value = """
+        SELECT CAST(h.created_at AS DATE), COUNT(*)
+        FROM hostels h
+        WHERE h.created_at >= :fromDate
+          AND h.created_at < :toDate
+        GROUP BY CAST(h.created_at AS DATE)
+        ORDER BY CAST(h.created_at AS DATE)
+        """, nativeQuery = true)
+    List<Object[]> countDailyCreatedBetween(
+            @Param("fromDate") LocalDateTime fromDate,
+            @Param("toDate") LocalDateTime toDate);
 }

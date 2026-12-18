@@ -30,6 +30,32 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     
     @Query("SELECT u FROM User u WHERE u.isActive = true")
     List<User> findByIsActiveTrue();
+
+    @Query("SELECT COUNT(u) FROM User u WHERE u.isActive = true")
+    long countAllActiveUsers();
+
+    @Query("""
+        SELECT COUNT(u) FROM User u
+        WHERE u.role.name = :roleName
+          AND u.isActive = true
+          AND u.isAdmin = false
+        """)
+    long countActiveByRoleNameAndIsAdminFalse(@Param("roleName") String roleName);
+
+    @Query(value = """
+        SELECT CAST(u.created_at AS DATE), COUNT(*)
+        FROM users u
+        JOIN roles r ON r.role_id = u.role_id
+        WHERE r.name = :roleName
+          AND u.created_at >= :fromDate
+          AND u.created_at < :toDate
+        GROUP BY CAST(u.created_at AS DATE)
+        ORDER BY CAST(u.created_at AS DATE)
+        """, nativeQuery = true)
+    List<Object[]> countDailyByRoleNameBetween(
+            @Param("roleName") String roleName,
+            @Param("fromDate") LocalDateTime fromDate,
+            @Param("toDate") LocalDateTime toDate);
     
     @Query("SELECT u FROM User u WHERE u.role.name = :roleName AND u.createdAt > :sevenDaysAgo")
     List<User> findByRole_NameAndCreatedAtAfter(@Param("roleName") String roleName, @Param("sevenDaysAgo") LocalDateTime sevenDaysAgo);

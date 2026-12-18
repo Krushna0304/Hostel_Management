@@ -3,6 +3,7 @@ package com.krunity.HostelManagment.repository;
 import com.krunity.HostelManagment.enums.TransactionStatus;
 import com.krunity.HostelManagment.model.Transaction;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -35,6 +36,25 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID> 
     
     @Query("SELECT t FROM Transaction t WHERE t.createdAt > :fromDate ORDER BY t.createdAt DESC")
     List<Transaction> findByCreatedAtAfterOrderByCreatedAtDesc(@Param("fromDate") LocalDateTime fromDate);
+
+    @EntityGraph(attributePaths = "fromUser")
+    List<Transaction> findTop10ByCreatedAtAfterOrderByCreatedAtDesc(LocalDateTime fromDate);
+
+    long countByCreatedAtAfter(LocalDateTime fromDate);
+
+    @Query(value = """
+            SELECT CAST(t.created_at AS DATE),
+                   COALESCE(SUM(CASE WHEN t.status = 'COMPLETED' THEN t.amount ELSE 0 END), 0),
+                   COUNT(CASE WHEN t.status = 'COMPLETED' THEN 1 END)
+            FROM transactions t
+            WHERE t.created_at >= :fromDate
+              AND t.created_at < :toDate
+            GROUP BY CAST(t.created_at AS DATE)
+            ORDER BY CAST(t.created_at AS DATE)
+            """, nativeQuery = true)
+    List<Object[]> getDailyRevenueAndTransactionCounts(
+            @Param("fromDate") LocalDateTime fromDate,
+            @Param("toDate") LocalDateTime toDate);
 
     /** Payment method totals for completed installment schedules in an owner dashboard period. */
     @Query("""
